@@ -14,7 +14,7 @@ import {
   loadSnapshot,
   reviewContract,
   strictProblems
-} from "./chunks/chunk-3YVV26EW.mjs";
+} from "./chunks/chunk-6Y6UKL3G.mjs";
 
 // src/post.ts
 import { appendFileSync, readFileSync as readFileSync2 } from "node:fs";

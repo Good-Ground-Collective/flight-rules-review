@@ -27979,6 +27979,112 @@ var GitHubReviewVerifier = class {
     return void 0;
   }
 };
+var UnifiedDiffChangesPropsSchema = external_exports.strictObject({
+  entries: external_exports.map(external_exports.string(), external_exports.union([external_exports.literal("all"), external_exports.set(external_exports.number().int())]))
+});
+var FilePatchesSchema = external_exports.array(
+  external_exports.object({
+    filename: external_exports.string(),
+    previous_filename: external_exports.string().optional(),
+    status: external_exports.string(),
+    patch: external_exports.string().optional(),
+    changes: external_exports.number().int().nonnegative().optional()
+  })
+);
+var mandateStates = [
+  "enforced",
+  "waived",
+  "reviewed",
+  "not_applicable"
+];
+var lintStatuses = ["absent", "ran", "failed"];
+var fileStates = [
+  "reviewed",
+  "skipped_generated",
+  "skipped_binary",
+  "not_applicable"
+];
+var MandateStateSchema = external_exports.enum(mandateStates);
+var LintStatusSchema = external_exports.enum(lintStatuses);
+var MandateCoverageSchema = external_exports.strictObject({
+  id: external_exports.string().min(1),
+  charter: external_exports.string().min(1),
+  state: MandateStateSchema,
+  files: external_exports.array(external_exports.string()),
+  note: external_exports.string().max(2e3).optional()
+});
+var FileCoverageSchema = external_exports.strictObject({
+  path: ReviewPathSchema,
+  state: external_exports.enum(fileStates),
+  hunks_reviewed: external_exports.number().int().min(0).optional(),
+  note: external_exports.string().max(2e3).optional()
+});
+var FlightRulesExtensionSchema = external_exports.strictObject({
+  charterCoverage: external_exports.strictObject({
+    charters: external_exports.array(external_exports.string().min(1)).min(1),
+    mandates: external_exports.array(MandateCoverageSchema)
+  }),
+  coverage: external_exports.strictObject({ files: external_exports.array(FileCoverageSchema) }).optional(),
+  lint: external_exports.strictObject({
+    status: LintStatusSchema,
+    detail: external_exports.string().min(1).max(2e3)
+  }),
+  counts: external_exports.strictObject({
+    tierA: external_exports.number().int().min(0),
+    tierB: external_exports.number().int().min(0),
+    holistic: external_exports.number().int().min(0)
+  })
+});
+var OptionsSchema = external_exports.strictObject({
+  lintStatuses: external_exports.array(LintStatusSchema).min(1).optional(),
+  mandateStates: external_exports.array(MandateStateSchema).min(1).optional()
+});
+var ReviewLikeSchema = external_exports.object({
+  review_complete: external_exports.boolean(),
+  incomplete_reason: external_exports.string().optional(),
+  extensions: external_exports.record(external_exports.string(), external_exports.unknown()).optional()
+});
+var ProblemsInputSchema = external_exports.object({
+  review: ReviewLikeSchema,
+  tierA: external_exports.array(external_exports.string()),
+  charters: external_exports.array(external_exports.string()),
+  options: OptionsSchema.optional()
+});
+var FileCoverageInputSchema = external_exports.object({
+  review: ReviewLikeSchema,
+  changedPaths: external_exports.array(ReviewPathSchema)
+});
+var TransportSchemaSchema = external_exports.looseObject({
+  properties: external_exports.record(external_exports.string(), external_exports.unknown()),
+  required: external_exports.array(external_exports.string())
+});
+var VerdictSchema = external_exports.strictObject({
+  key: external_exports.string().regex(/^[a-f0-9]{16}$/),
+  verdict: external_exports.enum(["confirmed", "rejected"]),
+  reason: external_exports.string()
+}).refine(
+  (value) => value.verdict !== "rejected" || value.reason.trim().length > 0,
+  {
+    message: "a rejected verdict requires a reason",
+    path: ["reason"]
+  }
+);
+var FollowUpEntrySchema = external_exports.strictObject({
+  fingerprint: external_exports.string().regex(/^[a-f0-9]{16}$/).describe("Stable across passes for the same path, category and subject."),
+  path: ReviewPathSchema,
+  start_line: external_exports.number().int().positive().optional(),
+  line: external_exports.number().int().nonnegative(),
+  severity: SeveritySchema.optional().describe(
+    "Absent for informational findings."
+  ),
+  category: CategorySchema.optional(),
+  subject: external_exports.string(),
+  details: external_exports.string().optional().describe("The finding's details, or its discussion when it has none.")
+});
+var FollowUpBundleSchema = external_exports.strictObject({
+  version: external_exports.literal(1),
+  entries: external_exports.array(FollowUpEntrySchema)
+});
 
 // src/authority.ts
 function ownersFor(policy, role) {
@@ -28472,17 +28578,17 @@ function recoverState(snapshot, trustedIds) {
 // src/strict.ts
 import { readFileSync as readFileSync3 } from "node:fs";
 import { join as join3 } from "node:path";
-var MandateCoverageSchema = external_exports.strictObject({
+var MandateCoverageSchema2 = external_exports.strictObject({
   id: external_exports.string().min(1),
   charter: external_exports.string().min(1),
   state: external_exports.enum(["reviewed", "waived", "not_applicable"]),
   files: external_exports.array(external_exports.string()),
   note: external_exports.string().max(2e3).optional()
 });
-var FlightRulesExtensionSchema = external_exports.strictObject({
+var FlightRulesExtensionSchema2 = external_exports.strictObject({
   charterCoverage: external_exports.strictObject({
     charters: external_exports.array(external_exports.string().min(1)).min(1),
-    mandates: external_exports.array(MandateCoverageSchema)
+    mandates: external_exports.array(MandateCoverageSchema2)
   }),
   lint: external_exports.strictObject({
     status: external_exports.literal("absent"),
@@ -28498,7 +28604,7 @@ function strictProblems(input2) {
   const problems = [];
   if (!input2.review.review_complete)
     problems.push(`the reviewer reported an incomplete review: ${input2.review.incomplete_reason || "no reason given"}`);
-  const parsed = FlightRulesExtensionSchema.safeParse(input2.review.extensions?.flight_rules);
+  const parsed = FlightRulesExtensionSchema2.safeParse(input2.review.extensions?.flight_rules);
   if (!parsed.success) {
     problems.push(`extensions.flight_rules is missing or invalid: ${parsed.error.issues[0]?.message ?? "unknown"}`);
     return problems;
@@ -28515,7 +28621,7 @@ function reviewerSchema(kitHome) {
   const transport = JSON.parse(
     readFileSync3(join3(kitHome, "flight-rules", "contracts", "code-review", "review.v1.transport.schema.json"), "utf8")
   );
-  const extension = external_exports.toJSONSchema(FlightRulesExtensionSchema, { target: "draft-07" });
+  const extension = external_exports.toJSONSchema(FlightRulesExtensionSchema2, { target: "draft-07" });
   delete extension.$schema;
   return {
     ...transport,
@@ -28556,7 +28662,7 @@ export {
   isHuman,
   SUMMARY_MARKER,
   recoverState,
-  FlightRulesExtensionSchema,
+  FlightRulesExtensionSchema2 as FlightRulesExtensionSchema,
   strictProblems,
   reviewerSchema,
   quotableJson
