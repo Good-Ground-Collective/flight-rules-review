@@ -4,6 +4,7 @@ import {
   GatherInputSchema,
   GitHubClient,
   GitHubHeadChecks,
+  GitReviewedChanges,
   checksFile,
   commenterAuthority,
   describePolicy,
@@ -13,7 +14,7 @@ import {
   quotableJson,
   recoverState,
   reviewerSchema
-} from "./chunks/chunk-SEDYG53G.mjs";
+} from "./chunks/chunk-FH3O33IR.mjs";
 
 // src/gather.ts
 import { execFileSync } from "node:child_process";
@@ -83,7 +84,8 @@ async function main() {
     tierA: [],
     policy,
     recovered,
-    summaryUrl: summary?.html_url ?? pull.html_url
+    summaryUrl: summary?.html_url ?? pull.html_url,
+    changesSinceReview: null
   };
   const finish = () => {
     writeFileSync(join(input.OUT_DIR, "gather-state.json"), JSON.stringify(state, null, 2));
@@ -176,6 +178,8 @@ ${source.contents}`)
   const who = new Map(authority.map((entry) => [entry.id, entry]));
   const person = (user) => user === null ? null : who.get(user.id) ?? { login: user.login, id: user.id, human: isHuman(user), decides: false, basis: "unknown" };
   const lastSha = recovered.state?.sha;
+  if (recovered.state !== void 0 && recovered.state.outcome !== "INCOMPLETE")
+    state.changesSinceReview = new GitReviewedChanges({ cwd }).diff(recovered.state.sha, headSha);
   let commitsSince = "first review of this PR";
   if (lastSha !== void 0 && lastSha !== headSha) {
     try {

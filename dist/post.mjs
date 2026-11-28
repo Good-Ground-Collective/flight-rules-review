@@ -6,6 +6,7 @@ import {
   GitHubClient,
   GitHubError,
   GitHubHeadChecks,
+  GitReviewedChanges,
   JsonReviewCodec,
   PostInputSchema,
   SUMMARY_MARKER,
@@ -14,7 +15,7 @@ import {
   loadSnapshot,
   reviewContract,
   strictProblems
-} from "./chunks/chunk-SEDYG53G.mjs";
+} from "./chunks/chunk-FH3O33IR.mjs";
 
 // src/post.ts
 import { appendFileSync, readFileSync as readFileSync2 } from "node:fs";
@@ -568,6 +569,7 @@ async function main() {
     return 0;
   }
   const headSha = gathered.headSha;
+  const changesSinceReview = GitReviewedChanges.index(gathered.changesSinceReview);
   const recovered = gathered.recovered;
   const problems = [...recovered.problems];
   const notes = [...recovered.notes];

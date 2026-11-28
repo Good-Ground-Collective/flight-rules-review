@@ -6,6 +6,7 @@ import { ActionReviewVerifier } from "./authority.js";
 import { checksGreen, GitHubHeadChecks } from "./checks.js";
 import { readStructuredOutput } from "./execution.js";
 import type { GatherState } from "./gather.js";
+import { GitReviewedChanges } from "./git-reviewed-changes.js";
 import { gateExitCode } from "./gate.js";
 import { GitHubClient } from "./github.js";
 import { PostInputSchema } from "./inputs.js";
@@ -31,6 +32,7 @@ async function main(): Promise<number> {
     return 0;
   }
   const headSha = gathered.headSha;
+  const changesSinceReview = GitReviewedChanges.index(gathered.changesSinceReview);
   const recovered = gathered.recovered;
   const problems = [...recovered.problems];
   const notes = [...recovered.notes];

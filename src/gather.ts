@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { FileReviewPolicy } from "@good-ground-collective/flight-rules/review";
 import { commenterAuthority, describePolicy, type AuthorityPolicy } from "./authority.js";
 import { checksFile, GitHubHeadChecks, type HeadChecks } from "./checks.js";
+import { GitReviewedChanges } from "./git-reviewed-changes.js";
 import { GitHubClient } from "./github.js";
 import { GatherInputSchema, parseDecisionOwners } from "./inputs.js";
 import { isHuman, loadSnapshot, type GitHubUser, type PullSnapshot } from "./pull-request.js";
@@ -24,6 +25,8 @@ export interface GatherState {
   policy: AuthorityPolicy;
   recovered: RecoveredState;
   summaryUrl: string;
+  /** `-U0` diff from the last trusted reviewed head to the PR head; "" = nothing changed, null = unknown. */
+  changesSinceReview: string | null;
 }
 
 function output(file: string, name: string, value: string): void {
@@ -94,6 +97,7 @@ async function main(): Promise<void> {
     policy,
     recovered,
     summaryUrl: summary?.html_url ?? pull.html_url,
+    changesSinceReview: null,
   };
   const finish = (): void => {
     writeFileSync(join(input.OUT_DIR, "gather-state.json"), JSON.stringify(state, null, 2));
@@ -193,6 +197,8 @@ async function main(): Promise<void> {
     user === null ? null : (who.get(user.id) ?? { login: user.login, id: user.id, human: isHuman(user), decides: false, basis: "unknown" });
 
   const lastSha = recovered.state?.sha;
+  if (recovered.state !== undefined && recovered.state.outcome !== "INCOMPLETE")
+    state.changesSinceReview = new GitReviewedChanges({ cwd }).diff(recovered.state.sha, headSha);
   let commitsSince: unknown = "first review of this PR";
   if (lastSha !== undefined && lastSha !== headSha) {
     try {
