@@ -16,7 +16,7 @@ PR-controlled files. Release CI publishes with its repository GITHUB_TOKEN;
 the release job requests packages: write. This PR does not publish a package
 or grant cross-repo access until merged/released through that workflow.
 
-The package exports `./review`, `./review/schema` and `./review/transport-schema`.
+The package exports `./review`, `./review/eval`, `./review/schema` and `./review/transport-schema`.
 It also ships the canonical contract, charters and method in docs/.
 
 `load({ paths })` selects the core coding charter plus every language charter
@@ -85,6 +85,39 @@ Document references are structurally HTTPS URLs. The reviewer must actually
 read their content. A consumer that cannot supply a source retains the finding
 and reports the limitation; an unread link is not resolution evidence.
 
+## Lens ensembles
+
+`ReviewEnsemble` combines several lens reviews of one head into a single
+candidate review before it reaches the planner. The merge rules are in §1.1 of
+the findings contract.
+
+```js
+import { ReviewEnsemble } from "@good-ground-collective/flight-rules/review";
+
+const { review, trace } = ReviewEnsemble.merge({ lenses: [security, design], primary: 0 });
+const key = ReviewEnsemble.key(review.findings[0]);
+const {
+  review: verified,
+  dropped,
+  problems,
+} = ReviewEnsemble.applyVerdicts(review, [
+  { key, verdict: "rejected", reason: "The query is already tenant-scoped." },
+]);
+```
+
+- `merge({ lenses, primary })` returns `{ review, trace }` and throws
+  `InvalidReviewError` when lenses differ in head, contract version or schema
+  revision. Findings merge only across different lenses; one lens's own
+  findings are never combined. A review with no blocking finding never reports
+  `CHANGES_NEEDED` or `ESCALATE`; a claimed one becomes `APPROVED`. The review is normalized through `reviewContract.parse`. Each
+  `trace` entry holds the surviving finding's key, the keys it absorbed and the
+  lens indexes involved.
+- `key(finding)` is the first 16 hex characters of the SHA-256 of
+  `path|start_line|line|subject`; a missing `start_line` is empty.
+- `applyVerdicts(review, verdicts)` takes verdicts validated by
+  `VerdictSchema`. It drops rejected findings, keeps findings without a verdict
+  and returns unknown keys in `problems`. A rejection requires a reason.
+
 ## Repository context
 
 `FileReviewPolicy.repository({ cwd, trustedRef, contextPath })` reads the
@@ -119,3 +152,89 @@ tlp-actions keeps its Tier 1 High pilot hold separate from the core outcome.
 It owns prompt assembly, CI/bot triggers, posting/chunking, human-readable
 summary shortening, and its remediation round cap. The action and local skill
 must not run two independent reviewers and merge their opinions.
+
+## Changed lines
+
+`UnifiedDiffChanges` answers whether a finding's lines changed between two
+heads. Build it from a `git diff -U0` string with `UnifiedDiffChanges.parse(diff)`
+or from GitHub compare file entries with `UnifiedDiffChanges.fromFilePatches(files)`;
+equivalent input yields the same index. The diff must run from the last
+reviewed head to the current head, and the caller supplies it: the package does
+no git or GitHub I/O. The diff passed to `parse()` must be generated with
+`--src-prefix=a/ --dst-prefix=b/ --no-color --no-ext-diff`, because only `a/`
+and `b/` prefixes are stripped.
+
+`touches(path, line, startLine?)` is true when any line in the inclusive range
+`startLine..line` is an added or modified new-side line, or the file is wholly
+changed. It is false for paths absent from the diff. New files, binary files
+and entries without a `patch` are wholly changed; a deleted file has no new
+side; a pure rename is unchanged and indexed by its new path. A deletion-only
+hunk `@@ -a,b +c,0 @@` marks lines `c` and `c+1` as touched. Line 0 (PR-wide)
+and an inverted range count as changed, so a caller that is unsure posts.
+
+## Late findings
+
+`LateFindingGate.classify(finding, { changes, threshold })` returns `defer` or
+`post` for a finding raised on a later pass. It defers only when `changes` is
+given (the last reviewed head is known), `line` is above 0, `changes.touches`
+is false for the finding's range, and its severity ranks below `threshold`
+(critical 3, major 2, minor 1, trivial 0; default `critical`). Informational
+findings have no severity and defer whenever the location test passes. When
+the last head is unreachable, pass no `changes` and everything posts.
+
+`FollowUpBundles` holds deferred findings. `fingerprint(finding)` is the first
+16 hex characters of sha256 over `path|category|subject`, with the subject
+trimmed, lowercased and whitespace-collapsed and a missing category as an empty
+string; it is stable across passes and separate from `JsonReviewCodec.fingerprint`.
+`entry(finding)` converts a finding to a `FollowUpEntry`, and
+`merge(existing, incoming)` keeps existing entries in order, appends unseen
+fingerprints and refreshes `line`, `start_line` and `severity` of re-seen ones.
+`FollowUpBundleSchema` is `{ version: 1, entries }`. The consumer persists the
+bundle in its own marker; it is not part of the review state.
+
+## Evaluation
+
+`@good-ground-collective/flight-rules/review/eval` measures how much of a known
+issue set a reviewer finds. It is a separate entry so the runtime review bundle
+carries no scorer code, and it ships no model SDK.
+
+`EvalCaseSchema` is `{ id, repo, base_sha, head_sha, dataset, exhaustive
+(default false), issues }`, where each issue is `{ id, path, start_line?, line,
+category?, severity?, description }`. Set `exhaustive` only when `issues` is the
+complete ground truth; precision is reported only then.
+
+`Judge` is `judge(issue, finding): Promise<{ same: boolean; reason: string }>`.
+The consumer chooses the model and credentials.
+
+`new ReviewEvalScorer({ judge, lineWindow? })` (default window 5).
+`score(case, review, { cost_usd, duration_ms })` matches one-to-one. A finding
+is a candidate for an issue when it shares the path and overlaps the issue's
+range widened by `lineWindow`, or has line 0. The judge sees only candidates,
+nearest first, one call at a time. Informational findings are neither matched
+nor false positives. The result has `matches`, `missed_issue_ids`,
+`unmatched_finding_indexes`, `recall`, `precision` (exhaustive cases only),
+`cost_usd` and `duration_ms`. Metrics with an empty denominator are undefined
+and omitted: recall for a case with no issues, precision for a review with no
+actionable findings.
+
+`score` also returns the case's `dataset`. `aggregate(scores)` groups repeats by
+dataset and case id, so equal case ids in different datasets stay separate, and reports, per case and overall,
+mean and sample standard deviation (0 for one run) of recall, precision, cost
+and duration, plus union recall: the share of issues matched in at least one
+repeat. Runs and cases where a metric is undefined are excluded from its
+mean, standard deviation and union recall; when every run lacks it, the
+aggregate metric is omitted too, as is overall union recall for a dataset with
+no issues. Aggregating an empty list omits every metric, cost and duration
+included. An issue's `start_line`, when present, must not exceed a positive
+`line`; a file-level issue (`line: 0`) has no `start_line`.
+
+```ts
+import { EvalCaseSchema, ReviewEvalScorer } from "@good-ground-collective/flight-rules/review/eval";
+
+const scorer = new ReviewEvalScorer({ judge: myJudge });
+const scores = [];
+for (const review of repeats) {
+  scores.push(await scorer.score(EvalCaseSchema.parse(raw), review, { cost_usd, duration_ms }));
+}
+const report = scorer.aggregate(scores);
+```

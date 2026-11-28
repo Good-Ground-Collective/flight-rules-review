@@ -74,14 +74,24 @@ describe("strict mode", () => {
     ]);
     const enforced = structuredClone(coverage);
     enforced.charterCoverage.mandates[0]!.state = "enforced";
-    expect(strictProblems({ review: { review_complete: true, extensions: { flight_rules: enforced } }, tierA: [], charters: [] })[0]).toMatch(/extensions.flight_rules is missing or invalid/);
+    expect(strictProblems({ review: { review_complete: true, extensions: { flight_rules: enforced } }, tierA: [], charters: [] })[0]).toMatch(/mandate state is not allowed for M-1 \(enforced\)/);
     expect(strictProblems({ review: { review_complete: false, incomplete_reason: "too big", extensions: { flight_rules: coverage } }, tierA: [], charters: [] })[0]).toMatch(/too big/);
+  });
+
+  it("accepts optional coverage.files without enforcing it", () => {
+    const withFiles = { ...coverage, coverage: { files: [{ path: "src/a.ts", state: "reviewed" as const }] } };
+    expect(strictProblems({ review: { review_complete: true, extensions: { flight_rules: withFiles } }, tierA: ["M-1", "M-2"], charters: ["coding-charter"] })).toEqual([]);
   });
 
   it("builds a draft-07 reviewer schema that requires the extension and survives single quotes", () => {
     const schema = reviewerSchema(join(import.meta.dirname, "..", "dist"));
     expect(schema.$schema).toBe("http://json-schema.org/draft-07/schema#");
     expect((schema.required as string[]).includes("extensions")).toBe(true);
+    const extension = (schema.properties as any).extensions;
+    expect(extension.required).toEqual(["flight_rules"]);
+    expect(extension.properties.flight_rules.$schema).toBeUndefined();
+    expect(extension.properties.flight_rules.properties.coverage.properties.files.type).toBe("array");
+    expect(extension.properties.flight_rules.required).not.toContain("coverage");
     const text = quotableJson({ description: "it's" });
     expect(text).not.toContain("'");
     expect(JSON.parse(text)).toEqual({ description: "it's" });
