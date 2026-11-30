@@ -25,13 +25,13 @@ const EnvironmentEvalCommandPropsSchema = z.object({
 });
 export type EnvironmentEvalCommandProps = z.input<typeof EnvironmentEvalCommandPropsSchema>;
 
-/** The offline evaluation as one command: reads its inputs, runs every selected case and writes `eval-report.json`. */
+/** One mode of the evaluation, run as a process. */
 export interface EvalCommand {
-  /** The process exit code: 1 when a Claude usage limit aborted the run, otherwise 0 once the report is written. */
+  /** The process exit code: 1 when the run is incomplete for a reason that invalidates its numbers, otherwise 0 once its output is written. */
   run(): Promise<number>;
 }
 
-/** Wires the evaluation from the environment's inputs. */
+/** The `run` mode: reads the inputs, reviews every selected case and writes `eval-report.json`. */
 export class EnvironmentEvalCommand implements EvalCommand {
   private readonly props: z.output<typeof EnvironmentEvalCommandPropsSchema>;
 
@@ -59,6 +59,7 @@ export class EnvironmentEvalCommand implements EvalCommand {
       }),
       lineWindow: input.EVAL_LINE_WINDOW,
       runs: input.EVAL_REPEAT_INDEX === undefined ? Array.from({ length: input.EVAL_REPEATS }, (_, run) => run) : [input.EVAL_REPEAT_INDEX],
+      caseIds: input.EVAL_CASE_IDS,
       caseLimit: input.EVAL_CASE_LIMIT,
       costCapUsd: input.EVAL_COST_CAP_USD,
       meta: {
