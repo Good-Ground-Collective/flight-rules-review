@@ -8,6 +8,10 @@ describe("EnvironmentModeEvalCommand", () => {
     plan: { run: vi.fn(async () => 11) } satisfies EvalCommand,
     run: { run: vi.fn(async () => 22) } satisfies EvalCommand,
     aggregate: { run: vi.fn(async () => 33) } satisfies EvalCommand,
+    sample: { run: vi.fn(async () => 44) } satisfies EvalCommand,
+    label: { run: vi.fn(async () => 55) } satisfies EvalCommand,
+    agree: { run: vi.fn(async () => 66) } satisfies EvalCommand,
+    rejudge: { run: vi.fn(async () => 77) } satisfies EvalCommand,
   });
   const modeCommand = (env: Record<string, string>, fakes = commands()) => ({
     fakes,
@@ -18,6 +22,10 @@ describe("EnvironmentModeEvalCommand", () => {
     ["plan", 11],
     ["run", 22],
     ["aggregate", 33],
+    ["sample", 44],
+    ["label", 55],
+    ["agree", 66],
+    ["rejudge", 77],
   ])("runs only the %s command and returns its exit code", async (mode, exitCode) => {
     const { command, fakes } = modeCommand({ EVAL_MODE: mode });
 

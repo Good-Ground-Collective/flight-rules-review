@@ -26,6 +26,17 @@ describe("ClaudeCliJudge", () => {
     expect(await judge.judge(issue, finding)).toEqual({ same: true, reason: "Both name the swallowed error." });
   });
 
+  it("judges a finding known only by what the judge reads, quoting its subject, discussion and details", async () => {
+    const { claudeBin, judge } = judgeFor(JSON.stringify({ type: "result", structured_output: { same: false, reason: "Different." } }));
+
+    const verdict = await judge.judgeFinding(issue, { path: "src/a.ts", line: 3, subject: "Restored subject", discussion: "Restored discussion", details: "Restored details" });
+
+    expect(verdict).toEqual({ same: false, reason: "Different." });
+    expect(fake.stdin(claudeBin)).toContain("Restored subject");
+    expect(fake.stdin(claudeBin)).toContain("Restored discussion");
+    expect(fake.stdin(claudeBin)).toContain("Restored details");
+  });
+
   it("adds up the cost its result messages report, including a call that produced no verdict", async () => {
     const priced = judgeFor(JSON.stringify({ type: "result", total_cost_usd: 0.25, structured_output: { same: true, reason: "x" } }));
     await priced.judge.judge(issue, finding);

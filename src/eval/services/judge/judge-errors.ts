@@ -27,3 +27,15 @@ export class JudgeUsageLimitError extends Error {
     this.usageLimit = usageLimit;
   }
 }
+
+const JudgementCaseMissingErrorPropsSchema = z.object({ issueId: z.string() });
+export type JudgementCaseMissingErrorProps = z.input<typeof JudgementCaseMissingErrorPropsSchema>;
+
+/** A verdict was about to be recorded before any case was entered, so it could not be filed under a case. */
+export class JudgementCaseMissingError extends Error {
+  constructor(props: JudgementCaseMissingErrorProps) {
+    const { issueId } = JudgementCaseMissingErrorPropsSchema.parse(props);
+    super(`the verdict for issue ${issueId} has no case: enterCase was not called before judging`);
+    this.name = "JudgementCaseMissingError";
+  }
+}
