@@ -13,7 +13,8 @@ import { decisionOwnerParser } from "#src/config/services/decision-owners/decisi
 import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import type { GitHubUser, PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
 import { userKind } from "#src/pull-request/services/user-kind/user-kind.js";
-import { recoverState, type RecoveredState } from "./recover.js";
+import type { RecoveredState } from "#src/review/state/models/recovered-state/recovered-state.js";
+import { stateRecovery } from "#src/review/state/services/recovery/state-recovery.js";
 import { quotableJson, reviewerSchema } from "./strict.js";
 
 export interface GatherState {
@@ -85,7 +86,7 @@ async function main(): Promise<void> {
     owners: decisionOwnerParser.parse(input.DECISION_OWNERS),
     requireMapping: input.REQUIRE_DECISION_MAPPING,
   };
-  const recovered = recoverState(snapshot, [bot.id]);
+  const recovered = stateRecovery.recover(snapshot, [bot.id]);
   const summary = snapshot.issueComments.find((comment) => comment.id === recovered.summaryCommentId);
   const state: GatherState = {
     prNumber: pull.number,

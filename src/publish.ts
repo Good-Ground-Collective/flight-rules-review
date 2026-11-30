@@ -4,7 +4,7 @@ import { hunkIndex, place, type Placement } from "./diff.js";
 import { GitHubError } from "#src/github/services/client/client-errors.js";
 import type { GitHubClient } from "#src/github/services/client/client.js";
 import type { PullSnapshot, Review, ReviewComment } from "#src/pull-request/models/wire/pull-request-wire.js";
-import type { LocatedRecord, RecordLocation } from "./recover.js";
+import type { LocatedRecord, RecordLocation } from "#src/review/state/models/recovered-state/recovered-state.js";
 import type { PublishedRecord, Transition } from "./summary.js";
 
 export const BODY_BUDGET = 60_000;

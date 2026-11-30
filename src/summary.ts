@@ -1,6 +1,6 @@
 import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import type { FindingRecord, ReviewOutcome, ReviewState, StoredFinding } from "@good-ground-collective/flight-rules/review";
-import { SUMMARY_MARKER, type ActionableEntry, type InformationalEntry, type RecordLocation } from "./recover.js";
+import { SUMMARY_MARKER, type ActionableEntry, type InformationalEntry, type RecordLocation } from "#src/review/state/models/recovered-state/recovered-state.js";
 import type { FlightRulesExtension } from "./strict.js";
 
 export const SUMMARY_BUDGET = 60_000;
