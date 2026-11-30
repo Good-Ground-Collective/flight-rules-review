@@ -2,6 +2,8 @@ import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import type { FindingRecord, ReviewOutcome, ReviewState, StoredFinding } from "@good-ground-collective/flight-rules/review";
 import { SUMMARY_MARKER, type ActionableEntry, type InformationalEntry, type RecordLocation } from "#src/review/state/models/recovered-state/recovered-state.js";
 import type { FlightRulesExtension } from "./strict.js";
+import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
+import { usageLimitNotice } from "#src/review/result/services/usage-limit/usage-limit-notice.js";
 
 export const SUMMARY_BUDGET = 60_000;
 
@@ -34,6 +36,8 @@ export interface SummaryInput {
   trustedRef?: string;
   runUrl?: string;
   model?: string;
+  /** Set when the reviewer stopped at a Claude usage limit; the INCOMPLETE alert then explains the reset and rerun. */
+  usageLimit?: UsageLimit;
 }
 
 const OUTCOME_ALERT: Record<ReviewOutcome, { kind: string; title: string; fallback: string }> = {
@@ -110,16 +114,21 @@ export function renderSummary(input: SummaryInput): string {
   const optional = open.filter((entry) => !entry.record.finding.blocking);
   const alert = OUTCOME_ALERT[input.outcome];
 
+  const problemList = input.problems.map((problem) => `- ${problem}`).join("\n> ");
+  const usageLimit = input.outcome === "INCOMPLETE" ? input.usageLimit : undefined;
+  const title = usageLimit === undefined ? alert.title : usageLimitNotice.title;
   const reason =
-    input.outcome === "INCOMPLETE"
-      ? `${input.problems.length > 0 ? input.problems.map((problem) => `- ${problem}`).join("\n> ") : alert.fallback}\n>\n> Re-run the review workflow after fixing the cause. Open findings below still stand.`
-      : (input.outcomeReason ?? alert.fallback);
+    usageLimit !== undefined
+      ? [...usageLimitNotice.render(usageLimit, input.runUrl), ...(input.problems.length > 0 ? ["", "Also:", problemList] : [])].join("\n> ")
+      : input.outcome === "INCOMPLETE"
+        ? `${input.problems.length > 0 ? problemList : alert.fallback}\n>\n> Re-run the review workflow after fixing the cause. Open findings below still stand.`
+        : (input.outcomeReason ?? alert.fallback);
 
   const head = [
     SUMMARY_MARKER,
     "## flight-rules review",
     "",
-    `> [!${alert.kind}]\n> **${alert.title}.** ${input.outcome === "INCOMPLETE" ? "\n> " : ""}${reason}`,
+    `> [!${alert.kind}]\n> **${title}.** ${input.outcome === "INCOMPLETE" ? "\n> " : ""}${reason}`,
     "",
     `Reviewed \`${input.headSha.slice(0, 7)}\` in strict comprehensive mode · ${blocking.length} blocking · ${optional.length} optional${input.model ? ` · ${input.model}` : ""}${input.runUrl ? ` · [run](${input.runUrl})` : ""}`,
   ];
