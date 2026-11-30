@@ -1,16 +1,5 @@
 import type { PullFile } from "#src/pull-request/models/wire/pull-request-wire.js";
-
-/** Right-side line numbers GitHub accepts for an inline comment, one ordered list of lines per hunk. */
-export interface FileHunks {
-  hunks: number[][];
-}
-
-export type Placement =
-  | { kind: "inline"; path: string; line: number; startLine?: number }
-  | { kind: "file"; path: string }
-  | { kind: "body" };
-
-export type InlinePlacement = Extract<Placement, { kind: "inline" }>;
+import type { FileHunks, Placement } from "#src/review/publishing/models/placement/placement.js";
 
 /** Decides where on a pull request a finding can be anchored. */
 export interface FindingPlacement {

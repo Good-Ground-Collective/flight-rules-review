@@ -4,24 +4,8 @@ import { z } from "zod";
 import type { GitHubClient } from "#src/github/services/client/client.js";
 import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 import type { PublishState } from "#src/review/publishing/models/publish-state/publish-state.js";
+import type { RecordUpdate, RecordUpdateInput } from "#src/review/publishing/models/record-update/record-update.js";
 import { reviewBodyChunker } from "#src/review/publishing/services/body-chunks/review-body-chunker.js";
-import type { LocatedRecord } from "#src/review/state/models/recovered-state/recovered-state.js";
-
-interface RecordUpdate {
-  prior: LocatedRecord;
-  next: FindingRecord;
-  changed: boolean;
-  reply: string | null;
-  reason: string;
-}
-
-export interface RecordUpdateInput {
-  snapshot: PullSnapshot;
-  headSha: string;
-  recovered: LocatedRecord[];
-  planned: FindingRecord[];
-  priorEntries: PriorFinding[];
-}
 
 /** Brings the records an earlier pass already published up to date, in place on GitHub. */
 export interface RecordUpdater {

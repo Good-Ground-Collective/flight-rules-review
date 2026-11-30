@@ -1,5 +1,5 @@
 import type { FindingRecord } from "@good-ground-collective/flight-rules/review";
-import type { InlinePlacement } from "#src/review/publishing/services/placement/finding-placement.js";
+import type { InlinePlacement } from "#src/review/publishing/models/placement/placement.js";
 import type { PublishedRecord, Transition } from "#src/review/publishing/models/summary-input/summary-input.js";
 
 /** What one publish pass has written and learned so far; every step of the pass appends to it. */
