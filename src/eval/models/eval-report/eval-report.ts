@@ -28,6 +28,9 @@ export interface DatasetNoiseFloor {
   meanCaseSd?: number;
 }
 
+/** Why a report stops short of every selected case and repeat. */
+export type EvalStopReason = "cost-cap" | "usage-limit" | "missing-shards";
+
 export interface EvalReportMeta {
   reviewer: string;
   model: string;
@@ -37,9 +40,9 @@ export interface EvalReportMeta {
   claudeCodeVersion: string;
   /** The commit of this repository the run used. */
   commit: string;
-  /** True when the run stopped before reviewing every selected case and repeat. */
+  /** True when the run stopped before reviewing every selected case and repeat, or when shard reports are missing from a merged report. */
   truncated: boolean;
-  stopReason?: "cost-cap" | "usage-limit";
+  stopReason?: EvalStopReason;
 }
 
 export interface EvalReport {

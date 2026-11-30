@@ -1,0 +1,58 @@
+import { appendFileSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { z } from "zod";
+import { SlugSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
+import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
+import { DirectoryCaseStore } from "#src/eval/services/case-store/case-store.js";
+import type { EvalCommand } from "#src/eval/services/eval-command/eval-command.js";
+import { ShardMatrixWireSchema } from "#src/eval/sharding/schemas/shard-matrix/shard-matrix-schema.js";
+import { UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
+import { shardPlanner } from "#src/eval/sharding/services/shard-planner/shard-planner.js";
+import { NoCasesToPlanError } from "#src/eval/sharding/services/shard-planner/shard-planner-errors.js";
+
+const DirectoryPlanEvalCommandPropsSchema = z.object({
+  environment: z.custom<EvalEnvironment>((value) => typeof value === "object" && value !== null).describe("Where the repeats, case selection, shard size and cost cap come from."),
+});
+export type DirectoryPlanEvalCommandProps = z.input<typeof DirectoryPlanEvalCommandPropsSchema>;
+
+/**
+ * Lists the cases in the cases folder, applies the case limit and plans the shards. The step outputs `matrix` (the
+ * shard list as JSON), `shard-count` and `max-parallel` are appended to the file named by `GITHUB_OUTPUT`, or printed
+ * when there is none. An input the schema rejects, a case id that is not a slug, or more than one review pass, fails the plan before any shard starts.
+ */
+export class DirectoryPlanEvalCommand implements EvalCommand {
+  private readonly props: z.output<typeof DirectoryPlanEvalCommandPropsSchema>;
+
+  constructor(props: DirectoryPlanEvalCommandProps) {
+    this.props = DirectoryPlanEvalCommandPropsSchema.parse(props);
+  }
+
+  async run(): Promise<number> {
+    const input = this.props.environment.evalInput();
+    if (input.EVAL_PASSES > 1) throw new UnsupportedPassesError({ passes: input.EVAL_PASSES });
+
+    const directory = resolve(input.EVAL_CASES_DIR);
+    const caseIds = existsSync(directory) ? new DirectoryCaseStore({ directory }).ids().slice(0, input.EVAL_CASE_LIMIT) : [];
+    if (caseIds.length === 0) throw new NoCasesToPlanError({ directory });
+    z.array(SlugSchema).parse(caseIds);
+
+    const plan = shardPlanner.plan({
+      caseIds,
+      repeats: input.EVAL_REPEATS,
+      shardMaxRuns: input.EVAL_SHARD_MAX_RUNS,
+      maxParallel: input.EVAL_MAX_PARALLEL,
+      costCapUsd: input.EVAL_COST_CAP_USD,
+    });
+    const outputs = [
+      `matrix=${JSON.stringify(ShardMatrixWireSchema.parse(plan))}`,
+      `shard-count=${plan.shards.length}`,
+      `max-parallel=${plan.maxParallel}`,
+      "",
+    ].join("\n");
+
+    if (input.GITHUB_OUTPUT === undefined) process.stdout.write(outputs);
+    else appendFileSync(input.GITHUB_OUTPUT, outputs);
+    process.stdout.write(`Planned ${plan.shards.length} shards over ${caseIds.length} cases and ${input.EVAL_REPEATS} repeats, ${plan.maxParallel} at a time.\n`);
+    return 0;
+  }
+}

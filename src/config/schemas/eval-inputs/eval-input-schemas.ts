@@ -3,29 +3,49 @@ import { join } from "node:path";
 import { z } from "zod";
 
 const EvalReviewerSchema = z.enum(["claude", "oracle", "empty"]);
+const EvalModeSchema = z.enum(["plan", "run", "aggregate"]);
+export const SlugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
 
 const BlankAsUnsetSchema = z
   .string()
   .optional()
   .transform((value): unknown => (value === undefined || value.trim() === "" ? undefined : value));
 
-export const EvalInputSchema = z.object({
+const EvalInputObjectSchema = z.object({
+  EVAL_MODE: EvalModeSchema.default("run").describe("`run` reviews cases, `plan` lists the shards of a sharded run, `aggregate` merges the shard reports."),
   EVAL_CACHE_DIR: z
     .string()
     .min(1)
     .default(() => join(tmpdir(), "flight-rules-review-eval"))
     .describe("Where evaluation clones and case workspaces live."),
-  EVAL_CASES_DIR: z
-    .string()
-    .min(1)
-    .default("eval/datasets/planted-bugs/cases")
-    .describe("The folder holding one subfolder per planted case."),
-  EVAL_CASE_LIMIT: BlankAsUnsetSchema.pipe(z.coerce.number().int().positive().max(500).optional()).describe("Reviews only the first N cases by id; every case when unset."),
+  EVAL_CASES_DIR: BlankAsUnsetSchema.pipe(z.string().min(1).optional()).describe("The folder holding one subfolder per planted case; the cases of `EVAL_DATASET` when unset."),
+  EVAL_DATASET: BlankAsUnsetSchema.pipe(SlugSchema.optional()).describe("The folder under `eval/datasets` whose cases are reviewed; `planted-bugs` when unset."),
+  EVAL_CASE_IDS: BlankAsUnsetSchema.pipe(
+    z
+      .string()
+      .transform((ids) => ids.split(",").map((id) => id.trim()))
+      .pipe(z.array(SlugSchema).min(1))
+      .optional(),
+  ).describe("Comma-separated case ids; reviews exactly these, so a matrix job owns one chunk of the cases."),
+  EVAL_CASE_LIMIT: BlankAsUnsetSchema.pipe(
+    z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(500)
+      .transform((limit) => (limit === 0 ? undefined : limit))
+      .optional(),
+  ).describe("Reviews only the first N cases by id; every case when unset or 0."),
+  EVAL_MAX_PARALLEL: z.coerce.number().int().min(1).max(4).default(1).describe("How many shard jobs run at once. Evals share one subscription, so the default is one."),
+  EVAL_SHARD_MAX_RUNS: z.coerce.number().int().min(1).max(100).default(10).describe("The most case reviews one shard job performs; a repeat with more cases is split into chunks."),
+  EVAL_EXPECTED_SHARDS: BlankAsUnsetSchema.pipe(z.coerce.number().int().min(1).max(256).optional()).describe("How many shard reports the plan produced; fewer found marks the merged report truncated."),
+  EVAL_SHARDS_DIR: z.string().min(1).default("eval/shards").describe("The folder holding one downloaded `eval-report.json` per shard."),
   EVAL_REPEATS: z.coerce.number().int().positive().max(10).default(1).describe("How many times each case is reviewed."),
   EVAL_REPEAT_INDEX: BlankAsUnsetSchema.pipe(z.coerce.number().int().min(0).optional()).describe("Runs only this zero-based repeat, so a matrix job can own one repeat of each case."),
-  EVAL_MODEL: z.string().min(1).default("claude-opus-5-5"),
+  EVAL_MODEL: BlankAsUnsetSchema.pipe(z.string().min(1).default("claude-opus-5-5")),
+  EVAL_PASSES: z.coerce.number().int().min(1).max(3).default(1).describe("How many review passes each case gets: the review action runs one, so more is refused until it has lens passes."),
   EVAL_MAX_TURNS: z.coerce.number().int().positive().default(100),
-  EVAL_JUDGE_MODEL: z.string().min(1).default("claude-sonnet-5-5"),
+  EVAL_JUDGE_MODEL: BlankAsUnsetSchema.pipe(z.string().min(1).default("claude-sonnet-5-5")),
   EVAL_LINE_WINDOW: z.coerce.number().int().min(0).default(3).describe("How many lines from an issue a finding may anchor and still be offered to the judge."),
   EVAL_REVIEWER: EvalReviewerSchema.default("claude").describe("Who reviews each case: Claude, or a stand-in that reports the planted issues (oracle) or nothing (empty)."),
   EVAL_OUT_DIR: z.string().min(1).default("eval/out").describe("Where the report, transcripts, context directories and judgements are written."),
@@ -37,5 +57,13 @@ export const EvalInputSchema = z.object({
   KIT_HOME: z.string().min(1).default("dist").describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
   PATH: z.string().optional().describe("Handed to the git commands the case builder runs so they find their helpers."),
   HOME: z.string().optional().describe("Handed to the git commands the case builder runs so they find their configuration."),
+  GITHUB_OUTPUT: BlankAsUnsetSchema.pipe(z.string().min(1).optional()).describe("The file a `plan` run appends its step outputs to; they go to standard output when unset."),
+  GITHUB_STEP_SUMMARY: BlankAsUnsetSchema.pipe(z.string().min(1).optional()).describe("The file an `aggregate` run appends its markdown summary to, besides writing it to the output folder."),
 });
-export type EvalInput = z.infer<typeof EvalInputSchema>;
+
+/** The evaluation's environment inputs; the cases folder is resolved from the dataset when it is not given. */
+export const EvalInputSchema = EvalInputObjectSchema.transform((input) => ({
+  ...input,
+  EVAL_CASES_DIR: input.EVAL_CASES_DIR ?? `eval/datasets/${input.EVAL_DATASET ?? "planted-bugs"}/cases`,
+}));
+export type EvalInput = z.output<typeof EvalInputSchema>;

@@ -1,0 +1,97 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ZodError } from "zod";
+import { EvalInputSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
+import { DirectoryPlanEvalCommand } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command.js";
+import { UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
+import { NoCasesToPlanError } from "#src/eval/sharding/services/shard-planner/shard-planner-errors.js";
+
+describe("DirectoryPlanEvalCommand", () => {
+  let root: string;
+  let stdout: string[];
+
+  const addCases = (...ids: string[]) => {
+    for (const id of ids) {
+      mkdirSync(join(root, "cases", id), { recursive: true });
+      writeFileSync(join(root, "cases", id, "case.json"), "{}");
+    }
+  };
+  const command = (env: Record<string, string> = {}) =>
+    new DirectoryPlanEvalCommand({
+      environment: { evalInput: () => EvalInputSchema.parse({ EVAL_MODE: "plan", EVAL_CASES_DIR: join(root, "cases"), GITHUB_OUTPUT: join(root, "output.txt"), ...env }) },
+    });
+  const outputs = () => Object.fromEntries(readFileSync(join(root, "output.txt"), "utf8").trim().split("\n").map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "plan-command-"));
+    stdout = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      stdout.push(String(chunk));
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("writes the matrix, shard count and parallelism to the GitHub output file", async () => {
+    addCases("case-b", "case-a", "case-c");
+
+    const exitCode = await command({ EVAL_REPEATS: "2", EVAL_SHARD_MAX_RUNS: "2", EVAL_MAX_PARALLEL: "2", EVAL_COST_CAP_USD: "8" }).run();
+
+    expect(exitCode).toBe(0);
+    expect(outputs()["shard-count"]).toBe("4");
+    expect(outputs()["max-parallel"]).toBe("2");
+    expect(JSON.parse(outputs().matrix ?? "")).toEqual({
+      include: [
+        { index: 0, repeat: 0, case_ids: "case-a,case-b", cost_cap_usd: "2" },
+        { index: 1, repeat: 0, case_ids: "case-c", cost_cap_usd: "2" },
+        { index: 2, repeat: 1, case_ids: "case-a,case-b", cost_cap_usd: "2" },
+        { index: 3, repeat: 1, case_ids: "case-c", cost_cap_usd: "2" },
+      ],
+    });
+  });
+
+  it("plans only the first N cases by id when a case limit is given, and all of them for 0", async () => {
+    addCases("case-a", "case-b", "case-c");
+
+    await command({ EVAL_CASE_LIMIT: "2" }).run();
+    expect(JSON.parse(outputs().matrix ?? "").include[0].case_ids).toBe("case-a,case-b");
+
+    rmSync(join(root, "output.txt"));
+    await command({ EVAL_CASE_LIMIT: "0" }).run();
+    expect(JSON.parse(outputs().matrix ?? "").include[0].case_ids).toBe("case-a,case-b,case-c");
+  });
+
+  it("prints the outputs when there is no GitHub output file", async () => {
+    addCases("case-a");
+    const printing = new DirectoryPlanEvalCommand({ environment: { evalInput: () => EvalInputSchema.parse({ EVAL_CASES_DIR: join(root, "cases"), GITHUB_OUTPUT: "" }) } });
+
+    await printing.run();
+
+    expect(stdout.join("")).toContain("shard-count=1");
+  });
+
+  it("fails with a named error when the cases folder is missing or empty", async () => {
+    await expect(command().run()).rejects.toThrow(NoCasesToPlanError);
+
+    mkdirSync(join(root, "cases"));
+    await expect(command().run()).rejects.toThrow(NoCasesToPlanError);
+  });
+
+  it("fails at plan time on a case id that is not a slug", async () => {
+    addCases("case-a", "Bad_Id");
+
+    await expect(command().run()).rejects.toThrow(ZodError);
+  });
+
+  it("refuses more than one review pass, which the review action cannot run", async () => {
+    addCases("case-a");
+
+    await expect(command({ EVAL_PASSES: "2" }).run()).rejects.toThrow(UnsupportedPassesError);
+  });
+});

@@ -45,8 +45,8 @@ describe("OfflineEvalRunner", () => {
       }),
       spentUsd: () => judgeSpent,
     };
-    const runner = (extra: { runs?: number[]; caseLimit?: number; costCapUsd?: number } = {}) =>
-      new OfflineEvalRunner({ store, builder, gatherer, source, judge, lineWindow: 3, runs: extra.runs ?? [0], caseLimit: extra.caseLimit, costCapUsd: extra.costCapUsd, meta });
+    const runner = (extra: { runs?: number[]; caseIds?: string[]; caseLimit?: number; costCapUsd?: number } = {}) =>
+      new OfflineEvalRunner({ store, builder, gatherer, source, judge, lineWindow: 3, runs: extra.runs ?? [0], caseIds: extra.caseIds, caseLimit: extra.caseLimit, costCapUsd: extra.costCapUsd, meta });
     return { runner, builder, gatherer, obtain, judge };
   };
 
@@ -121,6 +121,16 @@ describe("OfflineEvalRunner", () => {
 
     expect(report.cases.map((entry) => entry.caseId)).toEqual(["case-a", "case-b"]);
     expect(report.meta.truncated).toBe(false);
+  });
+
+  it("reviews exactly the named cases, in the order given, then applies the limit to them", async () => {
+    const { runner } = harness({ ids: ["case-a", "case-b", "case-c"] });
+
+    const named = await runner({ caseIds: ["case-c", "case-a"] }).run();
+    const limited = await runner({ caseIds: ["case-c", "case-b", "case-a"], caseLimit: 2 }).run();
+
+    expect(named.cases.map((entry) => entry.caseId)).toEqual(["case-c", "case-a"]);
+    expect(limited.cases.map((entry) => entry.caseId)).toEqual(["case-c", "case-b"]);
   });
 
   it("stops at the cost cap and marks the report truncated", async () => {

@@ -54,4 +54,51 @@ describe("ProcessEvalEnvironment", () => {
     vi.stubEnv("EVAL_REVIEWER", "gpt");
     expect(evalInput).toThrow(ZodError);
   });
+
+  it("defaults to the run mode, the planted-bugs cases and one parallel shard", () => {
+    vi.stubEnv("GITHUB_OUTPUT", undefined);
+    vi.stubEnv("GITHUB_STEP_SUMMARY", undefined);
+    const input = evalInput();
+    expect(input).toMatchObject({ EVAL_MODE: "run", EVAL_CASES_DIR: "eval/datasets/planted-bugs/cases", EVAL_MAX_PARALLEL: 1, EVAL_SHARD_MAX_RUNS: 10, EVAL_SHARDS_DIR: "eval/shards" });
+    expect([input.EVAL_CASE_IDS, input.EVAL_EXPECTED_SHARDS, input.GITHUB_OUTPUT, input.GITHUB_STEP_SUMMARY]).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it("resolves the cases folder from the dataset unless a folder is given", () => {
+    vi.stubEnv("EVAL_DATASET", "mined");
+    expect(evalInput().EVAL_CASES_DIR).toBe("eval/datasets/mined/cases");
+
+    vi.stubEnv("EVAL_CASES_DIR", "/elsewhere");
+    expect(evalInput().EVAL_CASES_DIR).toBe("/elsewhere");
+  });
+
+  it("rejects a dataset that could leave the datasets folder", () => {
+    vi.stubEnv("EVAL_DATASET", "../secrets");
+    expect(evalInput).toThrow(ZodError);
+  });
+
+  it("splits the case ids on commas and rejects an id that is not a slug", () => {
+    vi.stubEnv("EVAL_CASE_IDS", "case-a, case-b");
+    expect(evalInput().EVAL_CASE_IDS).toEqual(["case-a", "case-b"]);
+
+    vi.stubEnv("EVAL_CASE_IDS", "case-a,../b");
+    expect(evalInput).toThrow(ZodError);
+  });
+
+  it("treats a case limit of 0 as every case and blank models as their defaults", () => {
+    vi.stubEnv("EVAL_CASE_LIMIT", "0");
+    vi.stubEnv("EVAL_MODEL", "");
+    vi.stubEnv("EVAL_JUDGE_MODEL", " ");
+    const input = evalInput();
+    expect(input.EVAL_CASE_LIMIT).toBeUndefined();
+    expect([input.EVAL_MODEL, input.EVAL_JUDGE_MODEL]).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
+  });
+
+  it("rejects more than four parallel shards and an unknown mode", () => {
+    vi.stubEnv("EVAL_MAX_PARALLEL", "5");
+    expect(evalInput).toThrow(ZodError);
+
+    vi.stubEnv("EVAL_MAX_PARALLEL", "1");
+    vi.stubEnv("EVAL_MODE", "deploy");
+    expect(evalInput).toThrow(ZodError);
+  });
 });

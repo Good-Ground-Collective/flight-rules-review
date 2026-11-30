@@ -1,14 +1,13 @@
 import { ReviewEvalScorer } from "@good-ground-collective/flight-rules/review/eval";
-import type { AggregateReport } from "@good-ground-collective/flight-rules/review/eval";
 import { z } from "zod";
 import type { BuiltCase } from "#src/eval/models/built-case/built-case.js";
-import type { EvalCaseRun, EvalReport, EvalReportMeta } from "#src/eval/models/eval-report/eval-report.js";
+import type { EvalCaseRun, EvalReport, EvalReportMeta, EvalStopReason } from "#src/eval/models/eval-report/eval-report.js";
+import { reportAssembler } from "#src/eval/reporting/services/report-assembler/report-assembler.js";
 import type { PlantedCaseBuilder } from "#src/eval/services/case-builder/planted-case-builder.js";
 import type { CaseContextGatherer } from "#src/eval/services/case-gathering/case-context-gatherer.js";
 import type { CaseStore } from "#src/eval/services/case-store/case-store.js";
 import type { CostedJudge } from "#src/eval/services/judge/costed-judge.js";
 import { JudgeFailedError, JudgeUsageLimitError } from "#src/eval/services/judge/judge-errors.js";
-import { noiseFloor, type RecallObservation } from "#src/eval/services/noise-floor/noise-floor.js";
 import type { ReviewSource } from "#src/eval/services/review-sources/review-source.js";
 import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
 
@@ -20,7 +19,8 @@ const OfflineEvalRunnerPropsSchema = z.object({
   judge: z.custom<CostedJudge>((value) => typeof value === "object" && value !== null).describe("Decides whether a finding describes a planted issue."),
   lineWindow: z.number().int().min(0).describe("How close to an issue a finding must anchor to be offered to the judge."),
   runs: z.array(z.number().int().min(0)).min(1).describe("The zero-based repeats to run, in order."),
-  caseLimit: z.number().int().positive().optional().describe("Reviews only the first N cases by id."),
+  caseIds: z.array(z.string().min(1)).min(1).optional().describe("Reviews exactly these cases, in this order, instead of every case in the store."),
+  caseLimit: z.number().int().positive().optional().describe("Reviews only the first N of the selected cases."),
   costCapUsd: z
     .number()
     .positive()
@@ -54,10 +54,10 @@ export class OfflineEvalRunner implements EvalRunner {
   }
 
   async run(): Promise<EvalReport> {
-    const caseIds = this.props.store.ids().slice(0, this.props.caseLimit);
+    const caseIds = (this.props.caseIds ?? this.props.store.ids()).slice(0, this.props.caseLimit);
     const cases: EvalCaseRun[] = [];
     let costUsd = 0;
-    let stopReason: EvalReportMeta["stopReason"];
+    let stopReason: EvalStopReason | undefined;
 
     for (const run of this.props.runs) {
       for (const caseId of caseIds) {
@@ -72,7 +72,7 @@ export class OfflineEvalRunner implements EvalRunner {
       if (stopReason !== undefined) break;
     }
 
-    return this.report(cases, stopReason);
+    return reportAssembler.assemble({ cases, meta: this.props.meta, stopReason });
   }
 
   private async review(caseId: string, run: number): Promise<{ entry: EvalCaseRun; costUsd: number }> {
@@ -105,24 +105,6 @@ export class OfflineEvalRunner implements EvalRunner {
       valid: false,
       problems,
       usageLimit,
-    };
-  }
-
-  private report(cases: EvalCaseRun[], stopReason: EvalReportMeta["stopReason"]): EvalReport {
-    const scored = cases.flatMap((entry) => (entry.valid && entry.score !== undefined ? [entry.score] : []));
-    const datasets = [...new Set(scored.map((score) => score.dataset))].sort();
-    const aggregate: Record<string, AggregateReport> = {};
-    for (const dataset of datasets) aggregate[dataset] = this.scorer.aggregate(scored.filter((score) => score.dataset === dataset));
-
-    const observations: RecallObservation[] = cases.flatMap((entry) =>
-      entry.score?.recall === undefined ? [] : [{ dataset: entry.dataset, caseId: entry.caseId, run: entry.run, recall: entry.score.recall }],
-    );
-    return {
-      cases,
-      aggregate,
-      noiseFloor: noiseFloor.compute(observations),
-      invalidRuns: cases.filter((entry) => !entry.valid).length,
-      meta: { ...this.props.meta, truncated: stopReason !== undefined, ...(stopReason === undefined ? {} : { stopReason }) },
     };
   }
 }

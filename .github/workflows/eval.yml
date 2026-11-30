@@ -1,0 +1,224 @@
+name: flight-rules eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Reviewer model. Blank uses the action's default model."
+        type: string
+        required: false
+        default: ''
+      repeats:
+        description: "How many times each case is reviewed (1 to 10)."
+        type: string
+        required: false
+        default: '1'
+      case-limit:
+        description: "Review only the first N cases by id; 0 reviews every case (at most 500)."
+        type: string
+        required: false
+        default: '0'
+      passes:
+        description: "Review passes per case. Only 1 is supported until the action has lens passes."
+        type: string
+        required: false
+        default: '1'
+      reviewer:
+        description: "Who reviews each case: claude, oracle or empty."
+        type: string
+        required: false
+        default: 'claude'
+      judge-model:
+        description: "Judge model. Blank uses the eval default."
+        type: string
+        required: false
+        default: ''
+      max-cost-usd:
+        description: "Cost cap for the whole run, split evenly across the shards. Blank means no cap."
+        type: string
+        required: false
+        default: ''
+      max-parallel:
+        description: "How many shards run at once (1 to 4)."
+        type: string
+        required: false
+        default: '1'
+      dataset:
+        description: "Folder under eval/datasets to review. Blank reviews planted-bugs."
+        type: string
+        required: false
+        default: ''
+  workflow_call:
+    inputs:
+      model:
+        description: "Reviewer model. Blank uses the action's default model."
+        type: string
+        required: false
+        default: ''
+      repeats:
+        description: "How many times each case is reviewed (1 to 10)."
+        type: string
+        required: false
+        default: '1'
+      case-limit:
+        description: "Review only the first N cases by id; 0 reviews every case (at most 500)."
+        type: string
+        required: false
+        default: '0'
+      passes:
+        description: "Review passes per case. Only 1 is supported until the action has lens passes."
+        type: string
+        required: false
+        default: '1'
+      reviewer:
+        description: "Who reviews each case: claude, oracle or empty."
+        type: string
+        required: false
+        default: 'claude'
+      judge-model:
+        description: "Judge model. Blank uses the eval default."
+        type: string
+        required: false
+        default: ''
+      max-cost-usd:
+        description: "Cost cap for the whole run, split evenly across the shards. Blank means no cap."
+        type: string
+        required: false
+        default: ''
+      max-parallel:
+        description: "How many shards run at once (1 to 4)."
+        type: string
+        required: false
+        default: '1'
+      dataset:
+        description: "Folder under eval/datasets to review. Blank reviews planted-bugs."
+        type: string
+        required: false
+        default: ''
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flight-rules-eval-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      shard-count: ${{ steps.plan.outputs.shard-count }}
+      max-parallel: ${{ steps.plan.outputs.max-parallel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - id: plan
+        run: node dist/eval.mjs
+        env:
+          EVAL_MODE: plan
+          EVAL_REVIEWER: ${{ inputs.reviewer || 'claude' }}
+          EVAL_MODEL: ${{ inputs.model || '' }}
+          EVAL_JUDGE_MODEL: ${{ inputs.judge-model || '' }}
+          EVAL_DATASET: ${{ inputs.dataset || '' }}
+          EVAL_REPEATS: ${{ inputs.repeats || '1' }}
+          EVAL_CASE_LIMIT: ${{ inputs.case-limit || '0' }}
+          EVAL_PASSES: ${{ inputs.passes || '1' }}
+          EVAL_COST_CAP_USD: ${{ inputs.max-cost-usd || '' }}
+          EVAL_MAX_PARALLEL: ${{ inputs.max-parallel || '1' }}
+
+  shard:
+    needs: plan
+    name: shard ${{ matrix.index }} (repeat ${{ matrix.repeat }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.max-parallel) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install the Claude Code version the review action installs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pin="$(grep -oE 'anthropics/claude-code-action@[0-9a-f]{40}' action.yml | head -n1 | cut -d@ -f2)"
+          version="$(gh api "repos/anthropics/claude-code-action/contents/base-action/action.yml?ref=$pin" --jq .content | base64 -d | grep -m1 -oE 'CLAUDE_CODE_VERSION="[0-9.]+"' | cut -d'"' -f2)"
+          test -n "$version"
+          curl -fsSL https://claude.ai/install.sh | bash -s -- "$version"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Review the shard's cases
+        run: node dist/eval.mjs
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          EVAL_MODE: run
+          EVAL_REVIEWER: ${{ inputs.reviewer || 'claude' }}
+          EVAL_MODEL: ${{ inputs.model || '' }}
+          EVAL_JUDGE_MODEL: ${{ inputs.judge-model || '' }}
+          EVAL_DATASET: ${{ inputs.dataset || '' }}
+          EVAL_REPEAT_INDEX: ${{ matrix.repeat }}
+          EVAL_CASE_IDS: ${{ matrix.case_ids }}
+          EVAL_COST_CAP_USD: ${{ matrix.cost_cap_usd }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: eval-shard-${{ matrix.index }}
+          path: |
+            eval/out/eval-report.json
+            eval/out/judgements.jsonl
+          if-no-files-found: warn
+          retention-days: 30
+
+  aggregate:
+    needs: [plan, shard]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: eval-shard-*
+          path: eval/shards
+
+      - run: node dist/eval.mjs
+        env:
+          EVAL_MODE: aggregate
+          EVAL_EXPECTED_SHARDS: ${{ needs.plan.outputs.shard-count }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: eval-metrics
+          path: |
+            eval/out/metrics.json
+            eval/out/summary.md
+          if-no-files-found: warn
+          retention-days: 30

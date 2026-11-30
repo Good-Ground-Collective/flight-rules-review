@@ -127,9 +127,12 @@ It writes `eval-report.json`, `judgements.jsonl` (every judge verdict) and, per 
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `EVAL_MODE` | `run` | `run` reviews cases, `plan` lists the shards of a sharded run, `aggregate` merges shard reports |
 | `EVAL_REVIEWER` | `claude` | `claude`, `oracle` or `empty` |
-| `EVAL_CASES_DIR` | `eval/datasets/planted-bugs/cases` | Folder with one subfolder per case |
-| `EVAL_CASE_LIMIT` | all | Review only the first N cases by id (at most 500) |
+| `EVAL_DATASET` | `planted-bugs` | Folder under `eval/datasets` whose `cases/` are reviewed |
+| `EVAL_CASES_DIR` | `eval/datasets/<dataset>/cases` | Folder with one subfolder per case; overrides `EVAL_DATASET` |
+| `EVAL_CASE_IDS` | all | Comma-separated case ids to review, in that order; how a shard owns its chunk |
+| `EVAL_CASE_LIMIT` | all | Review only the first N cases by id (at most 500); `0` means all |
 | `EVAL_REPEATS` | `1` | Reviews per case (at most 10) |
 | `EVAL_REPEAT_INDEX` | unset | Run only this zero-based repeat, for matrix jobs |
 | `EVAL_MODEL` | `claude-opus-5-5` | Reviewer model |
@@ -138,10 +141,44 @@ It writes `eval-report.json`, `judgements.jsonl` (every judge verdict) and, per 
 | `EVAL_LINE_WINDOW` | `3` | How far from an issue a finding may anchor and still be judged |
 | `EVAL_SESSION_TIMEOUT_SECONDS` | `1800` | Wall-clock limit per review; the session is interrupted with SIGINT |
 | `EVAL_COST_CAP_USD` | none | Cumulative cost cap (sessions that report no cost are not counted) |
+| `EVAL_PASSES` | `1` | Review passes per case; `plan` refuses more than 1 until the action has lens passes |
+| `EVAL_MAX_PARALLEL` | `1` | `plan`: shard jobs that run at once (at most 4) |
+| `EVAL_SHARD_MAX_RUNS` | `10` | `plan`: the most case reviews one shard performs; a longer repeat is split into chunks |
+| `EVAL_EXPECTED_SHARDS` | unset | `aggregate`: how many shard reports the plan produced |
+| `EVAL_SHARDS_DIR` | `eval/shards` | `aggregate`: where the shard reports were downloaded |
 | `EVAL_OUT_DIR` | `eval/out` | Where output is written |
 | `EVAL_CACHE_DIR` | `<tmp>/flight-rules-review-eval` | Cloned source repositories and case worktrees |
 | `EVAL_CLAUDE_BIN` | `claude` | The Claude Code executable |
 | `KIT_HOME` | `dist` | Folder holding `prompts/` and `flight-rules/` |
+
+### Running it in GitHub Actions
+
+`.github/workflows/eval.yml` runs the evaluation on manual dispatch (Actions, then "flight-rules eval", then "Run workflow") or from other workflows in this repository with `workflow_call`. It uses the organisation's `CLAUDE_CODE_OAUTH_TOKEN` secret and never sets `ANTHROPIC_API_KEY`, which would take precedence over the token. A workflow can be dispatched only once it is on the default branch.
+
+```bash
+gh workflow run eval.yml -f reviewer=oracle -f case-limit=2
+gh workflow run eval.yml -f repeats=5 -f max-cost-usd=200
+```
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `model` | the action's default model | Reviewer model |
+| `repeats` | `1` | Reviews per case (1 to 10); the noise floor needs 3 or more |
+| `case-limit` | `0` | First N cases by id; `0` is every case |
+| `passes` | `1` | Review passes per case; anything above 1 fails the plan until the action has lens passes |
+| `reviewer` | `claude` | `claude`, `oracle` or `empty` |
+| `judge-model` | the eval default | Judge model |
+| `max-cost-usd` | none | Cost cap for the whole run, split evenly across the shards, each stopping at its share |
+| `max-parallel` | `1` | Shards that run at once (1 to 4) |
+| `dataset` | `planted-bugs` | Folder under `eval/datasets` to review |
+
+Three jobs run in order:
+
+- **plan** runs `EVAL_MODE=plan`, which validates the inputs and writes the shard matrix: one shard per repeat, and a repeat with more than `EVAL_SHARD_MAX_RUNS` cases split into the fewest even chunks, so no job nears GitHub's six-hour limit. It fails past 256 shards.
+- **shard** installs the Claude Code version that the `claude-code-action` pin in `action.yml` installs (read from that action's `base-action/action.yml` at run time, so the two cannot drift), reviews its chunk of cases and uploads `eval-shard-<index>` with the report and `judgements.jsonl`, even when the shard failed. Shards run at most `max-parallel` at a time so the subscription behind the token is not drained. A shard that reaches a Claude usage limit stops without scoring, writes its partial report and fails; the shards that follow also stop at their first review.
+- **aggregate** runs `EVAL_MODE=aggregate`: it merges the shard reports, recomputes each dataset's aggregate and noise floor with the same scorer and noise floor a single run uses (datasets are never blended), and writes `metrics.json` and `summary.md` to the `eval-metrics` artifact, kept 30 days, and the summary table to the run's step summary. The table shows, per dataset, recall mean ± sd across repeats, union recall, precision, estimated cost, mean duration and valid and invalid runs, then the model, judge model and prompt hashes. It refuses to merge shards that ran with a different model, judge, prompt, Claude Code version or commit.
+
+A run that stopped early is never silent. The merged report is marked truncated with the reason, the summary opens with a notice, an annotation is raised, and the aggregate job fails when a usage limit stopped a shard or a planned shard uploaded no report. A cost cap you set only marks the report truncated. Runs of one workflow queue per ref rather than cancel one another.
 
 The runner uses the CLI rather than `claude-code-action`'s Agent SDK, so its numbers approximate CI and are not byte-identical to it. Only project and local Claude settings are read, so your own settings and memory do not leak in.
 

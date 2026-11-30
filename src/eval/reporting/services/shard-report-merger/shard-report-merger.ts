@@ -1,0 +1,71 @@
+import { z } from "zod";
+import type { EvalCaseRun, EvalReport, EvalReportMeta, EvalStopReason } from "#src/eval/models/eval-report/eval-report.js";
+import { reportAssembler } from "#src/eval/reporting/services/report-assembler/report-assembler.js";
+import {
+  DuplicateShardRunError,
+  ShardConfigurationMismatchError,
+} from "#src/eval/reporting/services/shard-report-merger/shard-report-merger-errors.js";
+
+const ShardMergeRequestSchema = z.object({
+  reports: z.array(z.custom<EvalReport>((value) => typeof value === "object" && value !== null)).min(1).describe("One report per shard that uploaded one."),
+  missingShards: z.number().int().min(0).default(0).describe("How many planned shards uploaded no report."),
+});
+export type ShardMergeRequest = z.input<typeof ShardMergeRequestSchema>;
+
+/** Combines the reports of the shards of one run into the report a single process would have written. */
+export interface ShardReportMerger {
+  /**
+   * Concatenates every shard's runs and recomputes each dataset's aggregate and noise floor from them, so datasets are
+   * never blended and the figures never average the shards' own aggregates. The merged report is truncated when any shard
+   * was or any planned shard is missing, naming the usage limit before missing shards before the cost cap. Throws
+   * `ShardConfigurationMismatchError` when shards ran with different settings and `DuplicateShardRunError` when a run appears twice.
+   */
+  merge(request: ShardMergeRequest): EvalReport;
+}
+
+export class ConcatenatingShardReportMerger implements ShardReportMerger {
+  merge(request: ShardMergeRequest): EvalReport {
+    const { reports, missingShards } = ShardMergeRequestSchema.parse(request);
+    const meta = {
+      reviewer: this.agreedValue(reports, "reviewer"),
+      model: this.agreedValue(reports, "model"),
+      judgeModel: this.agreedValue(reports, "judgeModel"),
+      judgePromptSha256: this.agreedValue(reports, "judgePromptSha256"),
+      reviewerPromptSha256: this.agreedValue(reports, "reviewerPromptSha256"),
+      claudeCodeVersion: this.agreedValue(reports, "claudeCodeVersion"),
+      commit: this.agreedValue(reports, "commit"),
+    };
+
+    return reportAssembler.assemble({ cases: this.mergedCases(reports), meta, stopReason: this.stopReason(reports, missingShards) });
+  }
+
+  private agreedValue(reports: readonly EvalReport[], field: Exclude<keyof EvalReportMeta, "truncated" | "stopReason">): string {
+    const values = [...new Set(reports.map((report) => report.meta[field]))];
+    if (values.length > 1) throw new ShardConfigurationMismatchError({ field, values });
+
+    return values[0] ?? "";
+  }
+
+  private mergedCases(reports: readonly EvalReport[]): EvalCaseRun[] {
+    const seen = new Set<string>();
+    const cases = reports.flatMap((report) => report.cases);
+    for (const entry of cases) {
+      const key = `${entry.dataset}\u0000${entry.caseId}\u0000${entry.run}`;
+      if (seen.has(key)) throw new DuplicateShardRunError({ dataset: entry.dataset, caseId: entry.caseId, run: entry.run });
+      seen.add(key);
+    }
+
+    return cases.sort((a, b) => a.run - b.run || a.dataset.localeCompare(b.dataset) || a.caseId.localeCompare(b.caseId));
+  }
+
+  private stopReason(reports: readonly EvalReport[], missingShards: number): EvalStopReason | undefined {
+    const reasons = reports.flatMap((report) => (report.meta.stopReason === undefined ? [] : [report.meta.stopReason]));
+    if (reasons.includes("usage-limit")) return "usage-limit";
+    if (reasons.includes("missing-shards") || missingShards > 0) return "missing-shards";
+    if (reasons.includes("cost-cap")) return "cost-cap";
+
+    return undefined;
+  }
+}
+
+export const shardReportMerger: ShardReportMerger = new ConcatenatingShardReportMerger();

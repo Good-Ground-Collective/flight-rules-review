@@ -25,16 +25,30 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 var EvalReviewerSchema = external_exports.enum(["claude", "oracle", "empty"]);
+var EvalModeSchema = external_exports.enum(["plan", "run", "aggregate"]);
+var SlugSchema = external_exports.string().regex(/^[a-z0-9][a-z0-9-]*$/);
 var BlankAsUnsetSchema = external_exports.string().optional().transform((value) => value === void 0 || value.trim() === "" ? void 0 : value);
-var EvalInputSchema = external_exports.object({
+var EvalInputObjectSchema = external_exports.object({
+  EVAL_MODE: EvalModeSchema.default("run").describe("`run` reviews cases, `plan` lists the shards of a sharded run, `aggregate` merges the shard reports."),
   EVAL_CACHE_DIR: external_exports.string().min(1).default(() => join(tmpdir(), "flight-rules-review-eval")).describe("Where evaluation clones and case workspaces live."),
-  EVAL_CASES_DIR: external_exports.string().min(1).default("eval/datasets/planted-bugs/cases").describe("The folder holding one subfolder per planted case."),
-  EVAL_CASE_LIMIT: BlankAsUnsetSchema.pipe(external_exports.coerce.number().int().positive().max(500).optional()).describe("Reviews only the first N cases by id; every case when unset."),
+  EVAL_CASES_DIR: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The folder holding one subfolder per planted case; the cases of `EVAL_DATASET` when unset."),
+  EVAL_DATASET: BlankAsUnsetSchema.pipe(SlugSchema.optional()).describe("The folder under `eval/datasets` whose cases are reviewed; `planted-bugs` when unset."),
+  EVAL_CASE_IDS: BlankAsUnsetSchema.pipe(
+    external_exports.string().transform((ids) => ids.split(",").map((id) => id.trim())).pipe(external_exports.array(SlugSchema).min(1)).optional()
+  ).describe("Comma-separated case ids; reviews exactly these, so a matrix job owns one chunk of the cases."),
+  EVAL_CASE_LIMIT: BlankAsUnsetSchema.pipe(
+    external_exports.coerce.number().int().min(0).max(500).transform((limit) => limit === 0 ? void 0 : limit).optional()
+  ).describe("Reviews only the first N cases by id; every case when unset or 0."),
+  EVAL_MAX_PARALLEL: external_exports.coerce.number().int().min(1).max(4).default(1).describe("How many shard jobs run at once. Evals share one subscription, so the default is one."),
+  EVAL_SHARD_MAX_RUNS: external_exports.coerce.number().int().min(1).max(100).default(10).describe("The most case reviews one shard job performs; a repeat with more cases is split into chunks."),
+  EVAL_EXPECTED_SHARDS: BlankAsUnsetSchema.pipe(external_exports.coerce.number().int().min(1).max(256).optional()).describe("How many shard reports the plan produced; fewer found marks the merged report truncated."),
+  EVAL_SHARDS_DIR: external_exports.string().min(1).default("eval/shards").describe("The folder holding one downloaded `eval-report.json` per shard."),
   EVAL_REPEATS: external_exports.coerce.number().int().positive().max(10).default(1).describe("How many times each case is reviewed."),
   EVAL_REPEAT_INDEX: BlankAsUnsetSchema.pipe(external_exports.coerce.number().int().min(0).optional()).describe("Runs only this zero-based repeat, so a matrix job can own one repeat of each case."),
-  EVAL_MODEL: external_exports.string().min(1).default("claude-opus-5-5"),
+  EVAL_MODEL: BlankAsUnsetSchema.pipe(external_exports.string().min(1).default("claude-opus-5-5")),
+  EVAL_PASSES: external_exports.coerce.number().int().min(1).max(3).default(1).describe("How many review passes each case gets: the review action runs one, so more is refused until it has lens passes."),
   EVAL_MAX_TURNS: external_exports.coerce.number().int().positive().default(100),
-  EVAL_JUDGE_MODEL: external_exports.string().min(1).default("claude-sonnet-5-5"),
+  EVAL_JUDGE_MODEL: BlankAsUnsetSchema.pipe(external_exports.string().min(1).default("claude-sonnet-5-5")),
   EVAL_LINE_WINDOW: external_exports.coerce.number().int().min(0).default(3).describe("How many lines from an issue a finding may anchor and still be offered to the judge."),
   EVAL_REVIEWER: EvalReviewerSchema.default("claude").describe("Who reviews each case: Claude, or a stand-in that reports the planted issues (oracle) or nothing (empty)."),
   EVAL_OUT_DIR: external_exports.string().min(1).default("eval/out").describe("Where the report, transcripts, context directories and judgements are written."),
@@ -45,8 +59,14 @@ var EvalInputSchema = external_exports.object({
   EVAL_MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4),
   KIT_HOME: external_exports.string().min(1).default("dist").describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
   PATH: external_exports.string().optional().describe("Handed to the git commands the case builder runs so they find their helpers."),
-  HOME: external_exports.string().optional().describe("Handed to the git commands the case builder runs so they find their configuration.")
+  HOME: external_exports.string().optional().describe("Handed to the git commands the case builder runs so they find their configuration."),
+  GITHUB_OUTPUT: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The file a `plan` run appends its step outputs to; they go to standard output when unset."),
+  GITHUB_STEP_SUMMARY: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The file an `aggregate` run appends its markdown summary to, besides writing it to the output folder.")
 });
+var EvalInputSchema = EvalInputObjectSchema.transform((input) => ({
+  ...input,
+  EVAL_CASES_DIR: input.EVAL_CASES_DIR ?? `eval/datasets/${input.EVAL_DATASET ?? "planted-bugs"}/cases`
+}));
 
 // src/config/services/eval-environment/eval-environment.ts
 var ProcessEvalEnvironment = class {
@@ -55,9 +75,98 @@ var ProcessEvalEnvironment = class {
   }
 };
 
-// src/eval/services/eval-command/eval-command.ts
-import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join9, resolve } from "node:path";
+// src/eval/reporting/services/aggregate-eval-command/aggregate-eval-command.ts
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join as join2, resolve } from "node:path";
+
+// src/eval/reporting/schemas/eval-report-file/eval-report-file-schema.ts
+var CaseScoreSchema = external_exports.custom((value) => typeof value === "object" && value !== null);
+var AggregateReportSchema = external_exports.custom((value) => typeof value === "object" && value !== null);
+var UsageLimitFileSchema = external_exports.object({
+  resets_at: external_exports.iso.datetime().optional(),
+  reset_text: external_exports.string().optional(),
+  limit_type: external_exports.string().optional()
+}).transform((limit) => ({
+  ...limit.resets_at === void 0 ? {} : { resetsAt: new Date(limit.resets_at) },
+  ...limit.reset_text === void 0 ? {} : { resetText: limit.reset_text },
+  ...limit.limit_type === void 0 ? {} : { limitType: limit.limit_type }
+}));
+var CaseRunFileSchema = external_exports.object({
+  dataset: external_exports.string(),
+  case_id: external_exports.string(),
+  run: external_exports.number().int().min(0),
+  reviewer: external_exports.string(),
+  valid: external_exports.boolean(),
+  problems: external_exports.array(external_exports.string()),
+  usage_limit: UsageLimitFileSchema.optional(),
+  proposed_outcome: external_exports.string().optional(),
+  score: CaseScoreSchema.optional()
+}).transform((run) => ({
+  dataset: run.dataset,
+  caseId: run.case_id,
+  run: run.run,
+  reviewer: run.reviewer,
+  valid: run.valid,
+  problems: run.problems,
+  ...run.usage_limit === void 0 ? {} : { usageLimit: run.usage_limit },
+  ...run.proposed_outcome === void 0 ? {} : { proposedOutcome: run.proposed_outcome },
+  ...run.score === void 0 ? {} : { score: run.score }
+}));
+var NoiseFloorFileSchema = external_exports.object({
+  dataset: external_exports.string(),
+  repeats: external_exports.number().int().positive(),
+  recall: external_exports.object({ mean: external_exports.number(), sd: external_exports.number().optional(), min: external_exports.number(), max: external_exports.number() }),
+  mean_case_sd: external_exports.number().optional()
+}).transform((floor) => ({
+  dataset: floor.dataset,
+  repeats: floor.repeats,
+  recall: floor.recall,
+  ...floor.mean_case_sd === void 0 ? {} : { meanCaseSd: floor.mean_case_sd }
+}));
+var MetaFileSchema = external_exports.object({
+  reviewer: external_exports.string(),
+  model: external_exports.string(),
+  judge_model: external_exports.string(),
+  judge_prompt_sha256: external_exports.string(),
+  reviewer_prompt_sha256: external_exports.string(),
+  claude_code_version: external_exports.string(),
+  commit: external_exports.string(),
+  truncated: external_exports.boolean(),
+  stop_reason: external_exports.enum(["cost-cap", "usage-limit", "missing-shards"]).optional()
+}).transform((meta) => ({
+  reviewer: meta.reviewer,
+  model: meta.model,
+  judgeModel: meta.judge_model,
+  judgePromptSha256: meta.judge_prompt_sha256,
+  reviewerPromptSha256: meta.reviewer_prompt_sha256,
+  claudeCodeVersion: meta.claude_code_version,
+  commit: meta.commit,
+  truncated: meta.truncated,
+  ...meta.stop_reason === void 0 ? {} : { stopReason: meta.stop_reason }
+}));
+var EvalReportFileSchema = external_exports.object({
+  cases: external_exports.array(CaseRunFileSchema),
+  aggregate: external_exports.record(external_exports.string(), AggregateReportSchema),
+  noise_floor: external_exports.array(NoiseFloorFileSchema),
+  invalid_runs: external_exports.number().int().min(0),
+  meta: MetaFileSchema
+}).transform(
+  (file) => ({
+    cases: file.cases,
+    aggregate: file.aggregate,
+    noiseFloor: file.noise_floor,
+    invalidRuns: file.invalid_runs,
+    meta: file.meta
+  })
+);
+var EvalReportJsonSchema = external_exports.string().transform((text, context) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    context.issues.push({ code: "custom", message: "eval-report.json is not valid JSON", input: text });
+    return external_exports.NEVER;
+  }
+}).pipe(EvalReportFileSchema);
 
 // src/eval/schemas/eval-report/eval-report-schema.ts
 var EvalReportWireSchema = external_exports.custom((value) => typeof value === "object" && value !== null).transform((report) => ({
@@ -93,472 +202,11 @@ var EvalReportWireSchema = external_exports.custom((value) => typeof value === "
   }
 }));
 
-// src/eval/services/case-builder/planted-case-builder.ts
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync as readFileSync2, rmSync } from "node:fs";
-import { join as join3 } from "node:path";
-
-// src/eval/services/case-builder/case-builder-errors.ts
-var CloneFailedErrorPropsSchema = external_exports.object({ repo: external_exports.string(), detail: external_exports.string() });
-var CloneFailedError = class extends Error {
-  constructor(props) {
-    const { repo, detail } = CloneFailedErrorPropsSchema.parse(props);
-    super(`could not clone ${repo}: ${detail}`);
-    this.name = "CloneFailedError";
-  }
-};
-var FetchFailedErrorPropsSchema = external_exports.object({ repo: external_exports.string(), detail: external_exports.string() });
-var FetchFailedError = class extends Error {
-  constructor(props) {
-    const { repo, detail } = FetchFailedErrorPropsSchema.parse(props);
-    super(`could not fetch ${repo}: ${detail}`);
-    this.name = "FetchFailedError";
-  }
-};
-var SourceCommitUnreachableErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), repo: external_exports.string(), sha: external_exports.string() });
-var SourceCommitUnreachableError = class extends Error {
-  constructor(props) {
-    const { caseId, repo, sha } = SourceCommitUnreachableErrorPropsSchema.parse(props);
-    super(`case ${caseId}: commit ${sha} is not reachable in ${repo}`);
-    this.name = "SourceCommitUnreachableError";
-  }
-};
-var BaseShaMismatchErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), expected: external_exports.string(), actual: external_exports.string() });
-var BaseShaMismatchError = class extends Error {
-  constructor(props) {
-    const { caseId, expected, actual } = BaseShaMismatchErrorPropsSchema.parse(props);
-    super(`case ${caseId}: base_sha is ${expected} but the source commit's first parent is ${actual}`);
-    this.name = "BaseShaMismatchError";
-  }
-};
-var PatchDoesNotApplyErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), detail: external_exports.string() });
-var PatchDoesNotApplyError = class extends Error {
-  constructor(props) {
-    const { caseId, detail } = PatchDoesNotApplyErrorPropsSchema.parse(props);
-    super(`case ${caseId}: plant.patch does not apply: ${detail}`);
-    this.name = "PatchDoesNotApplyError";
-  }
-};
-var HeadShaMismatchErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), expected: external_exports.string(), actual: external_exports.string() });
-var HeadShaMismatchError = class extends Error {
-  constructor(props) {
-    const { caseId, expected, actual } = HeadShaMismatchErrorPropsSchema.parse(props);
-    super(`case ${caseId}: rebuilt head ${actual} differs from the recorded head_sha ${expected}`);
-    this.name = "HeadShaMismatchError";
-  }
-};
-var PlantMarkerInPatchErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), marker: external_exports.string(), line: external_exports.string() });
-var PlantMarkerInPatchError = class extends Error {
-  constructor(props) {
-    const { caseId, marker, line } = PlantMarkerInPatchErrorPropsSchema.parse(props);
-    super(`case ${caseId}: plant.patch adds a line containing ${marker}: ${line}`);
-    this.name = "PlantMarkerInPatchError";
-  }
-};
-var IssuePathMissingAtHeadErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), issueId: external_exports.string(), path: external_exports.string() });
-var IssuePathMissingAtHeadError = class extends Error {
-  constructor(props) {
-    const { caseId, issueId, path } = IssuePathMissingAtHeadErrorPropsSchema.parse(props);
-    super(`case ${caseId}: issue ${issueId} is anchored on ${path}, which does not exist at head`);
-    this.name = "IssuePathMissingAtHeadError";
-  }
-};
-var IssueLineBeyondFileErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), issueId: external_exports.string(), path: external_exports.string(), line: external_exports.number(), lineCount: external_exports.number() });
-var IssueLineBeyondFileError = class extends Error {
-  constructor(props) {
-    const { caseId, issueId, path, line, lineCount } = IssueLineBeyondFileErrorPropsSchema.parse(props);
-    super(`case ${caseId}: issue ${issueId} is anchored on line ${line} of ${path}, which has ${lineCount} lines`);
-    this.name = "IssueLineBeyondFileError";
-  }
-};
-var IssuePathUntouchedByPatchErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), issueId: external_exports.string(), path: external_exports.string() });
-var IssuePathUntouchedByPatchError = class extends Error {
-  constructor(props) {
-    const { caseId, issueId, path } = IssuePathUntouchedByPatchErrorPropsSchema.parse(props);
-    super(`case ${caseId}: issue ${issueId} is anchored on ${path}, which plant.patch does not touch`);
-    this.name = "IssuePathUntouchedByPatchError";
-  }
-};
-var IssueAnchorOutsideDiffErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), issueId: external_exports.string(), path: external_exports.string(), line: external_exports.number() });
-var IssueAnchorOutsideDiffError = class extends Error {
-  constructor(props) {
-    const { caseId, issueId, path, line } = IssueAnchorOutsideDiffErrorPropsSchema.parse(props);
-    super(`case ${caseId}: issue ${issueId} is anchored on line ${line} of ${path}, outside every changed hunk of base..head`);
-    this.name = "IssueAnchorOutsideDiffError";
-  }
-};
-
-// src/eval/services/case-builder/diff-build-checks.ts
-import { readFileSync } from "node:fs";
-import { join as join2 } from "node:path";
-var DiffBuildChecks = class _DiffBuildChecks {
-  static plantMarker = /\b(BUG|PLANT|TODO)\b/i;
-  static newSideOfHunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm;
-  verify(request) {
-    const caseId = request.plantedCase.eval.id;
-    const git = new LocalWorkspaceGit({ cwd: request.workspace });
-    const patchedPaths = new Set(git.run(["diff", "--name-only", request.plantedCase.source.commitSha, request.headSha]).split("\n"));
-    this.rejectPlantMarkers(caseId, request.patch);
-    for (const issue of request.plantedCase.eval.issues) {
-      this.verifyIssue({ caseId, issue, git, request, patchedPaths });
-    }
-  }
-  rejectPlantMarkers(caseId, patch) {
-    for (const line of patch.split("\n")) {
-      const marker = line.startsWith("+") && !line.startsWith("+++") ? _DiffBuildChecks.plantMarker.exec(line) : null;
-      if (marker !== null) throw new PlantMarkerInPatchError({ caseId, marker: marker[1], line });
-    }
-  }
-  verifyIssue(context) {
-    const { caseId, issue, git, request, patchedPaths } = context;
-    const where = { caseId, issueId: issue.id, path: issue.path };
-    const lineCount = this.lineCountAtHead(request.workspace, issue.path);
-    if (lineCount === null) throw new IssuePathMissingAtHeadError(where);
-    if (issue.line > lineCount) throw new IssueLineBeyondFileError({ ...where, line: issue.line, lineCount });
-    const missingTest = issue.category === "testing";
-    if (!patchedPaths.has(issue.path) && !missingTest) throw new IssuePathUntouchedByPatchError(where);
-    if (issue.line > 0 && !this.changedLines(git, request, issue.path).has(issue.line)) {
-      throw new IssueAnchorOutsideDiffError({ ...where, line: issue.line });
-    }
-  }
-  lineCountAtHead(workspace, path) {
-    let text;
-    try {
-      text = readFileSync(join2(workspace, path), "utf8");
-    } catch {
-      return null;
-    }
-    const lines = text.split("\n");
-    return text.endsWith("\n") ? lines.length - 1 : lines.length;
-  }
-  /** The head-side lines of base..head hunks; a pure deletion counts as the two lines around it, which survive. */
-  changedLines(git, request, path) {
-    const diff = git.run(["diff", "-U0", request.plantedCase.eval.base_sha, request.headSha, "--", path]);
-    const changed = /* @__PURE__ */ new Set();
-    for (const hunk of diff.matchAll(_DiffBuildChecks.newSideOfHunk)) {
-      const start = Number(hunk[1]);
-      const length = hunk[2] === void 0 ? 1 : Number(hunk[2]);
-      if (length === 0) {
-        changed.add(start);
-        changed.add(start + 1);
-      }
-      for (let line = start; line < start + length; line++) changed.add(line);
-    }
-    return changed;
-  }
-};
-
-// src/eval/services/case-builder/planted-case-builder.ts
-var CachedClonePlantedCaseBuilderPropsSchema = external_exports.object({
-  store: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where the cases are read from."),
-  cacheDir: external_exports.string().min(1).describe("Holds one blobless clone per source repository and one worktree per case."),
-  remoteBaseUrl: external_exports.string().min(1).default("https://github.com/").describe("Prefix of the source repository's clone URL, ending in a slash."),
-  gitPassthrough: external_exports.object({ PATH: external_exports.string().optional(), HOME: external_exports.string().optional() }).default({}).describe("The only inherited environment `commit-tree` sees; the rest is fixed so the head is reproducible.")
-});
-var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
-  static evalIdentity = { name: "flight-rules-review eval", email: "eval@flight-rules-review.invalid" };
-  props;
-  buildChecks = new DiffBuildChecks();
-  constructor(props) {
-    this.props = CachedClonePlantedCaseBuilderPropsSchema.parse(props);
-  }
-  build(caseId, options = {}) {
-    const plantedCase = this.props.store.load(caseId);
-    const { repo, base_sha: baseSha } = plantedCase.eval;
-    const sourceSha = plantedCase.source.commitSha;
-    const patchPath = this.props.store.patchPath(caseId);
-    const cache = new LocalWorkspaceGit({ cwd: this.ensureClone(repo) });
-    this.requireCommit({ cache, caseId, repo, sha: sourceSha });
-    const firstParent = cache.run(["rev-parse", `${sourceSha}^1`]);
-    if (firstParent !== baseSha) throw new BaseShaMismatchError({ caseId, expected: baseSha, actual: firstParent });
-    const workspace = this.addWorktree(cache, caseId, sourceSha);
-    const git = new LocalWorkspaceGit({ cwd: workspace });
-    this.applyPatch(git, caseId, patchPath);
-    const headSha = this.commitPlantedTree({ git, workspace, cache, sourceSha, baseSha });
-    if (!options.record && headSha !== plantedCase.eval.head_sha) {
-      throw new HeadShaMismatchError({ caseId, expected: plantedCase.eval.head_sha, actual: headSha });
-    }
-    git.run(["reset", "--hard", headSha]);
-    this.buildChecks.verify({ plantedCase, patch: readFileSync2(patchPath, "utf8"), workspace, headSha });
-    if (options.record) this.props.store.recordHeadSha(caseId, headSha);
-    return { workspace, baseSha, headSha, pull: plantedCase.pull };
-  }
-  ensureClone(repo) {
-    const cloneDir = join3(this.props.cacheDir, "clones", repo.replace("/", "__"));
-    if (!existsSync(join3(cloneDir, ".git"))) {
-      mkdirSync(cloneDir, { recursive: true });
-      this.cloneInto(repo, cloneDir);
-    }
-    return cloneDir;
-  }
-  cloneInto(repo, cloneDir) {
-    try {
-      execFileSync("git", ["clone", "--filter=blob:none", "--no-checkout", `${this.props.remoteBaseUrl}${repo}`, cloneDir], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"]
-      });
-    } catch (error) {
-      throw new CloneFailedError({ repo, detail: error instanceof Error ? error.message : String(error) });
-    }
-  }
-  requireCommit(context) {
-    const { cache, caseId, repo, sha } = context;
-    if (cache.hasCommit(sha)) return;
-    try {
-      cache.run(["fetch", "--filter=blob:none", "origin"]);
-    } catch (error) {
-      throw new FetchFailedError({ repo, detail: error instanceof Error ? error.message : String(error) });
-    }
-    if (!cache.hasCommit(sha)) throw new SourceCommitUnreachableError({ caseId, repo, sha });
-  }
-  addWorktree(cache, caseId, sourceSha) {
-    const workspace = join3(this.props.cacheDir, "workspaces", caseId);
-    rmSync(workspace, { recursive: true, force: true });
-    mkdirSync(join3(this.props.cacheDir, "workspaces"), { recursive: true });
-    cache.run(["worktree", "prune"]);
-    cache.run(["worktree", "add", "--detach", workspace, sourceSha]);
-    return workspace;
-  }
-  applyPatch(git, caseId, patchPath) {
-    try {
-      git.run(["-c", "core.autocrlf=false", "apply", "--index", patchPath]);
-    } catch (error) {
-      throw new PatchDoesNotApplyError({ caseId, detail: error instanceof Error ? error.message : String(error) });
-    }
-  }
-  /** Commits the patched tree on the case's base with the source commit's message and a fixed identity and dates. */
-  commitPlantedTree(context) {
-    const { git, workspace, cache, sourceSha, baseSha } = context;
-    const { name, email } = _CachedClonePlantedCaseBuilder.evalIdentity;
-    const date = `@${cache.run(["log", "-1", "--format=%ct", sourceSha])} +0000`;
-    const { PATH, HOME } = this.props.gitPassthrough;
-    const inherited = { ...PATH === void 0 ? {} : { PATH }, ...HOME === void 0 ? {} : { HOME } };
-    return execFileSync(
-      "git",
-      ["-C", workspace, "-c", "commit.gpgSign=false", "commit-tree", "--no-gpg-sign", git.run(["write-tree"]), "-p", baseSha, "-F", "-"],
-      {
-        encoding: "utf8",
-        input: `${cache.run(["log", "-1", "--format=%B", sourceSha])}
-`,
-        env: { ...inherited, GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email, GIT_COMMITTER_DATE: date }
-      }
-    ).trim();
-  }
-};
-
-// src/eval/services/case-gathering/case-context-gatherer.ts
-import { join as join5 } from "node:path";
-
-// src/action-steps/services/historic-gathering/historic-review-context-gatherer.ts
-import { mkdirSync as mkdirSync2 } from "node:fs";
-import { join as join4 } from "node:path";
-
-// src/action-steps/services/historic-gathering/historic-gather-errors.ts
-var HistoricMissingCommitErrorPropsSchema = external_exports.object({ sha: external_exports.string() });
-var HistoricMissingCommitError = class extends Error {
-  constructor(props) {
-    const { sha } = HistoricMissingCommitErrorPropsSchema.parse(props);
-    super(`the recorded base commit ${sha} is not in the workspace; clone the repository with its full history`);
-    this.name = "HistoricMissingCommitError";
-  }
-};
-
-// src/pull-request/services/git-changes/git-change-set-errors.ts
-var UnknownChangeStatusErrorPropsSchema = external_exports.object({ status: external_exports.string(), path: external_exports.string() });
-var UnknownChangeStatusError = class extends Error {
-  constructor(props) {
-    const { status, path } = UnknownChangeStatusErrorPropsSchema.parse(props);
-    super(`git reported status ${status} for ${path}, which has no pull request file status`);
-    this.name = "UnknownChangeStatusError";
-  }
-};
-var MalformedDiffStatErrorPropsSchema = external_exports.object({ output: external_exports.string() });
-var MalformedDiffStatError = class extends Error {
-  constructor(props) {
-    const { output } = MalformedDiffStatErrorPropsSchema.parse(props);
-    super(`unreadable git diff --numstat record: ${JSON.stringify(output)}`);
-    this.name = "MalformedDiffStatError";
-  }
-};
-
-// src/pull-request/services/git-changes/git-change-set.ts
-var LocalGitChangeSetPropsSchema = external_exports.object({
-  git: external_exports.custom((value) => typeof value === "object" && value !== null)
-});
-var LocalGitChangeSet = class _LocalGitChangeSet {
-  static statuses = { A: "added", D: "removed", M: "modified", T: "modified", R: "renamed", C: "copied" };
-  static numstatRecord = /^(\d+|-)\t(\d+|-)\t(.*)$/s;
-  props;
-  constructor(props) {
-    this.props = LocalGitChangeSetPropsSchema.parse(props);
-  }
-  collect(request) {
-    const range = [request.mergeBase, request.headSha];
-    const counts = this.lineCounts(this.props.git.run(["diff", "--numstat", "-z", "--find-renames", ...range]));
-    const files = this.fileStatuses(this.props.git.run(["diff", "--name-status", "-z", "--find-renames", ...range])).map((file) => {
-      const { additions, deletions } = counts.get(file.filename) ?? { additions: 0, deletions: 0 };
-      return { ...file, additions, deletions };
-    });
-    const changedLines = files.reduce((total, file) => total + file.additions + file.deletions, 0);
-    return { files, changedLines };
-  }
-  fileStatuses(output) {
-    const tokens = output.split("\0").filter((token) => token !== "");
-    const files = [];
-    for (let index = 0; index < tokens.length; ) {
-      const letter = tokens[index++];
-      const moved = letter.startsWith("R") || letter.startsWith("C");
-      const previous = moved ? tokens[index++] : void 0;
-      const filename = tokens[index++];
-      const status = _LocalGitChangeSet.statuses[letter.charAt(0)];
-      if (status === void 0) throw new UnknownChangeStatusError({ status: letter, path: filename });
-      files.push(previous === void 0 ? { filename, status } : { filename, status, previous_filename: previous });
-    }
-    return files;
-  }
-  lineCounts(output) {
-    const tokens = output.split("\0").filter((token) => token !== "");
-    const counts = /* @__PURE__ */ new Map();
-    for (let index = 0; index < tokens.length; ) {
-      const token = tokens[index++];
-      const record = _LocalGitChangeSet.numstatRecord.exec(token);
-      if (record === null) throw new MalformedDiffStatError({ output: token });
-      const renamed = record[3] === "";
-      if (renamed) index++;
-      const path = renamed ? tokens[index++] : record[3];
-      counts.set(path, { additions: this.lines(record[1]), deletions: this.lines(record[2]) });
-    }
-    return counts;
-  }
-  lines(count) {
-    return count === "-" ? 0 : Number(count);
-  }
-};
-
-// src/action-steps/services/historic-gathering/historic-review-context-gatherer.ts
-var GitHistoricReviewContextGathererPropsSchema = external_exports.object({
-  workspace: external_exports.string().describe("The repository checked out at the recorded head."),
-  baseSha: external_exports.string().describe("The commit the change is reviewed against; also the trusted source of the repository rules."),
-  headSha: external_exports.string(),
-  repository: external_exports.string().describe("The repository as owner/name."),
-  kitHome: external_exports.string().describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
-  outDir: external_exports.string().describe("Where the `context` directory is written."),
-  contextPath: external_exports.string().describe("The repository's own review rules file, read at the base commit."),
-  maxChangedLines: external_exports.number().int().positive(),
-  title: external_exports.string().describe("The title the reviewer sees in place of a pull request title."),
-  body: external_exports.string().nullable().describe("The description the reviewer sees in place of a pull request description.")
-});
-var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
-  static recordedHead = "recorded-head";
-  static recordedBase = "recorded-base";
-  props;
-  constructor(props) {
-    this.props = GitHistoricReviewContextGathererPropsSchema.parse(props);
-  }
-  gather() {
-    const { workspace, baseSha, headSha, outDir, maxChangedLines } = this.props;
-    const git = new LocalWorkspaceGit({ cwd: workspace });
-    this.verifyCheckout(git);
-    const contextDir = join4(outDir, "context");
-    mkdirSync2(contextDir, { recursive: true });
-    const mergeBase = git.run(["merge-base", baseSha, headSha]);
-    const changes = new LocalGitChangeSet({ git }).collect({ mergeBase, headSha });
-    const gathered = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, prompt: "", schema: {}, charters: [], tierA: [], changedLines: changes.changedLines, incompleteReason: "" };
-    if (changes.changedLines > maxChangedLines) return { ...gathered, incompleteReason: this.tooLarge(changes.changedLines) };
-    const files = new ReviewerContextFiles({ directory: contextDir });
-    const policy = this.writeReviewPolicy(files, changes);
-    this.writeChange(files, git, changes, mergeBase);
-    this.writeGitHubSubstitutes(files, changes, mergeBase);
-    return {
-      ...gathered,
-      prompt: reviewerPrompt.render({ kitHome: this.props.kitHome, prNumber: 0, repository: this.props.repository, contextDir, trustedRef: baseSha, headSha }),
-      schema: strictMode.reviewerSchema(this.props.kitHome),
-      charters: policy.charters,
-      tierA: policy.tierA
-    };
-  }
-  tooLarge(changedLines) {
-    return `the recorded change touches ${changedLines} lines, above the ${this.props.maxChangedLines}-line review limit`;
-  }
-  verifyCheckout(git) {
-    const { baseSha, headSha } = this.props;
-    if (git.run(["rev-parse", "HEAD"]) !== headSha) throw new WorkspaceHeadMismatchError({ headSha });
-    if (!git.hasCommit(baseSha)) throw new HistoricMissingCommitError({ sha: baseSha });
-  }
-  writeReviewPolicy(files, changes) {
-    const { kitHome, workspace, baseSha, contextPath } = this.props;
-    const policy = new FileReviewPolicy({ home: join4(kitHome, "flight-rules") });
-    const loaded = policy.load({ paths: changes.files.map((file) => file.filename) });
-    const rules = policy.repository({ cwd: workspace, trustedRef: baseSha, contextPath });
-    files.writeReviewMaterials(loaded);
-    files.writeRepositoryRules({ trustedRef: baseSha, defaultBranch: _GitHistoricReviewContextGatherer.recordedBase, rules });
-    return { charters: loaded.charters.map((charter) => charter.id), tierA: loaded.tierA };
-  }
-  writeChange(files, git, changes, mergeBase) {
-    const { headSha } = this.props;
-    files.writeDiff(git.run(["diff", "--no-color", "--find-renames", mergeBase, headSha]));
-    files.writeHistory(new GitChangeHistory({ git }).collect({ mergeBase, headSha, files: changes.files }));
-  }
-  writeGitHubSubstitutes(files, changes, mergeBase) {
-    const { repository, baseSha, headSha, title, body } = this.props;
-    files.writePriorFindings({ commitsSince: "first review of this change", recoveryNotes: [], records: [] });
-    files.writeConversation({ issueComments: [], reviews: [] });
-    files.writePullRequest({
-      repository,
-      number: 0,
-      url: "",
-      title,
-      body,
-      author: { login: "unknown", id: 0 },
-      head: { ref: _GitHistoricReviewContextGatherer.recordedHead, sha: headSha },
-      base: { ref: _GitHistoricReviewContextGatherer.recordedBase, sha: baseSha, mergeBase, defaultBranch: _GitHistoricReviewContextGatherer.recordedBase },
-      stacked: false,
-      changedLines: changes.changedLines,
-      files: changes.files.map((file) => ({
-        filename: file.filename,
-        status: file.status,
-        additions: file.additions,
-        deletions: file.deletions,
-        previousFilename: file.previous_filename
-      }))
-    });
-    files.writeChecks(checksFile.notCollected("this review covers a recorded head, not a live pull request", headSha, (/* @__PURE__ */ new Date()).toISOString()));
-    files.writeAuthority({ policyDescription: decisionAuthority.describePolicy({ owners: {}, requireMapping: true }, "unknown"), commenters: [] });
-  }
-};
-
-// src/eval/services/case-gathering/case-context-gatherer.ts
-var GitCaseContextGathererPropsSchema = external_exports.object({
-  kitHome: external_exports.string().min(1).describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
-  outDir: external_exports.string().min(1).describe("Absolute; the reviewer is pointed at the context directory from the case worktree."),
-  contextPath: external_exports.string().min(1).describe("The repository's own review rules file, read at each case's base."),
-  maxChangedLines: external_exports.number().int().positive()
-});
-var GitCaseContextGatherer = class {
-  props;
-  constructor(props) {
-    this.props = GitCaseContextGathererPropsSchema.parse(props);
-  }
-  gather(request) {
-    const { plantedCase, built, run } = request;
-    return new GitHistoricReviewContextGatherer({
-      workspace: built.workspace,
-      baseSha: built.baseSha,
-      headSha: built.headSha,
-      repository: plantedCase.eval.repo,
-      kitHome: this.props.kitHome,
-      outDir: join5(this.props.outDir, plantedCase.eval.id, String(run)),
-      contextPath: this.props.contextPath,
-      maxChangedLines: this.props.maxChangedLines,
-      title: built.pull.title,
-      body: built.pull.body
-    }).gather();
-  }
-};
-
-// src/eval/services/case-store/case-store.ts
-import { existsSync as existsSync2, readdirSync, readFileSync as readFileSync3, writeFileSync } from "node:fs";
-import { join as join6 } from "node:path";
+// src/eval/reporting/schemas/metrics-file/metrics-file-schema.ts
+var MetricsWireSchema = external_exports.custom((value) => typeof value === "object" && value !== null).transform((run) => ({
+  ...EvalReportWireSchema.parse(run.report),
+  shards: { received: run.receivedShards, missing: run.missingShards }
+}));
 
 // node_modules/@good-ground-collective/flight-rules/dist/review-eval.js
 var reviewContractVersion = 1;
@@ -996,6 +644,729 @@ var ReviewEvalScorer = class {
   }
 };
 
+// src/eval/reporting/services/report-assembler/unavailable-judge-errors.ts
+var JudgeUnavailableErrorPropsSchema = external_exports.object({ issueId: external_exports.string() });
+var JudgeUnavailableError = class extends Error {
+  constructor(props) {
+    const { issueId } = JudgeUnavailableErrorPropsSchema.parse(props);
+    super(`issue ${issueId} cannot be judged while assembling a report from finished runs`);
+    this.name = "JudgeUnavailableError";
+  }
+};
+
+// src/eval/reporting/services/report-assembler/unavailable-judge.ts
+var UnavailableJudge = class {
+  async judge(issue) {
+    throw new JudgeUnavailableError({ issueId: issue.id });
+  }
+};
+
+// src/eval/services/noise-floor/noise-floor.ts
+var RecallNoiseFloor = class {
+  compute(observations) {
+    const datasets = [...new Set(observations.map((observation) => observation.dataset))].sort();
+    return datasets.map((dataset) => this.forDataset(dataset, observations.filter((observation) => observation.dataset === dataset)));
+  }
+  forDataset(dataset, observations) {
+    const perRepeat = this.group(observations, (observation) => String(observation.run)).map((runs) => this.mean(runs.map((run) => run.recall)));
+    const perCaseSd = this.group(observations, (observation) => observation.caseId).map((runs) => this.sampleSd(runs.map((run) => run.recall))).filter((sd2) => sd2 !== void 0);
+    const sd = this.sampleSd(perRepeat);
+    const meanCaseSd = perCaseSd.length === 0 ? void 0 : this.mean(perCaseSd);
+    return {
+      dataset,
+      repeats: perRepeat.length,
+      recall: { mean: this.mean(perRepeat), ...sd === void 0 ? {} : { sd }, min: Math.min(...perRepeat), max: Math.max(...perRepeat) },
+      ...meanCaseSd === void 0 ? {} : { meanCaseSd }
+    };
+  }
+  group(observations, keyOf) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const observation of observations) {
+      const key = keyOf(observation);
+      groups.set(key, [...groups.get(key) ?? [], observation]);
+    }
+    return [...groups.values()];
+  }
+  mean(values) {
+    return values.reduce((sum, value) => sum + value, 0) / values.length;
+  }
+  sampleSd(values) {
+    if (values.length < 2) return void 0;
+    const mean = this.mean(values);
+    return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length - 1));
+  }
+};
+var noiseFloor = new RecallNoiseFloor();
+
+// src/eval/reporting/services/report-assembler/report-assembler.ts
+var ScorerReportAssembler = class {
+  scorer = new ReviewEvalScorer({ judge: new UnavailableJudge() });
+  assemble(request) {
+    const cases = [...request.cases];
+    const scored = cases.flatMap((entry) => entry.valid && entry.score !== void 0 ? [entry.score] : []);
+    const datasets = [...new Set(scored.map((score) => score.dataset))].sort();
+    const aggregate = {};
+    for (const dataset of datasets) aggregate[dataset] = this.scorer.aggregate(scored.filter((score) => score.dataset === dataset));
+    const observations = cases.flatMap(
+      (entry) => entry.score?.recall === void 0 ? [] : [{ dataset: entry.dataset, caseId: entry.caseId, run: entry.run, recall: entry.score.recall }]
+    );
+    return {
+      cases,
+      aggregate,
+      noiseFloor: noiseFloor.compute(observations),
+      invalidRuns: cases.filter((entry) => !entry.valid).length,
+      meta: { ...request.meta, truncated: request.stopReason !== void 0, ...request.stopReason === void 0 ? {} : { stopReason: request.stopReason } }
+    };
+  }
+};
+var reportAssembler = new ScorerReportAssembler();
+
+// src/eval/reporting/services/shard-report-merger/shard-report-merger-errors.ts
+var NoShardReportsErrorPropsSchema = external_exports.object({ directory: external_exports.string() });
+var NoShardReportsError = class extends Error {
+  constructor(props) {
+    const { directory } = NoShardReportsErrorPropsSchema.parse(props);
+    super(`no eval-report.json found under ${directory}`);
+    this.name = "NoShardReportsError";
+  }
+};
+var ShardConfigurationMismatchErrorPropsSchema = external_exports.object({ field: external_exports.string(), values: external_exports.array(external_exports.string()) });
+var ShardConfigurationMismatchError = class extends Error {
+  constructor(props) {
+    const { field, values } = ShardConfigurationMismatchErrorPropsSchema.parse(props);
+    super(`shards disagree on ${field}: ${values.join(", ")}`);
+    this.name = "ShardConfigurationMismatchError";
+  }
+};
+var DuplicateShardRunErrorPropsSchema = external_exports.object({ dataset: external_exports.string(), caseId: external_exports.string(), run: external_exports.number() });
+var DuplicateShardRunError = class extends Error {
+  constructor(props) {
+    const { dataset, caseId, run } = DuplicateShardRunErrorPropsSchema.parse(props);
+    super(`more than one shard reviewed ${dataset}/${caseId} at repeat ${run}`);
+    this.name = "DuplicateShardRunError";
+  }
+};
+
+// src/eval/reporting/services/shard-report-merger/shard-report-merger.ts
+var ShardMergeRequestSchema = external_exports.object({
+  reports: external_exports.array(external_exports.custom((value) => typeof value === "object" && value !== null)).min(1).describe("One report per shard that uploaded one."),
+  missingShards: external_exports.number().int().min(0).default(0).describe("How many planned shards uploaded no report.")
+});
+var ConcatenatingShardReportMerger = class {
+  merge(request) {
+    const { reports, missingShards } = ShardMergeRequestSchema.parse(request);
+    const meta = {
+      reviewer: this.agreedValue(reports, "reviewer"),
+      model: this.agreedValue(reports, "model"),
+      judgeModel: this.agreedValue(reports, "judgeModel"),
+      judgePromptSha256: this.agreedValue(reports, "judgePromptSha256"),
+      reviewerPromptSha256: this.agreedValue(reports, "reviewerPromptSha256"),
+      claudeCodeVersion: this.agreedValue(reports, "claudeCodeVersion"),
+      commit: this.agreedValue(reports, "commit")
+    };
+    return reportAssembler.assemble({ cases: this.mergedCases(reports), meta, stopReason: this.stopReason(reports, missingShards) });
+  }
+  agreedValue(reports, field) {
+    const values = [...new Set(reports.map((report) => report.meta[field]))];
+    if (values.length > 1) throw new ShardConfigurationMismatchError({ field, values });
+    return values[0] ?? "";
+  }
+  mergedCases(reports) {
+    const seen = /* @__PURE__ */ new Set();
+    const cases = reports.flatMap((report) => report.cases);
+    for (const entry of cases) {
+      const key = `${entry.dataset}\0${entry.caseId}\0${entry.run}`;
+      if (seen.has(key)) throw new DuplicateShardRunError({ dataset: entry.dataset, caseId: entry.caseId, run: entry.run });
+      seen.add(key);
+    }
+    return cases.sort((a, b) => a.run - b.run || a.dataset.localeCompare(b.dataset) || a.caseId.localeCompare(b.caseId));
+  }
+  stopReason(reports, missingShards) {
+    const reasons = reports.flatMap((report) => report.meta.stopReason === void 0 ? [] : [report.meta.stopReason]);
+    if (reasons.includes("usage-limit")) return "usage-limit";
+    if (reasons.includes("missing-shards") || missingShards > 0) return "missing-shards";
+    if (reasons.includes("cost-cap")) return "cost-cap";
+    return void 0;
+  }
+};
+var shardReportMerger = new ConcatenatingShardReportMerger();
+
+// src/eval/reporting/services/summary-renderer/summary-renderer.ts
+var MarkdownSummaryRenderer = class {
+  render(run) {
+    const { report } = run;
+    const datasets = [...new Set(report.cases.map((entry) => entry.dataset))].sort();
+    const rows = datasets.map((dataset) => this.row(dataset, report.cases.filter((entry) => entry.dataset === dataset), report.aggregate[dataset], report.noiseFloor.find((floor) => floor.dataset === dataset)));
+    return [
+      "## Evaluation",
+      "",
+      ...this.notice(run),
+      "| Dataset | Recall (mean \xB1 sd across repeats) | Union recall | Precision | Cost, estimate (USD) | Mean duration | Valid runs | Invalid runs |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
+      ...rows,
+      "",
+      "Cost is the sum of `cost_usd` over the valid runs and an estimate: sessions that reported no cost, and invalid runs, are not counted.",
+      "",
+      "| Setting | Value |",
+      "| --- | --- |",
+      `| Reviewer | ${report.meta.reviewer} |`,
+      `| Model | ${report.meta.model} |`,
+      `| Judge model | ${report.meta.judgeModel} |`,
+      `| Judge prompt sha256 | \`${report.meta.judgePromptSha256}\` |`,
+      `| Reviewer prompt sha256 | \`${report.meta.reviewerPromptSha256}\` |`,
+      `| Claude Code | ${report.meta.claudeCodeVersion} |`,
+      `| Commit | \`${report.meta.commit.slice(0, 12)}\` |`,
+      `| Shards | ${run.receivedShards} merged, ${run.missingShards} missing |`,
+      ""
+    ].join("\n");
+  }
+  notice(run) {
+    const { stopReason } = run.report.meta;
+    if (!run.report.meta.truncated) return [];
+    const missing = run.missingShards > 0 ? ` ${run.missingShards} planned shard(s) uploaded no report.` : "";
+    return [`> **TRUNCATED (${stopReason ?? "unknown"}).** The run stopped before reviewing every selected case and repeat, so these figures are partial.${missing}`, ""];
+  }
+  row(dataset, cases, aggregate, floor) {
+    const overall = aggregate?.overall;
+    const cost = cases.reduce((sum, entry) => sum + (entry.valid ? entry.score?.cost_usd ?? 0 : 0), 0);
+    const invalid = cases.filter((entry) => !entry.valid).length;
+    const cells = [
+      dataset,
+      this.recall(floor),
+      this.number(overall?.union_recall),
+      this.number(overall?.precision?.mean),
+      cost.toFixed(2),
+      overall?.duration_ms === void 0 ? "n/a" : `${(overall.duration_ms.mean / 1e3).toFixed(0)} s`,
+      String(overall?.runs ?? 0),
+      String(invalid)
+    ];
+    return `| ${cells.join(" | ")} |`;
+  }
+  recall(floor) {
+    if (floor === void 0) return "n/a";
+    if (floor.recall.sd === void 0) return `${floor.recall.mean.toFixed(2)} (1 repeat, no spread)`;
+    return `${floor.recall.mean.toFixed(2)} \xB1 ${floor.recall.sd.toFixed(2)} (${floor.repeats} repeats)`;
+  }
+  number(value) {
+    return value === void 0 ? "n/a" : value.toFixed(2);
+  }
+};
+var summaryRenderer = new MarkdownSummaryRenderer();
+
+// src/eval/reporting/services/aggregate-eval-command/aggregate-eval-command.ts
+var DirectoryAggregateEvalCommandPropsSchema = external_exports.object({
+  environment: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where the shards folder, expected shard count and output locations come from.")
+});
+var DirectoryAggregateEvalCommand = class {
+  props;
+  constructor(props) {
+    this.props = DirectoryAggregateEvalCommandPropsSchema.parse(props);
+  }
+  /** Exits 1 when the merged run stopped at a Claude usage limit or lacks planned shards; a cost cap the caller asked for exits 0. */
+  async run() {
+    const input = this.props.environment.evalInput();
+    const shardsDir = resolve(input.EVAL_SHARDS_DIR);
+    const outDir = resolve(input.EVAL_OUT_DIR);
+    const reports = this.shardReports(shardsDir);
+    const missingShards = Math.max(0, (input.EVAL_EXPECTED_SHARDS ?? reports.length) - reports.length);
+    const merged = { report: shardReportMerger.merge({ reports, missingShards }), receivedShards: reports.length, missingShards };
+    const summary = summaryRenderer.render(merged);
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(join2(outDir, "metrics.json"), `${JSON.stringify(MetricsWireSchema.parse(merged), null, 2)}
+`);
+    writeFileSync(join2(outDir, "summary.md"), summary);
+    if (input.GITHUB_STEP_SUMMARY !== void 0) appendFileSync(input.GITHUB_STEP_SUMMARY, `${summary}
+`);
+    return this.report(merged, outDir);
+  }
+  shardReports(shardsDir) {
+    if (!existsSync(shardsDir)) throw new NoShardReportsError({ directory: shardsDir });
+    const files = readdirSync(shardsDir, { recursive: true, encoding: "utf8" }).filter((entry) => basename(entry) === "eval-report.json").sort();
+    if (files.length === 0) throw new NoShardReportsError({ directory: shardsDir });
+    return files.map((file) => EvalReportJsonSchema.parse(readFileSync(join2(shardsDir, file), "utf8")));
+  }
+  report(merged, outDir) {
+    const { truncated, stopReason } = merged.report.meta;
+    const state = truncated ? `TRUNCATED (${stopReason ?? "unknown"})` : "complete";
+    if (truncated) process.stdout.write(`::warning title=Evaluation truncated::stopped at ${stopReason ?? "unknown"}; the figures are partial
+`);
+    process.stdout.write(`Merged ${merged.receivedShards} shards (${merged.missingShards} missing), ${merged.report.cases.length} runs, ${merged.report.invalidRuns} invalid, ${state}. Metrics: ${join2(outDir, "metrics.json")}
+`);
+    return merged.missingShards > 0 || stopReason === "usage-limit" ? 1 : 0;
+  }
+};
+
+// src/eval/services/eval-command/eval-command.ts
+import { mkdirSync as mkdirSync6, writeFileSync as writeFileSync4 } from "node:fs";
+import { join as join10, resolve as resolve2 } from "node:path";
+
+// src/eval/services/case-builder/planted-case-builder.ts
+import { execFileSync } from "node:child_process";
+import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3, rmSync } from "node:fs";
+import { join as join4 } from "node:path";
+
+// src/eval/services/case-builder/case-builder-errors.ts
+var CloneFailedErrorPropsSchema = external_exports.object({ repo: external_exports.string(), detail: external_exports.string() });
+var CloneFailedError = class extends Error {
+  constructor(props) {
+    const { repo, detail } = CloneFailedErrorPropsSchema.parse(props);
+    super(`could not clone ${repo}: ${detail}`);
+    this.name = "CloneFailedError";
+  }
+};
+var FetchFailedErrorPropsSchema = external_exports.object({ repo: external_exports.string(), detail: external_exports.string() });
+var FetchFailedError = class extends Error {
+  constructor(props) {
+    const { repo, detail } = FetchFailedErrorPropsSchema.parse(props);
+    super(`could not fetch ${repo}: ${detail}`);
+    this.name = "FetchFailedError";
+  }
+};
+var SourceCommitUnreachableErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), repo: external_exports.string(), sha: external_exports.string() });
+var SourceCommitUnreachableError = class extends Error {
+  constructor(props) {
+    const { caseId, repo, sha } = SourceCommitUnreachableErrorPropsSchema.parse(props);
+    super(`case ${caseId}: commit ${sha} is not reachable in ${repo}`);
+    this.name = "SourceCommitUnreachableError";
+  }
+};
+var BaseShaMismatchErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), expected: external_exports.string(), actual: external_exports.string() });
+var BaseShaMismatchError = class extends Error {
+  constructor(props) {
+    const { caseId, expected, actual } = BaseShaMismatchErrorPropsSchema.parse(props);
+    super(`case ${caseId}: base_sha is ${expected} but the source commit's first parent is ${actual}`);
+    this.name = "BaseShaMismatchError";
+  }
+};
+var PatchDoesNotApplyErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), detail: external_exports.string() });
+var PatchDoesNotApplyError = class extends Error {
+  constructor(props) {
+    const { caseId, detail } = PatchDoesNotApplyErrorPropsSchema.parse(props);
+    super(`case ${caseId}: plant.patch does not apply: ${detail}`);
+    this.name = "PatchDoesNotApplyError";
+  }
+};
+var HeadShaMismatchErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), expected: external_exports.string(), actual: external_exports.string() });
+var HeadShaMismatchError = class extends Error {
+  constructor(props) {
+    const { caseId, expected, actual } = HeadShaMismatchErrorPropsSchema.parse(props);
+    super(`case ${caseId}: rebuilt head ${actual} differs from the recorded head_sha ${expected}`);
+    this.name = "HeadShaMismatchError";
+  }
+};
+var PlantMarkerInPatchErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), marker: external_exports.string(), line: external_exports.string() });
+var PlantMarkerInPatchError = class extends Error {
+  constructor(props) {
+    const { caseId, marker, line } = PlantMarkerInPatchErrorPropsSchema.parse(props);
+    super(`case ${caseId}: plant.patch adds a line containing ${marker}: ${line}`);
+    this.name = "PlantMarkerInPatchError";
+  }
+};
+var IssuePathMissingAtHeadErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), issueId: external_exports.string(), path: external_exports.string() });
+var IssuePathMissingAtHeadError = class extends Error {
+  constructor(props) {
+    const { caseId, issueId, path } = IssuePathMissingAtHeadErrorPropsSchema.parse(props);
+    super(`case ${caseId}: issue ${issueId} is anchored on ${path}, which does not exist at head`);
+    this.name = "IssuePathMissingAtHeadError";
+  }
+};
+var IssueLineBeyondFileErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), issueId: external_exports.string(), path: external_exports.string(), line: external_exports.number(), lineCount: external_exports.number() });
+var IssueLineBeyondFileError = class extends Error {
+  constructor(props) {
+    const { caseId, issueId, path, line, lineCount } = IssueLineBeyondFileErrorPropsSchema.parse(props);
+    super(`case ${caseId}: issue ${issueId} is anchored on line ${line} of ${path}, which has ${lineCount} lines`);
+    this.name = "IssueLineBeyondFileError";
+  }
+};
+var IssuePathUntouchedByPatchErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), issueId: external_exports.string(), path: external_exports.string() });
+var IssuePathUntouchedByPatchError = class extends Error {
+  constructor(props) {
+    const { caseId, issueId, path } = IssuePathUntouchedByPatchErrorPropsSchema.parse(props);
+    super(`case ${caseId}: issue ${issueId} is anchored on ${path}, which plant.patch does not touch`);
+    this.name = "IssuePathUntouchedByPatchError";
+  }
+};
+var IssueAnchorOutsideDiffErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), issueId: external_exports.string(), path: external_exports.string(), line: external_exports.number() });
+var IssueAnchorOutsideDiffError = class extends Error {
+  constructor(props) {
+    const { caseId, issueId, path, line } = IssueAnchorOutsideDiffErrorPropsSchema.parse(props);
+    super(`case ${caseId}: issue ${issueId} is anchored on line ${line} of ${path}, outside every changed hunk of base..head`);
+    this.name = "IssueAnchorOutsideDiffError";
+  }
+};
+
+// src/eval/services/case-builder/diff-build-checks.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+import { join as join3 } from "node:path";
+var DiffBuildChecks = class _DiffBuildChecks {
+  static plantMarker = /\b(BUG|PLANT|TODO)\b/i;
+  static newSideOfHunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm;
+  verify(request) {
+    const caseId = request.plantedCase.eval.id;
+    const git = new LocalWorkspaceGit({ cwd: request.workspace });
+    const patchedPaths = new Set(git.run(["diff", "--name-only", request.plantedCase.source.commitSha, request.headSha]).split("\n"));
+    this.rejectPlantMarkers(caseId, request.patch);
+    for (const issue of request.plantedCase.eval.issues) {
+      this.verifyIssue({ caseId, issue, git, request, patchedPaths });
+    }
+  }
+  rejectPlantMarkers(caseId, patch) {
+    for (const line of patch.split("\n")) {
+      const marker = line.startsWith("+") && !line.startsWith("+++") ? _DiffBuildChecks.plantMarker.exec(line) : null;
+      if (marker !== null) throw new PlantMarkerInPatchError({ caseId, marker: marker[1], line });
+    }
+  }
+  verifyIssue(context) {
+    const { caseId, issue, git, request, patchedPaths } = context;
+    const where = { caseId, issueId: issue.id, path: issue.path };
+    const lineCount = this.lineCountAtHead(request.workspace, issue.path);
+    if (lineCount === null) throw new IssuePathMissingAtHeadError(where);
+    if (issue.line > lineCount) throw new IssueLineBeyondFileError({ ...where, line: issue.line, lineCount });
+    const missingTest = issue.category === "testing";
+    if (!patchedPaths.has(issue.path) && !missingTest) throw new IssuePathUntouchedByPatchError(where);
+    if (issue.line > 0 && !this.changedLines(git, request, issue.path).has(issue.line)) {
+      throw new IssueAnchorOutsideDiffError({ ...where, line: issue.line });
+    }
+  }
+  lineCountAtHead(workspace, path) {
+    let text;
+    try {
+      text = readFileSync2(join3(workspace, path), "utf8");
+    } catch {
+      return null;
+    }
+    const lines = text.split("\n");
+    return text.endsWith("\n") ? lines.length - 1 : lines.length;
+  }
+  /** The head-side lines of base..head hunks; a pure deletion counts as the two lines around it, which survive. */
+  changedLines(git, request, path) {
+    const diff = git.run(["diff", "-U0", request.plantedCase.eval.base_sha, request.headSha, "--", path]);
+    const changed = /* @__PURE__ */ new Set();
+    for (const hunk of diff.matchAll(_DiffBuildChecks.newSideOfHunk)) {
+      const start = Number(hunk[1]);
+      const length = hunk[2] === void 0 ? 1 : Number(hunk[2]);
+      if (length === 0) {
+        changed.add(start);
+        changed.add(start + 1);
+      }
+      for (let line = start; line < start + length; line++) changed.add(line);
+    }
+    return changed;
+  }
+};
+
+// src/eval/services/case-builder/planted-case-builder.ts
+var CachedClonePlantedCaseBuilderPropsSchema = external_exports.object({
+  store: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where the cases are read from."),
+  cacheDir: external_exports.string().min(1).describe("Holds one blobless clone per source repository and one worktree per case."),
+  remoteBaseUrl: external_exports.string().min(1).default("https://github.com/").describe("Prefix of the source repository's clone URL, ending in a slash."),
+  gitPassthrough: external_exports.object({ PATH: external_exports.string().optional(), HOME: external_exports.string().optional() }).default({}).describe("The only inherited environment `commit-tree` sees; the rest is fixed so the head is reproducible.")
+});
+var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
+  static evalIdentity = { name: "flight-rules-review eval", email: "eval@flight-rules-review.invalid" };
+  props;
+  buildChecks = new DiffBuildChecks();
+  constructor(props) {
+    this.props = CachedClonePlantedCaseBuilderPropsSchema.parse(props);
+  }
+  build(caseId, options = {}) {
+    const plantedCase = this.props.store.load(caseId);
+    const { repo, base_sha: baseSha } = plantedCase.eval;
+    const sourceSha = plantedCase.source.commitSha;
+    const patchPath = this.props.store.patchPath(caseId);
+    const cache = new LocalWorkspaceGit({ cwd: this.ensureClone(repo) });
+    this.requireCommit({ cache, caseId, repo, sha: sourceSha });
+    const firstParent = cache.run(["rev-parse", `${sourceSha}^1`]);
+    if (firstParent !== baseSha) throw new BaseShaMismatchError({ caseId, expected: baseSha, actual: firstParent });
+    const workspace = this.addWorktree(cache, caseId, sourceSha);
+    const git = new LocalWorkspaceGit({ cwd: workspace });
+    this.applyPatch(git, caseId, patchPath);
+    const headSha = this.commitPlantedTree({ git, workspace, cache, sourceSha, baseSha });
+    if (!options.record && headSha !== plantedCase.eval.head_sha) {
+      throw new HeadShaMismatchError({ caseId, expected: plantedCase.eval.head_sha, actual: headSha });
+    }
+    git.run(["reset", "--hard", headSha]);
+    this.buildChecks.verify({ plantedCase, patch: readFileSync3(patchPath, "utf8"), workspace, headSha });
+    if (options.record) this.props.store.recordHeadSha(caseId, headSha);
+    return { workspace, baseSha, headSha, pull: plantedCase.pull };
+  }
+  ensureClone(repo) {
+    const cloneDir = join4(this.props.cacheDir, "clones", repo.replace("/", "__"));
+    if (!existsSync2(join4(cloneDir, ".git"))) {
+      mkdirSync2(cloneDir, { recursive: true });
+      this.cloneInto(repo, cloneDir);
+    }
+    return cloneDir;
+  }
+  cloneInto(repo, cloneDir) {
+    try {
+      execFileSync("git", ["clone", "--filter=blob:none", "--no-checkout", `${this.props.remoteBaseUrl}${repo}`, cloneDir], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+    } catch (error) {
+      throw new CloneFailedError({ repo, detail: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  requireCommit(context) {
+    const { cache, caseId, repo, sha } = context;
+    if (cache.hasCommit(sha)) return;
+    try {
+      cache.run(["fetch", "--filter=blob:none", "origin"]);
+    } catch (error) {
+      throw new FetchFailedError({ repo, detail: error instanceof Error ? error.message : String(error) });
+    }
+    if (!cache.hasCommit(sha)) throw new SourceCommitUnreachableError({ caseId, repo, sha });
+  }
+  addWorktree(cache, caseId, sourceSha) {
+    const workspace = join4(this.props.cacheDir, "workspaces", caseId);
+    rmSync(workspace, { recursive: true, force: true });
+    mkdirSync2(join4(this.props.cacheDir, "workspaces"), { recursive: true });
+    cache.run(["worktree", "prune"]);
+    cache.run(["worktree", "add", "--detach", workspace, sourceSha]);
+    return workspace;
+  }
+  applyPatch(git, caseId, patchPath) {
+    try {
+      git.run(["-c", "core.autocrlf=false", "apply", "--index", patchPath]);
+    } catch (error) {
+      throw new PatchDoesNotApplyError({ caseId, detail: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  /** Commits the patched tree on the case's base with the source commit's message and a fixed identity and dates. */
+  commitPlantedTree(context) {
+    const { git, workspace, cache, sourceSha, baseSha } = context;
+    const { name, email } = _CachedClonePlantedCaseBuilder.evalIdentity;
+    const date = `@${cache.run(["log", "-1", "--format=%ct", sourceSha])} +0000`;
+    const { PATH, HOME } = this.props.gitPassthrough;
+    const inherited = { ...PATH === void 0 ? {} : { PATH }, ...HOME === void 0 ? {} : { HOME } };
+    return execFileSync(
+      "git",
+      ["-C", workspace, "-c", "commit.gpgSign=false", "commit-tree", "--no-gpg-sign", git.run(["write-tree"]), "-p", baseSha, "-F", "-"],
+      {
+        encoding: "utf8",
+        input: `${cache.run(["log", "-1", "--format=%B", sourceSha])}
+`,
+        env: { ...inherited, GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email, GIT_COMMITTER_DATE: date }
+      }
+    ).trim();
+  }
+};
+
+// src/eval/services/case-gathering/case-context-gatherer.ts
+import { join as join6 } from "node:path";
+
+// src/action-steps/services/historic-gathering/historic-review-context-gatherer.ts
+import { mkdirSync as mkdirSync3 } from "node:fs";
+import { join as join5 } from "node:path";
+
+// src/action-steps/services/historic-gathering/historic-gather-errors.ts
+var HistoricMissingCommitErrorPropsSchema = external_exports.object({ sha: external_exports.string() });
+var HistoricMissingCommitError = class extends Error {
+  constructor(props) {
+    const { sha } = HistoricMissingCommitErrorPropsSchema.parse(props);
+    super(`the recorded base commit ${sha} is not in the workspace; clone the repository with its full history`);
+    this.name = "HistoricMissingCommitError";
+  }
+};
+
+// src/pull-request/services/git-changes/git-change-set-errors.ts
+var UnknownChangeStatusErrorPropsSchema = external_exports.object({ status: external_exports.string(), path: external_exports.string() });
+var UnknownChangeStatusError = class extends Error {
+  constructor(props) {
+    const { status, path } = UnknownChangeStatusErrorPropsSchema.parse(props);
+    super(`git reported status ${status} for ${path}, which has no pull request file status`);
+    this.name = "UnknownChangeStatusError";
+  }
+};
+var MalformedDiffStatErrorPropsSchema = external_exports.object({ output: external_exports.string() });
+var MalformedDiffStatError = class extends Error {
+  constructor(props) {
+    const { output } = MalformedDiffStatErrorPropsSchema.parse(props);
+    super(`unreadable git diff --numstat record: ${JSON.stringify(output)}`);
+    this.name = "MalformedDiffStatError";
+  }
+};
+
+// src/pull-request/services/git-changes/git-change-set.ts
+var LocalGitChangeSetPropsSchema = external_exports.object({
+  git: external_exports.custom((value) => typeof value === "object" && value !== null)
+});
+var LocalGitChangeSet = class _LocalGitChangeSet {
+  static statuses = { A: "added", D: "removed", M: "modified", T: "modified", R: "renamed", C: "copied" };
+  static numstatRecord = /^(\d+|-)\t(\d+|-)\t(.*)$/s;
+  props;
+  constructor(props) {
+    this.props = LocalGitChangeSetPropsSchema.parse(props);
+  }
+  collect(request) {
+    const range = [request.mergeBase, request.headSha];
+    const counts = this.lineCounts(this.props.git.run(["diff", "--numstat", "-z", "--find-renames", ...range]));
+    const files = this.fileStatuses(this.props.git.run(["diff", "--name-status", "-z", "--find-renames", ...range])).map((file) => {
+      const { additions, deletions } = counts.get(file.filename) ?? { additions: 0, deletions: 0 };
+      return { ...file, additions, deletions };
+    });
+    const changedLines = files.reduce((total, file) => total + file.additions + file.deletions, 0);
+    return { files, changedLines };
+  }
+  fileStatuses(output) {
+    const tokens = output.split("\0").filter((token) => token !== "");
+    const files = [];
+    for (let index = 0; index < tokens.length; ) {
+      const letter = tokens[index++];
+      const moved = letter.startsWith("R") || letter.startsWith("C");
+      const previous = moved ? tokens[index++] : void 0;
+      const filename = tokens[index++];
+      const status = _LocalGitChangeSet.statuses[letter.charAt(0)];
+      if (status === void 0) throw new UnknownChangeStatusError({ status: letter, path: filename });
+      files.push(previous === void 0 ? { filename, status } : { filename, status, previous_filename: previous });
+    }
+    return files;
+  }
+  lineCounts(output) {
+    const tokens = output.split("\0").filter((token) => token !== "");
+    const counts = /* @__PURE__ */ new Map();
+    for (let index = 0; index < tokens.length; ) {
+      const token = tokens[index++];
+      const record = _LocalGitChangeSet.numstatRecord.exec(token);
+      if (record === null) throw new MalformedDiffStatError({ output: token });
+      const renamed = record[3] === "";
+      if (renamed) index++;
+      const path = renamed ? tokens[index++] : record[3];
+      counts.set(path, { additions: this.lines(record[1]), deletions: this.lines(record[2]) });
+    }
+    return counts;
+  }
+  lines(count) {
+    return count === "-" ? 0 : Number(count);
+  }
+};
+
+// src/action-steps/services/historic-gathering/historic-review-context-gatherer.ts
+var GitHistoricReviewContextGathererPropsSchema = external_exports.object({
+  workspace: external_exports.string().describe("The repository checked out at the recorded head."),
+  baseSha: external_exports.string().describe("The commit the change is reviewed against; also the trusted source of the repository rules."),
+  headSha: external_exports.string(),
+  repository: external_exports.string().describe("The repository as owner/name."),
+  kitHome: external_exports.string().describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
+  outDir: external_exports.string().describe("Where the `context` directory is written."),
+  contextPath: external_exports.string().describe("The repository's own review rules file, read at the base commit."),
+  maxChangedLines: external_exports.number().int().positive(),
+  title: external_exports.string().describe("The title the reviewer sees in place of a pull request title."),
+  body: external_exports.string().nullable().describe("The description the reviewer sees in place of a pull request description.")
+});
+var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
+  static recordedHead = "recorded-head";
+  static recordedBase = "recorded-base";
+  props;
+  constructor(props) {
+    this.props = GitHistoricReviewContextGathererPropsSchema.parse(props);
+  }
+  gather() {
+    const { workspace, baseSha, headSha, outDir, maxChangedLines } = this.props;
+    const git = new LocalWorkspaceGit({ cwd: workspace });
+    this.verifyCheckout(git);
+    const contextDir = join5(outDir, "context");
+    mkdirSync3(contextDir, { recursive: true });
+    const mergeBase = git.run(["merge-base", baseSha, headSha]);
+    const changes = new LocalGitChangeSet({ git }).collect({ mergeBase, headSha });
+    const gathered = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, prompt: "", schema: {}, charters: [], tierA: [], changedLines: changes.changedLines, incompleteReason: "" };
+    if (changes.changedLines > maxChangedLines) return { ...gathered, incompleteReason: this.tooLarge(changes.changedLines) };
+    const files = new ReviewerContextFiles({ directory: contextDir });
+    const policy = this.writeReviewPolicy(files, changes);
+    this.writeChange(files, git, changes, mergeBase);
+    this.writeGitHubSubstitutes(files, changes, mergeBase);
+    return {
+      ...gathered,
+      prompt: reviewerPrompt.render({ kitHome: this.props.kitHome, prNumber: 0, repository: this.props.repository, contextDir, trustedRef: baseSha, headSha }),
+      schema: strictMode.reviewerSchema(this.props.kitHome),
+      charters: policy.charters,
+      tierA: policy.tierA
+    };
+  }
+  tooLarge(changedLines) {
+    return `the recorded change touches ${changedLines} lines, above the ${this.props.maxChangedLines}-line review limit`;
+  }
+  verifyCheckout(git) {
+    const { baseSha, headSha } = this.props;
+    if (git.run(["rev-parse", "HEAD"]) !== headSha) throw new WorkspaceHeadMismatchError({ headSha });
+    if (!git.hasCommit(baseSha)) throw new HistoricMissingCommitError({ sha: baseSha });
+  }
+  writeReviewPolicy(files, changes) {
+    const { kitHome, workspace, baseSha, contextPath } = this.props;
+    const policy = new FileReviewPolicy({ home: join5(kitHome, "flight-rules") });
+    const loaded = policy.load({ paths: changes.files.map((file) => file.filename) });
+    const rules = policy.repository({ cwd: workspace, trustedRef: baseSha, contextPath });
+    files.writeReviewMaterials(loaded);
+    files.writeRepositoryRules({ trustedRef: baseSha, defaultBranch: _GitHistoricReviewContextGatherer.recordedBase, rules });
+    return { charters: loaded.charters.map((charter) => charter.id), tierA: loaded.tierA };
+  }
+  writeChange(files, git, changes, mergeBase) {
+    const { headSha } = this.props;
+    files.writeDiff(git.run(["diff", "--no-color", "--find-renames", mergeBase, headSha]));
+    files.writeHistory(new GitChangeHistory({ git }).collect({ mergeBase, headSha, files: changes.files }));
+  }
+  writeGitHubSubstitutes(files, changes, mergeBase) {
+    const { repository, baseSha, headSha, title, body } = this.props;
+    files.writePriorFindings({ commitsSince: "first review of this change", recoveryNotes: [], records: [] });
+    files.writeConversation({ issueComments: [], reviews: [] });
+    files.writePullRequest({
+      repository,
+      number: 0,
+      url: "",
+      title,
+      body,
+      author: { login: "unknown", id: 0 },
+      head: { ref: _GitHistoricReviewContextGatherer.recordedHead, sha: headSha },
+      base: { ref: _GitHistoricReviewContextGatherer.recordedBase, sha: baseSha, mergeBase, defaultBranch: _GitHistoricReviewContextGatherer.recordedBase },
+      stacked: false,
+      changedLines: changes.changedLines,
+      files: changes.files.map((file) => ({
+        filename: file.filename,
+        status: file.status,
+        additions: file.additions,
+        deletions: file.deletions,
+        previousFilename: file.previous_filename
+      }))
+    });
+    files.writeChecks(checksFile.notCollected("this review covers a recorded head, not a live pull request", headSha, (/* @__PURE__ */ new Date()).toISOString()));
+    files.writeAuthority({ policyDescription: decisionAuthority.describePolicy({ owners: {}, requireMapping: true }, "unknown"), commenters: [] });
+  }
+};
+
+// src/eval/services/case-gathering/case-context-gatherer.ts
+var GitCaseContextGathererPropsSchema = external_exports.object({
+  kitHome: external_exports.string().min(1).describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
+  outDir: external_exports.string().min(1).describe("Absolute; the reviewer is pointed at the context directory from the case worktree."),
+  contextPath: external_exports.string().min(1).describe("The repository's own review rules file, read at each case's base."),
+  maxChangedLines: external_exports.number().int().positive()
+});
+var GitCaseContextGatherer = class {
+  props;
+  constructor(props) {
+    this.props = GitCaseContextGathererPropsSchema.parse(props);
+  }
+  gather(request) {
+    const { plantedCase, built, run } = request;
+    return new GitHistoricReviewContextGatherer({
+      workspace: built.workspace,
+      baseSha: built.baseSha,
+      headSha: built.headSha,
+      repository: plantedCase.eval.repo,
+      kitHome: this.props.kitHome,
+      outDir: join6(this.props.outDir, plantedCase.eval.id, String(run)),
+      contextPath: this.props.contextPath,
+      maxChangedLines: this.props.maxChangedLines,
+      title: built.pull.title,
+      body: built.pull.body
+    }).gather();
+  }
+};
+
+// src/eval/services/case-store/case-store.ts
+import { existsSync as existsSync3, readdirSync as readdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join7 } from "node:path";
+
 // src/eval/schemas/planted-case/planted-case-schema.ts
 var PlantedSourceSchema = external_exports.strictObject({
   commit_sha: external_exports.string().regex(/^[0-9a-f]{40}$/).describe("The public commit C the bug is planted on; its first parent is the review base."),
@@ -1070,27 +1441,27 @@ var DirectoryCaseStore = class _DirectoryCaseStore {
     this.props = DirectoryCaseStorePropsSchema.parse(props);
   }
   ids() {
-    return readdirSync(this.props.directory, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync2(this.manifestPath(entry.name))).map((entry) => entry.name).sort();
+    return readdirSync2(this.props.directory, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync3(this.manifestPath(entry.name))).map((entry) => entry.name).sort();
   }
   load(caseId) {
     const manifestPath = this.manifestPath(caseId);
-    if (!existsSync2(manifestPath)) throw new UnknownCaseError({ caseId, directory: this.props.directory });
-    const parsed = PlantedCaseJsonSchema.safeParse(readFileSync3(manifestPath, "utf8"));
+    if (!existsSync3(manifestPath)) throw new UnknownCaseError({ caseId, directory: this.props.directory });
+    const parsed = PlantedCaseJsonSchema.safeParse(readFileSync4(manifestPath, "utf8"));
     if (!parsed.success) throw new CaseManifestInvalidError({ caseId, detail: external_exports.prettifyError(parsed.error) });
     if (parsed.data.eval.id !== caseId) throw new CaseIdMismatchError({ directoryName: caseId, caseId: parsed.data.eval.id });
     return parsed.data;
   }
   patchPath(caseId) {
-    return join6(this.props.directory, caseId, this.load(caseId).plant.patch);
+    return join7(this.props.directory, caseId, this.load(caseId).plant.patch);
   }
   recordHeadSha(caseId, headSha) {
     const manifestPath = this.manifestPath(caseId);
-    const text = readFileSync3(manifestPath, "utf8");
+    const text = readFileSync4(manifestPath, "utf8");
     if ((text.match(_DirectoryCaseStore.headShaField) ?? []).length !== 1) throw new HeadShaFieldMissingError({ caseId });
-    writeFileSync(manifestPath, text.replace(_DirectoryCaseStore.headShaField, `$1${headSha}$2`));
+    writeFileSync2(manifestPath, text.replace(_DirectoryCaseStore.headShaField, `$1${headSha}$2`));
   }
   manifestPath(caseId) {
-    return join6(this.props.directory, caseId, "case.json");
+    return join7(this.props.directory, caseId, "case.json");
   }
 };
 
@@ -1126,7 +1497,7 @@ var ExecFileClaudeProcess = class _ExecFileClaudeProcess {
   run(request) {
     const { args, stdin, cwd, timeoutMs } = ClaudeRunRequestSchema.parse(request);
     const { claudeBin } = this.props;
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve4, reject) => {
       const child = execFile(
         claudeBin,
         args,
@@ -1136,7 +1507,7 @@ var ExecFileClaudeProcess = class _ExecFileClaudeProcess {
             reject(new ClaudeBinaryUnavailableError({ claudeBin, detail: error.message }));
             return;
           }
-          resolve2({ stdout, timedOut: error !== null && error.killed === true && error.signal === "SIGINT" });
+          resolve4({ stdout, timedOut: error !== null && error.killed === true && error.signal === "SIGINT" });
         }
       );
       child.stdin?.on("error", () => void 0);
@@ -1146,8 +1517,8 @@ var ExecFileClaudeProcess = class _ExecFileClaudeProcess {
 };
 
 // src/eval/services/claude-session/claude-cli-session.ts
-import { mkdirSync as mkdirSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join7 } from "node:path";
+import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync3 } from "node:fs";
+import { join as join8 } from "node:path";
 
 // src/eval/schemas/stream-transcript/stream-transcript-schema.ts
 var StreamTranscriptSchema = external_exports.string().transform(
@@ -1213,10 +1584,10 @@ var ClaudeCliSession = class {
       cwd: workspace,
       timeoutMs
     });
-    const runDir = join7(outDir, caseId, String(run));
-    mkdirSync3(runDir, { recursive: true });
-    const executionFile = join7(runDir, "execution.json");
-    writeFileSync2(executionFile, JSON.stringify(StreamTranscriptSchema.parse(output.stdout)));
+    const runDir = join8(outDir, caseId, String(run));
+    mkdirSync4(runDir, { recursive: true });
+    const executionFile = join8(runDir, "execution.json");
+    writeFileSync3(executionFile, JSON.stringify(StreamTranscriptSchema.parse(output.stdout)));
     return { executionFile, timedOut: output.timedOut };
   }
 };
@@ -1248,43 +1619,6 @@ var JudgeUsageLimitError = class extends Error {
   }
 };
 
-// src/eval/services/noise-floor/noise-floor.ts
-var RecallNoiseFloor = class {
-  compute(observations) {
-    const datasets = [...new Set(observations.map((observation) => observation.dataset))].sort();
-    return datasets.map((dataset) => this.forDataset(dataset, observations.filter((observation) => observation.dataset === dataset)));
-  }
-  forDataset(dataset, observations) {
-    const perRepeat = this.group(observations, (observation) => String(observation.run)).map((runs) => this.mean(runs.map((run) => run.recall)));
-    const perCaseSd = this.group(observations, (observation) => observation.caseId).map((runs) => this.sampleSd(runs.map((run) => run.recall))).filter((sd2) => sd2 !== void 0);
-    const sd = this.sampleSd(perRepeat);
-    const meanCaseSd = perCaseSd.length === 0 ? void 0 : this.mean(perCaseSd);
-    return {
-      dataset,
-      repeats: perRepeat.length,
-      recall: { mean: this.mean(perRepeat), ...sd === void 0 ? {} : { sd }, min: Math.min(...perRepeat), max: Math.max(...perRepeat) },
-      ...meanCaseSd === void 0 ? {} : { meanCaseSd }
-    };
-  }
-  group(observations, keyOf) {
-    const groups = /* @__PURE__ */ new Map();
-    for (const observation of observations) {
-      const key = keyOf(observation);
-      groups.set(key, [...groups.get(key) ?? [], observation]);
-    }
-    return [...groups.values()];
-  }
-  mean(values) {
-    return values.reduce((sum, value) => sum + value, 0) / values.length;
-  }
-  sampleSd(values) {
-    if (values.length < 2) return void 0;
-    const mean = this.mean(values);
-    return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length - 1));
-  }
-};
-var noiseFloor = new RecallNoiseFloor();
-
 // src/eval/services/eval-runner/offline-eval-runner.ts
 var OfflineEvalRunnerPropsSchema = external_exports.object({
   store: external_exports.custom((value) => typeof value === "object" && value !== null).describe("The cases to review."),
@@ -1294,7 +1628,8 @@ var OfflineEvalRunnerPropsSchema = external_exports.object({
   judge: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Decides whether a finding describes a planted issue."),
   lineWindow: external_exports.number().int().min(0).describe("How close to an issue a finding must anchor to be offered to the judge."),
   runs: external_exports.array(external_exports.number().int().min(0)).min(1).describe("The zero-based repeats to run, in order."),
-  caseLimit: external_exports.number().int().positive().optional().describe("Reviews only the first N cases by id."),
+  caseIds: external_exports.array(external_exports.string().min(1)).min(1).optional().describe("Reviews exactly these cases, in this order, instead of every case in the store."),
+  caseLimit: external_exports.number().int().positive().optional().describe("Reviews only the first N of the selected cases."),
   costCapUsd: external_exports.number().positive().optional().describe("No new review starts once the sessions and judge calls so far have cost this much. A session that timed out or ended with no result message reports no cost and is not counted."),
   meta: external_exports.custom((value) => typeof value === "object" && value !== null).describe("What the run was configured with.")
 });
@@ -1307,7 +1642,7 @@ var OfflineEvalRunner = class {
     this.scorer = new ReviewEvalScorer({ judge: this.props.judge, lineWindow: this.props.lineWindow });
   }
   async run() {
-    const caseIds = this.props.store.ids().slice(0, this.props.caseLimit);
+    const caseIds = (this.props.caseIds ?? this.props.store.ids()).slice(0, this.props.caseLimit);
     const cases = [];
     let costUsd = 0;
     let stopReason;
@@ -1322,7 +1657,7 @@ var OfflineEvalRunner = class {
       }
       if (stopReason !== void 0) break;
     }
-    return this.report(cases, stopReason);
+    return reportAssembler.assemble({ cases, meta: this.props.meta, stopReason });
   }
   async review(caseId, run) {
     const plantedCase = this.props.store.load(caseId);
@@ -1351,27 +1686,11 @@ var OfflineEvalRunner = class {
       usageLimit
     };
   }
-  report(cases, stopReason) {
-    const scored = cases.flatMap((entry) => entry.valid && entry.score !== void 0 ? [entry.score] : []);
-    const datasets = [...new Set(scored.map((score) => score.dataset))].sort();
-    const aggregate = {};
-    for (const dataset of datasets) aggregate[dataset] = this.scorer.aggregate(scored.filter((score) => score.dataset === dataset));
-    const observations = cases.flatMap(
-      (entry) => entry.score?.recall === void 0 ? [] : [{ dataset: entry.dataset, caseId: entry.caseId, run: entry.run, recall: entry.score.recall }]
-    );
-    return {
-      cases,
-      aggregate,
-      noiseFloor: noiseFloor.compute(observations),
-      invalidRuns: cases.filter((entry) => !entry.valid).length,
-      meta: { ...this.props.meta, truncated: stopReason !== void 0, ...stopReason === void 0 ? {} : { stopReason } }
-    };
-  }
 };
 
 // src/eval/services/judge/claude-cli-judge.ts
-import { readFileSync as readFileSync4 } from "node:fs";
-import { join as join8 } from "node:path";
+import { readFileSync as readFileSync5 } from "node:fs";
+import { join as join9 } from "node:path";
 var JudgeVerdictSchema = external_exports.object({ same: external_exports.boolean(), reason: external_exports.string() });
 var JudgeEnvelopeSchema = external_exports.string().transform((text, context) => {
   try {
@@ -1447,12 +1766,12 @@ var ClaudeCliJudge = class _ClaudeCliJudge {
       discussion: finding.discussion,
       details: finding.details
     };
-    return readFileSync4(join8(this.props.kitHome, "prompts", "judge.md"), "utf8").replace(/\{\{(ISSUE|FINDING)\}\}/g, (_marker, name) => JSON.stringify(name === "ISSUE" ? quotedIssue : quotedFinding, null, 2));
+    return readFileSync5(join9(this.props.kitHome, "prompts", "judge.md"), "utf8").replace(/\{\{(ISSUE|FINDING)\}\}/g, (_marker, name) => JSON.stringify(name === "ISSUE" ? quotedIssue : quotedFinding, null, 2));
   }
 };
 
 // src/eval/services/judge/recording-judge.ts
-import { appendFileSync, mkdirSync as mkdirSync4 } from "node:fs";
+import { appendFileSync as appendFileSync2, mkdirSync as mkdirSync5 } from "node:fs";
 import { dirname } from "node:path";
 
 // src/eval/schemas/judgement-line/judgement-line-schema.ts
@@ -1491,7 +1810,7 @@ var RecordingJudge = class {
   }
   async judge(issue, finding) {
     const verdict = await this.props.judge.judge(issue, finding);
-    mkdirSync4(dirname(this.props.file), { recursive: true });
+    mkdirSync5(dirname(this.props.file), { recursive: true });
     const line = JudgementLineWireSchema.parse({
       issueId: issue.id,
       issuePath: issue.path,
@@ -1502,7 +1821,7 @@ var RecordingJudge = class {
       same: verdict.same,
       reason: verdict.reason
     });
-    appendFileSync(this.props.file, `${JSON.stringify(line)}
+    appendFileSync2(this.props.file, `${JSON.stringify(line)}
 `);
     return verdict;
   }
@@ -1510,10 +1829,10 @@ var RecordingJudge = class {
 
 // src/eval/services/prompt-digest/prompt-digest.ts
 import { createHash } from "node:crypto";
-import { readFileSync as readFileSync5 } from "node:fs";
+import { readFileSync as readFileSync6 } from "node:fs";
 var Sha256PromptDigest = class {
   sha256(file) {
-    return createHash("sha256").update(readFileSync5(file)).digest("hex");
+    return createHash("sha256").update(readFileSync6(file)).digest("hex");
   }
 };
 var promptDigest = new Sha256PromptDigest();
@@ -1624,39 +1943,40 @@ var EnvironmentEvalCommand = class {
   }
   async run() {
     const input = this.props.environment.evalInput();
-    const outDir = resolve(input.EVAL_OUT_DIR);
-    const kitHome = resolve(input.KIT_HOME);
+    const outDir = resolve2(input.EVAL_OUT_DIR);
+    const kitHome = resolve2(input.KIT_HOME);
     const claudeBin = input.EVAL_CLAUDE_BIN;
-    mkdirSync5(outDir, { recursive: true });
-    const store = new DirectoryCaseStore({ directory: resolve(input.EVAL_CASES_DIR) });
+    mkdirSync6(outDir, { recursive: true });
+    const store = new DirectoryCaseStore({ directory: resolve2(input.EVAL_CASES_DIR) });
     const claudeVersion = (await new ExecFileClaudeProcess({ claudeBin }).run({ args: ["--version"], stdin: "", timeoutMs: 3e4 })).stdout.trim();
     const runner = new OfflineEvalRunner({
       store,
-      builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve(input.EVAL_CACHE_DIR) }),
+      builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve2(input.EVAL_CACHE_DIR) }),
       gatherer: new GitCaseContextGatherer({ kitHome, outDir, contextPath: input.EVAL_CONTEXT_PATH, maxChangedLines: input.EVAL_MAX_CHANGED_LINES }),
       source: this.source(input, outDir),
       judge: new RecordingJudge({
         judge: new ClaudeCliJudge({ claudeBin, model: input.EVAL_JUDGE_MODEL, kitHome }),
-        file: join9(outDir, "judgements.jsonl")
+        file: join10(outDir, "judgements.jsonl")
       }),
       lineWindow: input.EVAL_LINE_WINDOW,
       runs: input.EVAL_REPEAT_INDEX === void 0 ? Array.from({ length: input.EVAL_REPEATS }, (_, run) => run) : [input.EVAL_REPEAT_INDEX],
+      caseIds: input.EVAL_CASE_IDS,
       caseLimit: input.EVAL_CASE_LIMIT,
       costCapUsd: input.EVAL_COST_CAP_USD,
       meta: {
         reviewer: input.EVAL_REVIEWER,
         model: input.EVAL_MODEL,
         judgeModel: input.EVAL_JUDGE_MODEL,
-        judgePromptSha256: promptDigest.sha256(join9(kitHome, "prompts", "judge.md")),
-        reviewerPromptSha256: promptDigest.sha256(join9(kitHome, "prompts", "reviewer.md")),
+        judgePromptSha256: promptDigest.sha256(join10(kitHome, "prompts", "judge.md")),
+        reviewerPromptSha256: promptDigest.sha256(join10(kitHome, "prompts", "reviewer.md")),
         claudeCodeVersion: claudeVersion,
         commit: new LocalWorkspaceGit({ cwd: process.cwd() }).run(["rev-parse", "HEAD"])
       }
     });
     const report = await runner.run();
-    writeFileSync3(join9(outDir, "eval-report.json"), `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
+    writeFileSync4(join10(outDir, "eval-report.json"), `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
 `);
-    process.stdout.write(this.summary(report, join9(outDir, "eval-report.json")));
+    process.stdout.write(this.summary(report, join10(outDir, "eval-report.json")));
     return report.meta.stopReason === "usage-limit" ? 1 : 0;
   }
   source(input, outDir) {
@@ -1679,5 +1999,161 @@ var EnvironmentEvalCommand = class {
   }
 };
 
+// src/eval/services/eval-command/mode-eval-command.ts
+var CommandSchema = external_exports.custom((value) => typeof value === "object" && value !== null);
+var EnvironmentModeEvalCommandPropsSchema = external_exports.object({
+  environment: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where `EVAL_MODE` comes from."),
+  plan: CommandSchema.describe("Lists the shards of a sharded run."),
+  run: CommandSchema.describe("Reviews the selected cases."),
+  aggregate: CommandSchema.describe("Merges the shard reports.")
+});
+var EnvironmentModeEvalCommand = class {
+  props;
+  constructor(props) {
+    this.props = EnvironmentModeEvalCommandPropsSchema.parse(props);
+  }
+  async run() {
+    const { EVAL_MODE: mode } = this.props.environment.evalInput();
+    if (mode === "plan") return this.props.plan.run();
+    if (mode === "aggregate") return this.props.aggregate.run();
+    return this.props.run.run();
+  }
+};
+
+// src/eval/sharding/services/plan-eval-command/plan-eval-command.ts
+import { appendFileSync as appendFileSync3, existsSync as existsSync4 } from "node:fs";
+import { resolve as resolve3 } from "node:path";
+
+// src/eval/sharding/schemas/shard-matrix/shard-matrix-schema.ts
+var ShardMatrixWireSchema = external_exports.custom((value) => typeof value === "object" && value !== null).transform((plan) => ({
+  include: plan.shards.map((shard) => ({
+    index: shard.index,
+    repeat: shard.repeat,
+    case_ids: shard.caseIds.join(","),
+    cost_cap_usd: shard.costCapUsd === void 0 ? "" : String(shard.costCapUsd)
+  }))
+}));
+
+// src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.ts
+var UnsupportedPassesErrorPropsSchema = external_exports.object({ passes: external_exports.number() });
+var UnsupportedPassesError = class extends Error {
+  constructor(props) {
+    const { passes } = UnsupportedPassesErrorPropsSchema.parse(props);
+    super(`${passes} passes requested but the review action runs one; passes above 1 need lens passes, which it does not have yet`);
+    this.name = "UnsupportedPassesError";
+  }
+};
+
+// src/eval/sharding/services/shard-planner/shard-planner-errors.ts
+var ShardLimitExceededErrorPropsSchema = external_exports.object({ shardCount: external_exports.number(), limit: external_exports.number() });
+var ShardLimitExceededError = class extends Error {
+  constructor(props) {
+    const { shardCount, limit } = ShardLimitExceededErrorPropsSchema.parse(props);
+    super(`the plan needs ${shardCount} shards but a matrix holds at most ${limit}; lower the repeats or raise the shard size`);
+    this.name = "ShardLimitExceededError";
+  }
+};
+var NoCasesToPlanErrorPropsSchema = external_exports.object({ directory: external_exports.string() });
+var NoCasesToPlanError = class extends Error {
+  constructor(props) {
+    const { directory } = NoCasesToPlanErrorPropsSchema.parse(props);
+    super(`no cases found under ${directory}`);
+    this.name = "NoCasesToPlanError";
+  }
+};
+var CostCapTooSmallErrorPropsSchema = external_exports.object({ costCapUsd: external_exports.number(), shardCount: external_exports.number() });
+var CostCapTooSmallError = class extends Error {
+  constructor(props) {
+    const { costCapUsd, shardCount } = CostCapTooSmallErrorPropsSchema.parse(props);
+    super(`a cost cap of ${costCapUsd} USD leaves less than a cent for each of ${shardCount} shards`);
+    this.name = "CostCapTooSmallError";
+  }
+};
+
+// src/eval/sharding/services/shard-planner/shard-planner.ts
+var ShardPlanRequestSchema = external_exports.object({
+  caseIds: external_exports.array(external_exports.string().min(1)).min(1).describe("The cases to review, in the order they are chunked."),
+  repeats: external_exports.number().int().positive().describe("How many times each case is reviewed."),
+  shardMaxRuns: external_exports.number().int().positive().describe("The most case reviews one shard performs."),
+  maxParallel: external_exports.number().int().positive().describe("How many shard jobs may run at once."),
+  costCapUsd: external_exports.number().positive().optional().describe("The cost cap of the whole run, split evenly across the shards.")
+});
+var ChunkedShardPlanner = class _ChunkedShardPlanner {
+  static matrixLimit = 256;
+  plan(request) {
+    const { caseIds, repeats, shardMaxRuns, maxParallel, costCapUsd } = ShardPlanRequestSchema.parse(request);
+    const chunks = this.chunks(caseIds, shardMaxRuns);
+    const shardCount = chunks.length * repeats;
+    if (shardCount > _ChunkedShardPlanner.matrixLimit) throw new ShardLimitExceededError({ shardCount, limit: _ChunkedShardPlanner.matrixLimit });
+    const share = costCapUsd === void 0 ? void 0 : Math.floor(costCapUsd / shardCount * 100) / 100;
+    if (costCapUsd !== void 0 && share === 0) throw new CostCapTooSmallError({ costCapUsd, shardCount });
+    const shards = Array.from({ length: shardCount }, (_, index) => ({
+      index,
+      repeat: Math.floor(index / chunks.length),
+      caseIds: chunks[index % chunks.length] ?? [],
+      ...share === void 0 ? {} : { costCapUsd: share }
+    }));
+    return { shards, maxParallel };
+  }
+  chunks(caseIds, shardMaxRuns) {
+    const chunkCount = Math.ceil(caseIds.length / shardMaxRuns);
+    const base = Math.floor(caseIds.length / chunkCount);
+    const larger = caseIds.length % chunkCount;
+    let start = 0;
+    return Array.from({ length: chunkCount }, (_, chunk) => {
+      const end = start + base + (chunk < larger ? 1 : 0);
+      const ids = caseIds.slice(start, end);
+      start = end;
+      return ids;
+    });
+  }
+};
+var shardPlanner = new ChunkedShardPlanner();
+
+// src/eval/sharding/services/plan-eval-command/plan-eval-command.ts
+var DirectoryPlanEvalCommandPropsSchema = external_exports.object({
+  environment: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where the repeats, case selection, shard size and cost cap come from.")
+});
+var DirectoryPlanEvalCommand = class {
+  props;
+  constructor(props) {
+    this.props = DirectoryPlanEvalCommandPropsSchema.parse(props);
+  }
+  async run() {
+    const input = this.props.environment.evalInput();
+    if (input.EVAL_PASSES > 1) throw new UnsupportedPassesError({ passes: input.EVAL_PASSES });
+    const directory = resolve3(input.EVAL_CASES_DIR);
+    const caseIds = existsSync4(directory) ? new DirectoryCaseStore({ directory }).ids().slice(0, input.EVAL_CASE_LIMIT) : [];
+    if (caseIds.length === 0) throw new NoCasesToPlanError({ directory });
+    external_exports.array(SlugSchema).parse(caseIds);
+    const plan = shardPlanner.plan({
+      caseIds,
+      repeats: input.EVAL_REPEATS,
+      shardMaxRuns: input.EVAL_SHARD_MAX_RUNS,
+      maxParallel: input.EVAL_MAX_PARALLEL,
+      costCapUsd: input.EVAL_COST_CAP_USD
+    });
+    const outputs = [
+      `matrix=${JSON.stringify(ShardMatrixWireSchema.parse(plan))}`,
+      `shard-count=${plan.shards.length}`,
+      `max-parallel=${plan.maxParallel}`,
+      ""
+    ].join("\n");
+    if (input.GITHUB_OUTPUT === void 0) process.stdout.write(outputs);
+    else appendFileSync3(input.GITHUB_OUTPUT, outputs);
+    process.stdout.write(`Planned ${plan.shards.length} shards over ${caseIds.length} cases and ${input.EVAL_REPEATS} repeats, ${plan.maxParallel} at a time.
+`);
+    return 0;
+  }
+};
+
 // src/eval.ts
-process.exit(await new EnvironmentEvalCommand({ environment: new ProcessEvalEnvironment() }).run());
+var environment = new ProcessEvalEnvironment();
+process.exit(
+  await new EnvironmentModeEvalCommand({
+    environment,
+    plan: new DirectoryPlanEvalCommand({ environment }),
+    run: new EnvironmentEvalCommand({ environment }),
+    aggregate: new DirectoryAggregateEvalCommand({ environment })
+  }).run()
+);
