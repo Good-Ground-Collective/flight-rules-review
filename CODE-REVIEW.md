@@ -6,3 +6,17 @@
 - Write order follows the findings contract: new finding artifacts and record edits, then the summary and state marker, then thread resolutions, then the final gate review. A change that lets approval or dismissal happen before the state is saved is blocking.
 - Finding markers are trusted only from the App's own identity.
 - Third-party actions are pinned to full commit SHAs with a version comment.
+
+## Layout
+
+The layout below is the declared project layout for M-15, M-17 and M-21. Source and tests move into it one module at a time, so files still at the `src/` root and files still in the repo-level `test/` folder are in transition and not a finding unless the change touches them. A slice may edit a file it does not move, whether at the `src/` root or in `test/`, only to repoint an import at a moved module or to remove a test that moved with its module; those edits are not M-15, M-17 or M-21 findings. The bullets below describe the end state.
+
+- Only `src/gather.ts` and `src/post.ts` sit at the `src/` root. Each is a thin entry point that calls into `src/action-steps/`.
+- Repo-level folders are `scripts/`, `prompts/`, `docs/`, `examples/` and `dist/`. `scripts/build.mjs` keeps the `gather` and `post` entry point keys, `prompts/` stays at the repo root, and the `KIT_HOME=dist` paths do not change.
+- Source is laid out as `src/<module>/<role>/<concept>/`, with the roles `services`, `models` and `schemas`. The target modules are `github`, `config`, `pull-request`, `ci`, `authority`, `review/state`, `review/publishing`, `review/result` and `action-steps`. Submodules such as `review/state` repeat the same shape.
+- Tests live in a `__tests__/` folder beside the code they cover. Shared test data lives in `__tests__/fixtures/`. The repo-level `test/` folder is removed when the last module moves.
+- Across folders, imports use the `#src/` alias (`#src/github/services/client/client.js`), declared in `package.json` `imports` as `"#src/*.js": "./src/*.ts"`. Same-folder `./x.js` imports and downward `./fixtures/…` imports stay allowed. A `../` import is never allowed.
+- A service file is named for its role, with the vendor in the class prefix, so M-23 holds despite the `GitHub` capitalisation: `head-checks-source.ts` holds `GitHubHeadChecksSource`.
+- snake_case stays on the wire where it is fixed externally: upstream flight-rules contract shapes such as `RecordLocation.comment_id`, GitHub REST and GraphQL request and response bodies, the context-file keys documented in `prompts/reviewer.md`, and environment variable names (the action's `env:` contract with `action.yml`). TypeScript-side names are camelCase, mapped in Zod transforms at the boundary (M-7).
+- `src/config/` is the only reader of `process.env` (M-25). Everything else receives typed config.
+- Errors are thrown as named error classes, never plain `Error` (M-11).
