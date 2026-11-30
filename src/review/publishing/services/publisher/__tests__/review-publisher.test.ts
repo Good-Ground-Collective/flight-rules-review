@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { FakeClient } from "#src/github/__tests__/fixtures/fake-client.js";
 import { GitHubError } from "#src/github/services/client/client-errors.js";
-import type { GitHubClient } from "#src/github/services/client/client.js";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
 import { GitHubReviewPublisher } from "#src/review/publishing/services/publisher/review-publisher.js";
 
 const { AUTHOR, BOT, HEAD } = reviewFixtures;
 
-const publisher = new GitHubReviewPublisher({ client: new FakeClient() as unknown as GitHubClient, repo: "o/r", log: () => {} });
+const publisher = new GitHubReviewPublisher({ client: new FakeClient(), repo: "o/r", log: () => {} });
 
 describe("activeChangesRequested", () => {
   it("treats only the latest non-comment review as the effective state", () => {
@@ -19,7 +18,7 @@ describe("activeChangesRequested", () => {
 
 describe("publish", () => {
   const publish = (client: FakeClient, overrides = {}) =>
-    new GitHubReviewPublisher({ client: client as unknown as GitHubClient, repo: "o/r", log: () => {} }).publish({
+    new GitHubReviewPublisher({ client: client, repo: "o/r", log: () => {} }).publish({
       snapshot: reviewFixtures.snapshot(),
       headSha: HEAD,
       botId: BOT.id,

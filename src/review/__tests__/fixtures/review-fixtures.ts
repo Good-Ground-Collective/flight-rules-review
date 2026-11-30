@@ -1,11 +1,12 @@
 import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import type { FindingRecord, FollowUpBundle, FollowUpEntry, NewFinding, Review, ReviewOutcome } from "@good-ground-collective/flight-rules/review";
+import { FAKE_BOT } from "#src/github/__tests__/fixtures/fake-client.js";
 import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
 
 /** Builds the pull request snapshots, finding records and comments that review tests read from. */
 export class ReviewFixtures {
   readonly HEAD = "a".repeat(40);
-  readonly BOT = { id: 900, login: "flight-rules-review[bot]", type: "Bot" };
+  readonly BOT = FAKE_BOT;
   readonly AUTHOR = { id: 10, login: "author", type: "User" };
   readonly PATCH = "@@ -1,2 +1,4 @@\n line1\n+line2\n+line3\n line4";
 
