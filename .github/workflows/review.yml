@@ -28,3 +28,4 @@ jobs:
           claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           app-id: ${{ vars.FLIGHT_RULES_REVIEW_APP_ID }}
           app-private-key: ${{ secrets.FLIGHT_RULES_REVIEW_PRIVATE_KEY }}
+          decision-owners: SethAngell
