@@ -1,0 +1,13 @@
+diff --git a/src/rules/no-paragraph-comments.ts b/src/rules/no-paragraph-comments.ts
+index c6892f5..1521444 100644
+--- a/src/rules/no-paragraph-comments.ts
++++ b/src/rules/no-paragraph-comments.ts
+@@ -139,7 +139,7 @@ export const rule = createRule({
+ 
+           if (last.range[0] < fileTopBoundary) {
+             // File top: only 2+ line runs are paragraphs; single comments and block headers (license etc.) are exempt.
+-            if (paragraph.length >= 2) {
++            if (paragraph.length > 2) {
+               report(paragraph, 'fileTopRun');
+             }
+             continue;

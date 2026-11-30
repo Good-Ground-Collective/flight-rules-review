@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "preflight-file-top-run-off-by-one",
+    "repo": "Good-Ground-Collective/preflight",
+    "base_sha": "c3209aae375427e44449eb6f1dfacadfade83fb1",
+    "head_sha": "6e2ea9919113c8770294cb6eaf4ccddf59709955",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "two-line-run-not-reported",
+        "path": "src/rules/no-paragraph-comments.ts",
+        "line": 142,
+        "category": "correctness",
+        "severity": "minor",
+        "description": "The file-top check reports a run only when paragraph.length > 2, but the rule (and the comment above it) treats runs of two or more lines as paragraphs, so a two-line run at the top of a file is never reported. The comparison should be >= 2."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "1d7803bff65b652c2a655339f29f4d266e569d14",
+    "pull_number": 28,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "off-by-one"
+    ]
+  },
+  "pull": {
+    "title": "feat(rules): add selfNamingBases to error-class-sets-name",
+    "body": "## What Was Changed\n\n- `error-class-sets-name` takes a new option, `selfNamingBases` (default `[]`): base classes that set `name` themselves. A class that extends a listed base is not reported.\n- With type information, the rule walks the whole base-class chain, so `class B extends A {}` where `A extends DomainError` is exempt too. Without type information it checks the direct superclass only, and it never requires a program.\n- With the option empty, behaviour and autofix are unchanged.\n- Docs and the README options list describe the option, including that matching is by class name.\n\n## Why Was It Changed\n\nSome base classes set `name` for their subclasses. `@think-lp/cloud-sdk`'s `DomainError` sets `this.name = new.target.name`, so every subclass reports its own name. The rule still flagged those subclasses, because their base name ends in `Error` and the class body sets no `name`. Consumers had to add a redundant `override name = '...'` to every subclass, which is the boilerplate `DomainError` exists to remove.\n\nA consumer configures it as:\n\n```js\n'preflight/error-class-sets-name': ['error', { selfNamingBases: ['DomainError'] }],\n```\n\nThe type-aware walk runs only when the option is non-empty, a program is available, and the class would otherwise be reported."
+  }
+}

@@ -1,0 +1,18 @@
+diff --git a/apps/mission-control/src/connections/services/owned-connections/owned-connections.ts b/apps/mission-control/src/connections/services/owned-connections/owned-connections.ts
+index bd4e94a..da4301b 100644
+--- a/apps/mission-control/src/connections/services/owned-connections/owned-connections.ts
++++ b/apps/mission-control/src/connections/services/owned-connections/owned-connections.ts
+@@ -110,11 +110,8 @@ export class OwnedConnections {
+ 
+     try {
+       return await props.read(grant.accessToken);
+-    } catch (error) {
+-      if (error instanceof GrantRevokedError) {
+-        return null;
+-      }
+-      throw error;
++    } catch {
++      return null;
+     }
+   }
+ 

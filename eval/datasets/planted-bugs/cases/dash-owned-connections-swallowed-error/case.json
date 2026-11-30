@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-owned-connections-swallowed-error",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "215cdca79730d31b52b782a51f5ed2b705019b43",
+    "head_sha": "aa8f2d9451b23a4d4304917c83f628b6a2d3e321",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "read-as-person-swallows-errors",
+        "path": "apps/mission-control/src/connections/services/owned-connections/owned-connections.ts",
+        "line": 113,
+        "category": "correctness",
+        "severity": "major",
+        "description": "readAsPerson catches every error from the read and returns null, which callers treat as 'the person must authorize again'. Only GrantRevokedError means that; network, rate-limit and programming errors must be rethrown instead of being reported as a revoked grant."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "23ce9c3513cbaead263b43944ae8503865734d90",
+    "pull_number": 290,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "swallowed-error"
+    ]
+  },
+  "pull": {
+    "title": "feat(web): return to Connections after adding GitHub account",
+    "body": "## What Was Changed\n\n- Add another account on Settings \u203a Connections returns the user to /settings/github. That page reads the connect= result and shows it in the same banner the setup step uses.\n- Moves the banner markup and the connect= read-and-strip logic out of ConnectGitHub.svelte and the setup page into ConnectResultBanner.svelte and connect-result-from-address-bar.ts. Setup behavior is unchanged.\n- Adds connect-github-settings.e2e.test.ts in its own Playwright project (ports 4341/4441), so it can't share stub state with the setup spec. StubProjects moves to support/projects/ to keep playwright.config.ts under max-lines.\n- No Mission Control change. Its returnToSchema already accepts /settings/github and still rejects other origins, and the returnTo value is a hard-coded constant.\n\n## Why Was It Changed\n\nAdding a second GitHub account from Settings \u203a Connections left the user on the setup step instead of where they started. The GitHub picker had to return to /setup/github because only the setup step read the connect= result and showed whether the request worked.\n\nWith this PR, Settings \u203a Connections shows that result itself, so the picker returns the user there. The user sees the outcome on the page where they took the action, and the setup flow works as before. This was raised on #122."
+  }
+}
