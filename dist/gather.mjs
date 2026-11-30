@@ -13,7 +13,7 @@ import {
   decisionAuthority,
   external_exports,
   strictMode
-} from "./chunks/chunk-NMTWTRIX.mjs";
+} from "./chunks/chunk-W3FZEZ5W.mjs";
 
 // src/action-steps/services/context-gathering/review-context-gatherer.ts
 import { mkdirSync, readFileSync } from "node:fs";
@@ -366,6 +366,14 @@ var LocalWorkspaceGit = class {
     }
   }
 };
+
+// src/action-steps/services/json-quoting/json-quoter.ts
+var ShellJsonQuoter = class {
+  quote(value) {
+    return JSON.stringify(value).replaceAll("'", "\\u0027");
+  }
+};
+var jsonQuoter = new ShellJsonQuoter();
 
 // src/authority/services/commenter-authority-resolver/commenter-authority-resolver.ts
 var GitHubCommenterAuthorityResolverPropsSchema = external_exports.object({
@@ -852,7 +860,7 @@ var ActionReviewContextGatherer = class {
     const prompt = readFileSync(join2(input.KIT_HOME, "prompts", "reviewer.md"), "utf8").replaceAll("{{PR_NUMBER}}", String(snapshot.pull.number)).replaceAll("{{REPOSITORY}}", input.GITHUB_REPOSITORY).replaceAll("{{CONTEXT_DIR}}", run.contextDir).replaceAll("{{TRUSTED_REF}}", state.trustedRef).replaceAll("{{HEAD_SHA}}", snapshot.pull.head.sha);
     state.run = true;
     run.output.set("prompt", prompt);
-    run.output.set("schema", strictMode.quotableJson(strictMode.reviewerSchema(input.KIT_HOME)));
+    run.output.set("schema", jsonQuoter.quote(strictMode.reviewerSchema(input.KIT_HOME)));
   }
   finish(run) {
     const { state, output } = run;

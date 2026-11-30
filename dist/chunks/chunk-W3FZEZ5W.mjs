@@ -28958,9 +28958,6 @@ var FlightRulesStrictMode = class {
     );
     return this.extensions.withExtension(transport);
   }
-  quotableJson(value) {
-    return JSON.stringify(value).replaceAll("'", "\\u0027");
-  }
 };
 var strictMode = new FlightRulesStrictMode();
 
