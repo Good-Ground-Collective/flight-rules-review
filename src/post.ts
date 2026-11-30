@@ -16,6 +16,8 @@ import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pu
 import { FlightRulesExtensionSchema, strictProblems } from "./strict.js";
 import type { PublishedRecord } from "#src/review/publishing/models/summary-input/summary-input.js";
 import { summaryRenderer } from "#src/review/publishing/services/summary/summary-renderer.js";
+import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
+import { usageLimitNotice } from "#src/review/result/services/usage-limit/usage-limit-notice.js";
 
 async function main(): Promise<number> {
   const input = new ProcessActionEnvironment().postInput();
@@ -44,9 +46,13 @@ async function main(): Promise<number> {
   let records: FindingRecord[] = recovered.records.map((entry) => entry.record);
   let added: StoredFinding[] = [];
   let outcome: ReviewOutcome = "INCOMPLETE";
+  let usageLimit: UsageLimit | undefined;
   if (gathered.incompleteReason === "") {
     const execution = readStructuredOutput(input.EXECUTION_FILE);
-    if (!execution.ok) problems.push(execution.reason);
+    if (!execution.ok && execution.usageLimit !== undefined) {
+      usageLimit = execution.usageLimit;
+      log(`::warning::${usageLimitNotice.describe(usageLimit)}`);
+    } else if (!execution.ok) problems.push(execution.reason);
     else {
       try {
         const candidate = reviewContract.parse(execution.output);
@@ -96,7 +102,7 @@ async function main(): Promise<number> {
   });
   problems.push(...result.problems);
   const published: PublishedRecord[] = result.records;
-  const finalOutcome: ReviewOutcome = problems.length > 0 ? "INCOMPLETE" : outcome;
+  const finalOutcome: ReviewOutcome = problems.length > 0 || usageLimit !== undefined ? "INCOMPLETE" : outcome;
   const coverage = FlightRulesExtensionSchema.safeParse(review?.extensions?.flight_rules);
   const runUrl = input.GITHUB_RUN_ID ? `${input.GITHUB_SERVER_URL}/${repo}/actions/runs/${input.GITHUB_RUN_ID}` : undefined;
   const render = (shown: ReviewOutcome): string =>
@@ -116,6 +122,7 @@ async function main(): Promise<number> {
       trustedRef: gathered.trustedRef || undefined,
       runUrl,
       model: input.MODEL || undefined,
+      usageLimit,
     });
 
   // recoverState only offers a readable summary; unreadable ones are left untouched.

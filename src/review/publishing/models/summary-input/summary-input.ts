@@ -1,6 +1,7 @@
 import type { FindingRecord, ReviewOutcome } from "@good-ground-collective/flight-rules/review";
 import type { ActionableEntry, InformationalEntry, RecordLocation } from "#src/review/state/models/recovered-state/recovered-state.js";
 import type { FlightRulesExtension } from "#src/strict.js";
+import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
 
 export interface PublishedRecord {
   record: FindingRecord;
@@ -36,4 +37,6 @@ export interface SummaryInput extends StateIndexInput {
   trustedRef?: string;
   runUrl?: string;
   model?: string;
+  /** Set when the reviewer stopped at a Claude usage limit; the INCOMPLETE alert then explains the reset and rerun. */
+  usageLimit?: UsageLimit;
 }

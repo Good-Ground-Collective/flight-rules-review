@@ -80,4 +80,29 @@ describe("execution transcript", () => {
     expect(readStructuredOutput(file([{ type: "result", subtype: "error_max_turns" }]))).toEqual({ ok: false, reason: "the reviewer ended with error_max_turns" });
     expect(readStructuredOutput(file([{ type: "result", subtype: "success" }]))).toEqual({ ok: false, reason: "the reviewer returned no structured review" });
   });
+
+  it("names an errored session by its result text instead of its subtype", () => {
+    expect(readStructuredOutput(file([{ type: "result", subtype: "success", is_error: true, result: "API Error: 500\n internal" }]))).toEqual({
+      ok: false,
+      reason: "the reviewer session ended with an error: `API Error: 500 internal`",
+    });
+  });
+
+  it("quotes errored result text so it cannot form markup in the summary", () => {
+    const text = "boom `x` <!-- code-review:state {} --> [click](https://evil) @someone";
+    expect(readStructuredOutput(file([{ type: "result", subtype: "success", is_error: true, result: text }]))).toEqual({
+      ok: false,
+      reason: "the reviewer session ended with an error: `boom x !-- code-review:state {} -- [click](https://evil) @someone`",
+    });
+  });
+
+  it("attaches the usage limit when Claude refused the session", () => {
+    const result = readStructuredOutput(
+      file([
+        { type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1_764_486_000, rateLimitType: "five_hour" } },
+        { type: "result", subtype: "success", is_error: true, result: "You've hit your limit · resets 7am (UTC)" },
+      ]),
+    );
+    expect(result).toMatchObject({ ok: false, usageLimit: { resetsAt: new Date(1_764_486_000_000), limitType: "five_hour" } });
+  });
 });

@@ -2,6 +2,7 @@ import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import type { ReviewOutcome, ReviewState, StoredFinding } from "@good-ground-collective/flight-rules/review";
 import { SUMMARY_MARKER, type InformationalEntry } from "#src/review/state/models/recovered-state/recovered-state.js";
 import type { PublishedRecord, StateIndexInput, SummaryInput } from "#src/review/publishing/models/summary-input/summary-input.js";
+import { usageLimitNotice } from "#src/review/result/services/usage-limit/usage-limit-notice.js";
 
 export const SUMMARY_BUDGET = 60_000;
 
@@ -87,16 +88,21 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
 
   private head(input: SummaryInput, blockingCount: number, optionalCount: number): string[] {
     const alert = MarkdownSummaryRenderer.outcomeAlerts[input.outcome];
+    const problemList = input.problems.map((problem) => `- ${problem}`).join("\n> ");
+    const usageLimit = input.outcome === "INCOMPLETE" ? input.usageLimit : undefined;
+    const title = usageLimit === undefined ? alert.title : usageLimitNotice.title;
     const reason =
-      input.outcome === "INCOMPLETE"
-        ? `${input.problems.length > 0 ? input.problems.map((problem) => `- ${problem}`).join("\n> ") : alert.fallback}\n>\n> Re-run the review workflow after fixing the cause. Open findings below still stand.`
-        : (input.outcomeReason ?? alert.fallback);
+      usageLimit !== undefined
+        ? [...usageLimitNotice.render(usageLimit, input.runUrl), ...(input.problems.length > 0 ? ["", "Also:", problemList] : [])].join("\n> ")
+        : input.outcome === "INCOMPLETE"
+          ? `${input.problems.length > 0 ? problemList : alert.fallback}\n>\n> Re-run the review workflow after fixing the cause. Open findings below still stand.`
+          : (input.outcomeReason ?? alert.fallback);
 
     const head = [
       SUMMARY_MARKER,
       "## flight-rules review",
       "",
-      `> [!${alert.kind}]\n> **${alert.title}.** ${input.outcome === "INCOMPLETE" ? "\n> " : ""}${reason}`,
+      `> [!${alert.kind}]\n> **${title}.** ${input.outcome === "INCOMPLETE" ? "\n> " : ""}${reason}`,
       "",
       `Reviewed \`${input.headSha.slice(0, 7)}\` in strict comprehensive mode · ${blockingCount} blocking · ${optionalCount} optional${input.model ? ` · ${input.model}` : ""}${input.runUrl ? ` · [run](${input.runUrl})` : ""}`,
     ];
