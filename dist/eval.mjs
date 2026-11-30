@@ -68,8 +68,8 @@ var EvalInputObjectSchema = external_exports.object({
   EVAL_CONTEXT_PATH: external_exports.string().min(1).default("CODE-REVIEW.md").describe("The repository's own review rules file, read at each case's base."),
   EVAL_MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4).describe("A case whose recorded change touches more lines is reported as an invalid run instead of being reviewed."),
   KIT_HOME: external_exports.string().min(1).default("dist").describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
-  PATH: external_exports.string().optional().describe("Handed to the case builder's `commit-tree` only, so it finds its helpers."),
-  HOME: external_exports.string().optional().describe("Handed to the case builder's `commit-tree` only, so it finds its configuration."),
+  PATH: external_exports.string().optional().describe("Read only to hand to the case builder's `commit-tree`, so it finds its helpers; other child processes inherit it as usual."),
+  HOME: external_exports.string().optional().describe("Read only to hand to the case builder's `commit-tree`, so it finds its configuration; other child processes inherit it as usual."),
   GITHUB_OUTPUT: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The file a `plan` run appends its step outputs to; they go to standard output when unset."),
   GITHUB_STEP_SUMMARY: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The file an `aggregate` run appends its markdown summary to, besides writing it to the output folder.")
 });
@@ -141,16 +141,6 @@ var AgreementResultWireSchema = AgreementResultObjectSchema.transform((result) =
   disagreements: result.disagreements.map((disagreement) => DisagreementWireSchema.parse(disagreement))
 }));
 
-// src/eval/agreement/schemas/judgement-record/judgement-record-errors.ts
-var MixedJudgesErrorPropsSchema = external_exports.object({ judges: external_exports.array(external_exports.string()).min(2) });
-var MixedJudgesError = class extends Error {
-  constructor(props) {
-    const { judges } = MixedJudgesErrorPropsSchema.parse(props);
-    super(`the verdicts come from ${judges.length} judges: ${judges.join("; ")}`);
-    this.name = "MixedJudgesError";
-  }
-};
-
 // src/eval/agreement/schemas/json-line/json-line-schema.ts
 var JsonLineSchema = external_exports.string().transform((text, context) => {
   try {
@@ -203,6 +193,27 @@ var VerdictMissingError = class extends Error {
     this.name = "VerdictMissingError";
   }
 };
+
+// src/eval/agreement/services/identity/judge-identity-errors.ts
+var MixedJudgesErrorPropsSchema = external_exports.object({ judges: external_exports.array(external_exports.string()).min(2) });
+var MixedJudgesError = class extends Error {
+  constructor(props) {
+    const { judges } = MixedJudgesErrorPropsSchema.parse(props);
+    super(`the verdicts come from ${judges.length} judges: ${judges.join("; ")}`);
+    this.name = "MixedJudgesError";
+  }
+};
+
+// src/eval/agreement/services/identity/judge-identity.ts
+var RecordedJudgeIdentity = class {
+  sole(verdicts) {
+    const judges = [...new Set(verdicts.map(({ judgeModel, judgePromptSha256 }) => `${judgeModel} (prompt sha256 ${judgePromptSha256})`))];
+    if (judges.length > 1) throw new MixedJudgesError({ judges });
+    const [first] = verdicts;
+    return { judgeModel: first?.judgeModel ?? "", judgePromptSha256: first?.judgePromptSha256 ?? "" };
+  }
+};
+var judgeIdentity = new RecordedJudgeIdentity();
 
 // src/eval/agreement/services/jsonl-file/jsonl-file.ts
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -459,7 +470,7 @@ var FileAgreeEvalCommand = class {
     const verdictsPath = resolve(input.EVAL_VERDICTS_PATH);
     const resultPath = resolve(input.EVAL_AGREEMENT_PATH);
     const judged = this.join(labelledPairs.load(resolve(input.EVAL_LABELS_PATH)), jsonlFile.read(verdictsPath, PairVerdictSchema), verdictsPath);
-    const judge = this.judgeOf(judged);
+    const judge = judgeIdentity.sole(judged.map(({ verdict }) => verdict));
     return agreementPublisher.publish({
       ...judge,
       ratings: judged.map(({ pair, verdict }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdict.judgeSame })),
@@ -476,12 +487,6 @@ var FileAgreeEvalCommand = class {
       if (verdict === void 0) throw new VerdictMissingError({ pairId: pair.pairId, path });
       return { pair, verdict };
     });
-  }
-  judgeOf(judged) {
-    const judges = [...new Set(judged.map(({ verdict }) => `${verdict.judgeModel} (prompt sha256 ${verdict.judgePromptSha256})`))];
-    if (judges.length > 1) throw new MixedJudgesError({ judges });
-    const [first] = judged;
-    return { judgeModel: first?.verdict.judgeModel ?? "", judgePromptSha256: first?.verdict.judgePromptSha256 ?? "" };
   }
   disagreement({ pair, verdict }) {
     return { pairId: pair.pairId, caseId: pair.caseId, humanSame: pair.humanSame, judgeSame: verdict.judgeSame, humanNote: pair.humanNote, judgeReason: verdict.judgeReason };
@@ -817,7 +822,7 @@ var ClaudeRejudgeEvalCommand = class {
     const kitHome = resolve3(input.KIT_HOME);
     const resultPath = resolve3(input.EVAL_REJUDGE_PATH);
     const judge = new ClaudeCliJudge({ claudeBin: input.EVAL_CLAUDE_BIN, model: input.EVAL_JUDGE_MODEL, kitHome });
-    const judgeIdentity = { judgeModel: input.EVAL_JUDGE_MODEL, judgePromptSha256: promptDigest.sha256(join3(kitHome, "prompts", "judge.md")) };
+    const judgeIdentity2 = { judgeModel: input.EVAL_JUDGE_MODEL, judgePromptSha256: promptDigest.sha256(join3(kitHome, "prompts", "judge.md")) };
     const rejudged = [];
     for (const pair of labelledPairs.load(resolve3(input.EVAL_LABELS_PATH))) {
       const verdicts = [];
@@ -836,7 +841,7 @@ var ClaudeRejudgeEvalCommand = class {
     const selfFlipRate = flippedPairIds.length / rejudged.length;
     const notes = [`Self-flip rate ${selfFlipRate.toFixed(3)}: ${flippedPairIds.length} of ${rejudged.length} pairs got different verdicts across ${input.EVAL_REJUDGE_REPEATS} repeats`, `Judge cost ${judge.spentUsd().toFixed(4)} USD as reported`];
     return agreementPublisher.publish({
-      ...judgeIdentity,
+      ...judgeIdentity2,
       ratings: rejudged.map(({ pair, verdicts }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdicts[0] ?? false })),
       disagreements: rejudged.filter(({ pair, verdicts }) => pair.humanSame !== verdicts[0]).map((entry) => this.disagreement(entry)),
       threshold: input.EVAL_AGREEMENT_THRESHOLD,
@@ -898,7 +903,7 @@ var JudgementRecordSchema = JsonLineSchema.pipe(
   }))
 );
 
-// src/eval/agreement/services/pair-identity/pair-identity.ts
+// src/eval/agreement/services/identity/pair-identity.ts
 import { createHash as createHash2 } from "node:crypto";
 var Sha256PairIdentity = class {
   idOf(record) {
@@ -1076,8 +1081,7 @@ var JudgementSampleEvalCommand = class {
     const labelsPath = resolve4(input.EVAL_LABELS_PATH);
     if (existsSync2(labelsPath)) throw new LabelsAlreadyExistError({ path: labelsPath });
     const records = jsonlFile.read(resolve4(input.EVAL_JUDGEMENTS_PATH), JudgementRecordSchema);
-    const judges = [...new Set(records.map((record) => `${record.judgeModel} (prompt sha256 ${record.judgePromptSha256})`))];
-    if (judges.length > 1) throw new MixedJudgesError({ judges });
+    judgeIdentity.sole(records);
     const sample = new SeededPairSampler({ seed: input.EVAL_SAMPLE_SEED, size: input.EVAL_SAMPLE_SIZE, minHardPairs: input.EVAL_MIN_HARD_PAIRS, lineWindow: input.EVAL_LINE_WINDOW }).sample(records);
     jsonlFile.write(resolve4(input.EVAL_VERDICTS_PATH), sample.map((pair) => this.verdict(pair)));
     jsonlFile.write(labelsPath, sample.map((pair) => this.label(pair)));

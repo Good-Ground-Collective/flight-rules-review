@@ -4,9 +4,9 @@ import type { EvalEnvironment } from "#src/config/services/eval-environment/eval
 import type { LabelledPair } from "#src/eval/agreement/models/labelled-pair/labelled-pair.js";
 import { AgreementResultWireSchema } from "#src/eval/agreement/schemas/agreement-result/agreement-result-schema.js";
 import type { Disagreement } from "#src/eval/agreement/schemas/disagreement/disagreement-schema.js";
-import { MixedJudgesError } from "#src/eval/agreement/schemas/judgement-record/judgement-record-errors.js";
 import { PairVerdictSchema, type PairVerdict } from "#src/eval/agreement/schemas/pair-verdict/pair-verdict-schema.js";
 import { VerdictMissingError } from "#src/eval/agreement/services/agree-eval-command/agree-eval-command-errors.js";
+import { judgeIdentity } from "#src/eval/agreement/services/identity/judge-identity.js";
 import { jsonlFile } from "#src/eval/agreement/services/jsonl-file/jsonl-file.js";
 import { agreementPublisher } from "#src/eval/agreement/services/judge-agreement/agreement-publisher.js";
 import { labelledPairs } from "#src/eval/agreement/services/labelled-pairs/labelled-pairs.js";
@@ -40,7 +40,7 @@ export class FileAgreeEvalCommand implements EvalCommand {
     const resultPath = resolve(input.EVAL_AGREEMENT_PATH);
 
     const judged = this.join(labelledPairs.load(resolve(input.EVAL_LABELS_PATH)), jsonlFile.read(verdictsPath, PairVerdictSchema), verdictsPath);
-    const judge = this.judgeOf(judged);
+    const judge = judgeIdentity.sole(judged.map(({ verdict }) => verdict));
 
     return agreementPublisher.publish({
       ...judge,
@@ -59,14 +59,6 @@ export class FileAgreeEvalCommand implements EvalCommand {
       if (verdict === undefined) throw new VerdictMissingError({ pairId: pair.pairId, path });
       return { pair, verdict };
     });
-  }
-
-  private judgeOf(judged: readonly JudgedPair[]): { judgeModel: string; judgePromptSha256: string } {
-    const judges = [...new Set(judged.map(({ verdict }) => `${verdict.judgeModel} (prompt sha256 ${verdict.judgePromptSha256})`))];
-    if (judges.length > 1) throw new MixedJudgesError({ judges });
-
-    const [first] = judged;
-    return { judgeModel: first?.verdict.judgeModel ?? "", judgePromptSha256: first?.verdict.judgePromptSha256 ?? "" };
   }
 
   private disagreement({ pair, verdict }: JudgedPair): Disagreement {

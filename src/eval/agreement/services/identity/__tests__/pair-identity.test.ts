@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agreementFixtures } from "#src/eval/agreement/__tests__/fixtures/agreement-fixtures.js";
-import { pairIdentity } from "#src/eval/agreement/services/pair-identity/pair-identity.js";
+import { pairIdentity } from "#src/eval/agreement/services/identity/pair-identity.js";
 
 describe("Sha256PairIdentity", () => {
   it("gives the same id to the same pair judged in another repeat or with another verdict", () => {

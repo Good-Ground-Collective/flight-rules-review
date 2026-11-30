@@ -1,10 +1,11 @@
+import type { z } from "zod";
 import { describe, expect, it } from "vitest";
 import { evalCaseFixtures } from "#src/eval/__tests__/fixtures/eval-case-fixtures.js";
 import { PlantedCaseSchema } from "#src/eval/schemas/planted-case/planted-case-schema.js";
 
 describe("PlantedCaseSchema plant.patch", () => {
   const plantedCase = evalCaseFixtures.plantedCase();
-  const manifest = { ...plantedCase, source: { commit_sha: plantedCase.source.commitSha, pull_number: plantedCase.source.pullNumber, license: plantedCase.source.license } };
+  const manifest: z.input<typeof PlantedCaseSchema> = { ...plantedCase, source: { commit_sha: plantedCase.source.commitSha, pull_number: plantedCase.source.pullNumber, license: plantedCase.source.license } };
   const withPatch = (patch: string) => PlantedCaseSchema.safeParse({ ...manifest, plant: { ...manifest.plant, patch } });
 
   it("accepts a bare file name", () => {

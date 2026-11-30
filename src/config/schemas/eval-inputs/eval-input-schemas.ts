@@ -65,8 +65,8 @@ const EvalInputObjectSchema = z.object({
   EVAL_CONTEXT_PATH: z.string().min(1).default("CODE-REVIEW.md").describe("The repository's own review rules file, read at each case's base."),
   EVAL_MAX_CHANGED_LINES: z.coerce.number().int().positive().default(20000).describe("A case whose recorded change touches more lines is reported as an invalid run instead of being reviewed."),
   KIT_HOME: z.string().min(1).default("dist").describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
-  PATH: z.string().optional().describe("Handed to the case builder's `commit-tree` only, so it finds its helpers."),
-  HOME: z.string().optional().describe("Handed to the case builder's `commit-tree` only, so it finds its configuration."),
+  PATH: z.string().optional().describe("Read only to hand to the case builder's `commit-tree`, so it finds its helpers; other child processes inherit it as usual."),
+  HOME: z.string().optional().describe("Read only to hand to the case builder's `commit-tree`, so it finds its configuration; other child processes inherit it as usual."),
   GITHUB_OUTPUT: BlankAsUnsetSchema.pipe(z.string().min(1).optional()).describe("The file a `plan` run appends its step outputs to; they go to standard output when unset."),
   GITHUB_STEP_SUMMARY: BlankAsUnsetSchema.pipe(z.string().min(1).optional()).describe("The file an `aggregate` run appends its markdown summary to, besides writing it to the output folder."),
 });
