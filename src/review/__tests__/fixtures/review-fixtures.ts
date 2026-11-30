@@ -2,6 +2,7 @@ import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import type { FindingRecord, FollowUpBundle, FollowUpEntry, NewFinding, Review, ReviewOutcome } from "@good-ground-collective/flight-rules/review";
 import { FAKE_BOT } from "#src/github/__tests__/fixtures/fake-client.js";
 import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
+import type { PublishState } from "#src/review/publishing/models/publish-state/publish-state.js";
 
 /** Builds the pull request snapshots, finding records and comments that review tests read from. */
 export class ReviewFixtures {
@@ -57,6 +58,10 @@ export class ReviewFixtures {
       threads: [],
       ...partial,
     };
+  }
+
+  publishState(): PublishState {
+    return { published: [], transitions: [], problems: [], knownReviews: new Set(), knownComments: new Set() };
   }
 
   findingComment(id: number, rec: FindingRecord, user = this.BOT) {

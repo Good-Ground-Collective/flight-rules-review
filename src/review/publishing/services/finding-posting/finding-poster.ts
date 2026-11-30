@@ -4,23 +4,17 @@ import { z } from "zod";
 import { GitHubError } from "#src/github/services/client/client-errors.js";
 import type { GitHubClient } from "#src/github/services/client/client.js";
 import type { Review, ReviewComment } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { ChunkAttempt } from "#src/review/publishing/models/chunk-attempt/chunk-attempt.js";
+import type { FileLevelOutcome } from "#src/review/publishing/models/file-level-outcome/file-level-outcome.js";
+import type { InlinePlacement } from "#src/review/publishing/models/placement/placement.js";
 import type { InlineFinding, PostTarget, PublishState, ReviewSubmission } from "#src/review/publishing/models/publish-state/publish-state.js";
 import { reviewBodyChunker } from "#src/review/publishing/services/body-chunks/review-body-chunker.js";
-import type { InlinePlacement } from "#src/review/publishing/services/placement/finding-placement.js";
 import { threadResolver } from "#src/review/publishing/services/thread-resolution/thread-resolver.js";
 import type { RecordLocation } from "#src/review/state/models/recovered-state/recovered-state.js";
 
-export type FileLevelOutcome = "posted" | "failed" | "unknown";
-
-interface ChunkAttempt {
-  failed: number;
-  error?: unknown;
-  unknown?: boolean;
-}
-
 /** Publishes findings that no earlier pass posted: file-level comments and the review that holds the rest. */
 export interface FindingPoster {
-  /** `unknown`: the post failed and whether it landed could not be checked, so it must not be reposted. */
+  /** An `unknown` outcome must not be reposted. */
   postFileLevel(record: FindingRecord, path: string, target: PostTarget, state: PublishState): Promise<FileLevelOutcome>;
   /** Only a rejected first chunk (nothing posted, confirmed by a lookup) is retried, with inline findings demoted. */
   submitReview(submission: ReviewSubmission, state: PublishState): Promise<void>;
