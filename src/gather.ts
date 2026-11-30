@@ -3,7 +3,8 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path";
 import { FileReviewPolicy } from "@good-ground-collective/flight-rules/review";
 import { commenterAuthority, describePolicy, type AuthorityPolicy } from "./authority.js";
-import { checksFile, GitHubHeadChecks, type HeadChecks } from "./checks.js";
+import { checksFile } from "#src/ci/services/checks-file/checks-file.js";
+import { GitHubHeadChecksSource, type HeadChecks } from "#src/ci/services/head-checks/head-checks-source.js";
 import { FetchGitHubClient } from "#src/github/services/client/client.js";
 import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { decisionOwnerParser } from "#src/config/services/decision-owners/decision-owner-parser.js";
@@ -289,12 +290,12 @@ async function main(): Promise<void> {
   );
   let checks: HeadChecks | Error;
   try {
-    checks = await new GitHubHeadChecks({ client, repo, runId: input.GITHUB_RUN_ID }).load(headSha);
+    checks = await new GitHubHeadChecksSource({ client, repo, runId: input.GITHUB_RUN_ID }).load(headSha);
   } catch (error) {
     console.log(`::warning::could not read CI state for the reviewer: ${(error as Error).message}`);
     checks = error as Error;
   }
-  writeFileSync(join(contextDir, "checks.json"), JSON.stringify(checksFile(checks, headSha, new Date().toISOString()), null, 2));
+  writeFileSync(join(contextDir, "checks.json"), JSON.stringify(checksFile.build(checks, headSha, new Date().toISOString()), null, 2));
   writeFileSync(
     join(contextDir, "authority.md"),
     `${describePolicy(policy, pull.user.login)}\n\nCommenters:\n${authority

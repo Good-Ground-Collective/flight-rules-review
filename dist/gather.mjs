@@ -2,22 +2,105 @@ import { createRequire as __cr } from 'node:module'; const require = __cr(import
 import {
   FetchGitHubClient,
   FileReviewPolicy,
-  GitHubHeadChecks,
+  GitHubHeadChecksSource,
   GitHubPullSnapshotSource,
   ProcessActionEnvironment,
-  checksFile,
   commenterAuthority,
   describePolicy,
   external_exports,
   quotableJson,
   recoverState,
   reviewerSchema
-} from "./chunks/chunk-AOKGS2CL.mjs";
+} from "./chunks/chunk-P23NRIVW.mjs";
 
 // src/gather.ts
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+// src/ci/services/checks-file/checks-file.ts
+var ChecksFileSchema = external_exports.object({
+  headSha: external_exports.string(),
+  fetchedAt: external_exports.string(),
+  available: external_exports.boolean(),
+  note: external_exports.string(),
+  pending: external_exports.number(),
+  checkRuns: external_exports.array(
+    external_exports.object({
+      checkRunId: external_exports.number(),
+      name: external_exports.string(),
+      app: external_exports.string().nullable(),
+      status: external_exports.string(),
+      conclusion: external_exports.string().nullable(),
+      url: external_exports.string().nullable(),
+      completedAt: external_exports.string().nullable()
+    })
+  ),
+  commitStatus: external_exports.object({
+    state: external_exports.string(),
+    statuses: external_exports.array(external_exports.object({ context: external_exports.string(), state: external_exports.string(), description: external_exports.string().nullable(), url: external_exports.string().nullable() }))
+  })
+}).transform((file) => ({
+  head_sha: file.headSha,
+  fetched_at: file.fetchedAt,
+  available: file.available,
+  note: file.note,
+  pending: file.pending,
+  check_runs: file.checkRuns.map((run) => ({
+    check_run_id: run.checkRunId,
+    name: run.name,
+    app: run.app,
+    status: run.status,
+    conclusion: run.conclusion,
+    url: run.url,
+    completed_at: run.completedAt
+  })),
+  commit_status: file.commitStatus
+}));
+var ReviewerChecksFile = class {
+  build(checks, sha, fetchedAt) {
+    return checks instanceof Error ? this.unavailable(checks, sha, fetchedAt) : this.available(checks, sha, fetchedAt);
+  }
+  unavailable(error, sha, fetchedAt) {
+    return ChecksFileSchema.parse({
+      headSha: sha,
+      fetchedAt,
+      available: false,
+      note: `CI state could not be fetched (${error.message}). Treat every CI outcome as unverified.`,
+      pending: 0,
+      checkRuns: [],
+      commitStatus: { state: "unknown", statuses: [] }
+    });
+  }
+  available(checks, sha, fetchedAt) {
+    return ChecksFileSchema.parse({
+      headSha: sha,
+      fetchedAt,
+      available: true,
+      note: "Snapshot taken before the review started; CI often runs alongside this review, so pending entries are normal. Only a check run with status completed and conclusion success can be cited, as check_run evidence with its check_run_id. This review's own jobs are excluded.",
+      pending: checks.runs.filter((run) => run.status !== "completed").length + checks.status.statuses.filter((status) => status.state === "pending").length,
+      checkRuns: checks.runs.map((run) => ({
+        checkRunId: run.id,
+        name: run.name,
+        app: run.app,
+        status: run.status,
+        conclusion: run.conclusion,
+        url: run.htmlUrl ?? run.detailsUrl,
+        completedAt: run.completedAt
+      })),
+      commitStatus: {
+        state: checks.status.totalCount > 0 ? checks.status.state : "none",
+        statuses: checks.status.statuses.map((status) => ({
+          context: status.context,
+          state: status.state,
+          description: status.description,
+          url: status.targetUrl
+        }))
+      }
+    });
+  }
+};
+var checksFile = new ReviewerChecksFile();
 
 // src/config/services/decision-owners/decision-owner-parser.ts
 var DecisionOwnersSchema = external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)).min(1));
@@ -275,12 +358,12 @@ ${source.contents}`)
   );
   let checks;
   try {
-    checks = await new GitHubHeadChecks({ client, repo, runId: input.GITHUB_RUN_ID }).load(headSha);
+    checks = await new GitHubHeadChecksSource({ client, repo, runId: input.GITHUB_RUN_ID }).load(headSha);
   } catch (error) {
     console.log(`::warning::could not read CI state for the reviewer: ${error.message}`);
     checks = error;
   }
-  writeFileSync(join(contextDir, "checks.json"), JSON.stringify(checksFile(checks, headSha, (/* @__PURE__ */ new Date()).toISOString()), null, 2));
+  writeFileSync(join(contextDir, "checks.json"), JSON.stringify(checksFile.build(checks, headSha, (/* @__PURE__ */ new Date()).toISOString()), null, 2));
   writeFileSync(
     join(contextDir, "authority.md"),
     `${describePolicy(policy, pull.user.login)}
