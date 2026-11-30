@@ -9,7 +9,7 @@
 
 ## Layout
 
-The layout below is the declared project layout for M-15, M-17 and M-21. Source and tests move into it one module at a time, so files still at the `src/` root and files still in the repo-level `test/` folder are in transition and not a finding unless the change touches them. Those `test/` files import from `../src/`; a slice may edit them only to repoint an import at a moved module or to remove a test that moved with its module. The bullets below describe the end state.
+The layout below is the declared project layout for M-15, M-17 and M-21. Source and tests move into it one module at a time, so files still at the `src/` root and files still in the repo-level `test/` folder are in transition and not a finding unless the change touches them. A slice may edit a file it does not move, whether at the `src/` root or in `test/`, only to repoint an import at a moved module or to remove a test that moved with its module; those edits are not M-15, M-17 or M-21 findings. The bullets below describe the end state.
 
 - Only `src/gather.ts` and `src/post.ts` sit at the `src/` root. Each is a thin entry point that calls into `src/action-steps/`.
 - Repo-level folders are `scripts/`, `prompts/`, `docs/`, `examples/` and `dist/`. `scripts/build.mjs` keeps the `gather` and `post` entry point keys, `prompts/` stays at the repo root, and the `KIT_HOME=dist` paths do not change.
