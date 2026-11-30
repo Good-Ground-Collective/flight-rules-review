@@ -28534,25 +28534,28 @@ var GitHubPullSnapshotSource = class _GitHubPullSnapshotSource {
   }
 };
 
-// src/strict.ts
+// src/review/result/services/strict-mode/strict-mode.ts
 import { readFileSync as readFileSync3 } from "node:fs";
 import { join as join3 } from "node:path";
-var extensions = new FlightRulesExtensions({
-  lintStatuses: ["absent"],
-  mandateStates: ["reviewed", "waived", "not_applicable"]
-});
-function strictProblems(input2) {
-  return extensions.problems(input2);
-}
-function reviewerSchema(kitHome) {
-  const transport = JSON.parse(
-    readFileSync3(join3(kitHome, "flight-rules", "contracts", "code-review", "review.v1.transport.schema.json"), "utf8")
-  );
-  return extensions.withExtension(transport);
-}
-function quotableJson(value) {
-  return JSON.stringify(value).replaceAll("'", "\\u0027");
-}
+var FlightRulesStrictMode = class {
+  extensions = new FlightRulesExtensions({
+    lintStatuses: ["absent"],
+    mandateStates: ["reviewed", "waived", "not_applicable"]
+  });
+  problems(input2) {
+    return this.extensions.problems(input2);
+  }
+  reviewerSchema(kitHome) {
+    const transport = JSON.parse(
+      readFileSync3(join3(kitHome, "flight-rules", "contracts", "code-review", "review.v1.transport.schema.json"), "utf8")
+    );
+    return this.extensions.withExtension(transport);
+  }
+  quotableJson(value) {
+    return JSON.stringify(value).replaceAll("'", "\\u0027");
+  }
+};
+var strictMode = new FlightRulesStrictMode();
 
 // src/review/state/models/recovered-state/recovered-state.ts
 var SUMMARY_MARKER = "<!-- flight-rules-review:summary -->";
@@ -28573,7 +28576,5 @@ export {
   ProcessActionEnvironment,
   GitHubPullSnapshotSource,
   SUMMARY_MARKER,
-  strictProblems,
-  reviewerSchema,
-  quotableJson
+  strictMode
 };
