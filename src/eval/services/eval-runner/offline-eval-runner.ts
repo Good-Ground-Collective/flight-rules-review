@@ -6,8 +6,8 @@ import { reportAssembler } from "#src/eval/reporting/services/report-assembler/r
 import type { PlantedCaseBuilder } from "#src/eval/services/case-builder/planted-case-builder.js";
 import type { CaseContextGatherer } from "#src/eval/services/case-gathering/case-context-gatherer.js";
 import type { CaseStore } from "#src/eval/services/case-store/case-store.js";
-import type { CostedJudge } from "#src/eval/services/judge/costed-judge.js";
 import { JudgeFailedError, JudgeUsageLimitError } from "#src/eval/services/judge/judge-errors.js";
+import type { RecordedJudge } from "#src/eval/services/judge/recorded-judge.js";
 import type { ReviewSource } from "#src/eval/services/review-sources/review-source.js";
 import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
 
@@ -16,7 +16,7 @@ const OfflineEvalRunnerPropsSchema = z.object({
   builder: z.custom<PlantedCaseBuilder>((value) => typeof value === "object" && value !== null).describe("Rebuilds each case's head."),
   gatherer: z.custom<CaseContextGatherer>((value) => typeof value === "object" && value !== null).describe("Writes each review's context from git."),
   source: z.custom<ReviewSource>((value) => typeof value === "object" && value !== null).describe("Who reviews each case."),
-  judge: z.custom<CostedJudge>((value) => typeof value === "object" && value !== null).describe("Decides whether a finding describes a planted issue."),
+  judge: z.custom<RecordedJudge>((value) => typeof value === "object" && value !== null).describe("Decides whether a finding describes a planted issue, filing each verdict under the case being scored."),
   lineWindow: z.number().int().min(0).describe("How close to an issue a finding must anchor to be offered to the judge."),
   runs: z.array(z.number().int().min(0)).min(1).describe("The zero-based repeats to run, in order."),
   caseIds: z.array(z.string().min(1)).min(1).optional().describe("Reviews exactly these cases, in this order, instead of every case in the store."),
@@ -86,6 +86,8 @@ export class OfflineEvalRunner implements EvalRunner {
 
     const attempt = await this.props.source.obtain({ plantedCase, built, gathered, run });
     if (!attempt.valid) return { entry: this.invalid(base, attempt.problems, attempt.usageLimit), costUsd: attempt.costUsd ?? 0 };
+
+    this.props.judge.enterCase({ dataset: base.dataset, caseId, run });
 
     try {
       const score = await this.scorer.score(plantedCase.eval, attempt.review, { cost_usd: attempt.costUsd, duration_ms: attempt.durationMs });

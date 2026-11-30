@@ -56,6 +56,8 @@ export class EnvironmentEvalCommand implements EvalCommand {
       judge: new RecordingJudge({
         judge: new ClaudeCliJudge({ claudeBin, model: input.EVAL_JUDGE_MODEL, kitHome }),
         file: join(outDir, "judgements.jsonl"),
+        judgeModel: input.EVAL_JUDGE_MODEL,
+        judgePromptSha256: promptDigest.sha256(join(kitHome, "prompts", "judge.md")),
       }),
       lineWindow: input.EVAL_LINE_WINDOW,
       runs: input.EVAL_REPEAT_INDEX === undefined ? Array.from({ length: input.EVAL_REPEATS }, (_, run) => run) : [input.EVAL_REPEAT_INDEX],

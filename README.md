@@ -118,7 +118,7 @@ npm run build
 EVAL_CASE_LIMIT=2 node dist/eval.mjs
 ```
 
-It writes `eval-report.json`, `judgements.jsonl` (every judge verdict) and, per run, the context directory and `execution.json` transcript under `eval/out/` (ignored by git). The report holds each run's score, an aggregate and a recall noise floor per dataset, the count of invalid runs, and the model, judge model, prompt hashes, Claude Code version and commit the run used.
+It writes `eval-report.json`, `judgements.jsonl` (every judge verdict, with its case, the full issue and finding, the judge model and the judge-prompt hash) and, per run, the context directory and `execution.json` transcript under `eval/out/` (ignored by git). The report holds each run's score, an aggregate and a recall noise floor per dataset, the count of invalid runs, and the model, judge model, prompt hashes, Claude Code version and commit the run used.
 
 - **Invalid runs.** A result that does not parse, fails strict mode, is missing, or was refused for usage is reported as invalid, counted and left out of every aggregate. It is never scored as an empty review.
 - **Noise floor.** Recall is taken once per repeat and summarised as mean, sd, min and max, with the mean per-case sd. Run with `EVAL_REPEATS=3` or more, and adopt a change only when it beats that spread. Compare only reports with the same judge model and judge prompt hash.
@@ -127,7 +127,7 @@ It writes `eval-report.json`, `judgements.jsonl` (every judge verdict) and, per 
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `EVAL_MODE` | `run` | `run` reviews cases, `plan` lists the shards of a sharded run, `aggregate` merges shard reports |
+| `EVAL_MODE` | `run` | `run` reviews cases, `plan` lists the shards of a sharded run, `aggregate` merges shard reports; `sample`, `label`, `agree` and `rejudge` check the judge against human labels |
 | `EVAL_REVIEWER` | `claude` | `claude`, `oracle` or `empty` |
 | `EVAL_DATASET` | `planted-bugs` | Folder under `eval/datasets` whose `cases/` are reviewed |
 | `EVAL_CASES_DIR` | `eval/datasets/<dataset>/cases` | Folder with one subfolder per case; overrides `EVAL_DATASET` |
@@ -142,6 +142,16 @@ It writes `eval-report.json`, `judgements.jsonl` (every judge verdict) and, per 
 | `EVAL_SESSION_TIMEOUT_SECONDS` | `1800` | Wall-clock limit per review; the session is interrupted with SIGINT |
 | `EVAL_COST_CAP_USD` | none | Cumulative cost cap (sessions that report no cost are not counted) |
 | `EVAL_PASSES` | `1` | Review passes per case; `plan` refuses more than 1 until the action has lens passes |
+| `EVAL_JUDGEMENTS_PATH` | `eval/out/judgements.jsonl` | `sample`: the judgements a run recorded |
+| `EVAL_LABELS_PATH` | `eval/labels/judge-pairs.v1.jsonl` | The pairs a human labels (no verdicts) |
+| `EVAL_VERDICTS_PATH` | `eval/labels/judge-verdicts.v1.jsonl` | `sample` writes and `agree` reads the judge's verdict for each pair |
+| `EVAL_AGREEMENT_PATH` | `eval/results/judge-agreement.json` | `agree`: where the result is written |
+| `EVAL_REJUDGE_PATH` | `eval/results/judge-rejudge.json` | `rejudge`: where the result is written |
+| `EVAL_SAMPLE_SEED` | `1` | `sample`: seeds the draw |
+| `EVAL_SAMPLE_SIZE` | `40` | `sample`: pairs drawn, half judged same and half judged different |
+| `EVAL_MIN_HARD_PAIRS` | `8` | `sample`: the fewest hard pairs |
+| `EVAL_AGREEMENT_THRESHOLD` | `0.9` | `agree` and `rejudge` exit 1 below this raw agreement |
+| `EVAL_REJUDGE_REPEATS` | `2` | `rejudge`: judgements per pair, to measure self-flips |
 | `EVAL_MAX_PARALLEL` | `1` | `plan`: shard jobs that run at once (at most 4) |
 | `EVAL_SHARD_MAX_RUNS` | `10` | `plan`: the most case reviews one shard performs; a longer repeat is split into chunks |
 | `EVAL_EXPECTED_SHARDS` | unset | `aggregate`: how many shard reports the plan produced |
@@ -181,6 +191,22 @@ Three jobs run in order:
 A run that stopped early is never silent. The merged report is marked truncated with the reason, the summary opens with a notice, an annotation is raised, and the aggregate job fails when a usage limit stopped a shard or a planned shard uploaded no report. A cost cap you set only marks the report truncated. Runs of one workflow queue per ref rather than cancel one another.
 
 The runner uses the CLI rather than `claude-code-action`'s Agent SDK, so its numbers approximate CI and are not byte-identical to it. Only project and local Claude settings are read, so your own settings and memory do not leak in.
+
+### Checking the judge against human labels
+
+Every recall number depends on the judge, so the judge must agree with a human before any result counts. The subcommands below are `EVAL_MODE` values of `dist/eval.mjs`, configured through the `EVAL_*` variables like the rest of the evaluation, not through command-line flags.
+
+```bash
+EVAL_MODE=sample node dist/eval.mjs          # draw the pairs to label
+EVAL_MODE=label  node dist/eval.mjs          # answer them, one line each on standard input
+EVAL_MODE=agree  node dist/eval.mjs          # measure agreement, exit 1 below 0.90
+EVAL_MODE=rejudge node dist/eval.mjs         # re-run the current judge on the labelled pairs
+```
+
+1. **Sample.** `sample` reads `judgements.jsonl` from a run and draws a seeded sample of distinct pairs, about half judged same and half judged different, with every case represented and at least `EVAL_MIN_HARD_PAIRS` hard pairs: same path, within the line window, judged a different defect. Agreement is measured only on candidate pairs, the ones that passed the scorer's path and line-window prefilter, so misses caused by that prefilter do not show up here. The pairs go to `eval/labels/judge-pairs.v1.jsonl` as `{ pair_id, dataset, case_id, issue, finding, human_same, human_note }` with `human_same` null. The judge's verdicts go to a sidecar, `eval/labels/judge-verdicts.v1.jsonl`, so labelling stays blind; do not open it before you finish. `sample` refuses to overwrite an existing labels file.
+2. **Label.** `label` shows each unlabelled pair with the planted issue and the finding side by side and reads one answer per line: `y` (same defect), `n` (different) or `skip`, optionally followed by a note, as in `n only renames the helper`. It saves after every answer, so you can stop with Ctrl-D and run it again; skipped pairs come back. Answers can be piped in, for example `printf 'y\nn\nskip\n' | EVAL_MODE=label node dist/eval.mjs`.
+3. **Agree.** `agree` joins the labels with the sidecar and reports raw agreement, Cohen's kappa, the confusion matrix (human by judge) and the list of disagreements, and writes `eval/results/judge-agreement.json` with the judge model and the sha256 of the judge prompt. It exits 1 when raw agreement is below `EVAL_AGREEMENT_THRESHOLD` and fails, naming the pairs, while any pair is unlabelled. It refuses verdicts from more than one judge model or prompt. With 40 pairs, 0.90 allows at most 4 disagreements and the confidence interval is wide, which is why kappa is reported beside it. Kappa is undefined, and written as `null`, when chance alone explains complete agreement: the human and the judge each gave every pair the same answer.
+4. **Rejudge.** The labelled file is also a regression fixture: after `prompts/judge.md` or the judge model changes, `rejudge` runs the current `EVAL_JUDGE_MODEL` and prompt on every labelled pair `EVAL_REJUDGE_REPEATS` times and writes `eval/results/judge-rejudge.json`. Agreement is measured on each pair's first verdict. Because `claude -p` has no temperature control, it also reports the self-flip rate, the share of pairs whose repeats did not all get the same verdict. It exits 1 below the threshold. A judge failure or usage limit raises its named error and writes nothing.
 
 ## License
 

@@ -25,11 +25,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 var EvalReviewerSchema = external_exports.enum(["claude", "oracle", "empty"]);
-var EvalModeSchema = external_exports.enum(["plan", "run", "aggregate"]);
+var EvalModeSchema = external_exports.enum(["plan", "run", "aggregate", "sample", "label", "agree", "rejudge"]);
 var SlugSchema = external_exports.string().regex(/^[a-z0-9][a-z0-9-]*$/);
 var BlankAsUnsetSchema = external_exports.string().optional().transform((value) => value === void 0 || value.trim() === "" ? void 0 : value);
 var EvalInputObjectSchema = external_exports.object({
-  EVAL_MODE: EvalModeSchema.default("run").describe("`run` reviews cases, `plan` lists the shards of a sharded run, `aggregate` merges the shard reports."),
+  EVAL_MODE: EvalModeSchema.default("run").describe("`run` reviews cases, `plan` lists the shards of a sharded run, `aggregate` merges the shard reports; `sample`, `label`, `agree` and `rejudge` check the judge against human labels."),
   EVAL_CACHE_DIR: external_exports.string().min(1).default(() => join(tmpdir(), "flight-rules-review-eval")).describe("Where evaluation clones and case workspaces live."),
   EVAL_CASES_DIR: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The folder holding one subfolder per planted case; the cases of `EVAL_DATASET` when unset."),
   EVAL_DATASET: BlankAsUnsetSchema.pipe(SlugSchema.optional()).describe("The folder under `eval/datasets` whose cases are reviewed; `planted-bugs` when unset."),
@@ -39,6 +39,16 @@ var EvalInputObjectSchema = external_exports.object({
   EVAL_CASE_LIMIT: BlankAsUnsetSchema.pipe(
     external_exports.coerce.number().int().min(0).max(500).transform((limit) => limit === 0 ? void 0 : limit).optional()
   ).describe("Reviews only the first N cases by id; every case when unset or 0."),
+  EVAL_JUDGEMENTS_PATH: external_exports.string().min(1).default("eval/out/judgements.jsonl").describe("The `judgements.jsonl` a run recorded; `sample` draws the pairs to label from it."),
+  EVAL_LABELS_PATH: external_exports.string().min(1).default("eval/labels/judge-pairs.v1.jsonl").describe("The pairs a human labels. They carry no judge verdicts, so labelling stays blind."),
+  EVAL_VERDICTS_PATH: external_exports.string().min(1).default("eval/labels/judge-verdicts.v1.jsonl").describe("The sidecar holding the judge's verdict for each sampled pair; only `agree` reads it."),
+  EVAL_AGREEMENT_PATH: external_exports.string().min(1).default("eval/results/judge-agreement.json").describe("Where `agree` writes its result."),
+  EVAL_REJUDGE_PATH: external_exports.string().min(1).default("eval/results/judge-rejudge.json").describe("Where `rejudge` writes its result."),
+  EVAL_SAMPLE_SEED: external_exports.coerce.number().int().min(0).default(1).describe("Seeds the draw, so the same judgements and seed give the same sample."),
+  EVAL_SAMPLE_SIZE: external_exports.coerce.number().int().min(2).max(500).default(40).describe("How many pairs `sample` draws, about half judged same and half judged different."),
+  EVAL_MIN_HARD_PAIRS: external_exports.coerce.number().int().min(0).default(8).describe("The fewest hard pairs in a sample: same path, within the line window, judged a different defect."),
+  EVAL_AGREEMENT_THRESHOLD: external_exports.coerce.number().min(0).max(1).default(0.9).describe("The raw agreement with the human labels below which `agree` and `rejudge` exit 1."),
+  EVAL_REJUDGE_REPEATS: external_exports.coerce.number().int().min(2).max(10).default(2).describe("How many times `rejudge` judges each pair, so it can measure how often the judge flips its own verdict."),
   EVAL_MAX_PARALLEL: external_exports.coerce.number().int().min(1).max(4).default(1).describe("How many shard jobs run at once. Evals share one subscription, so the default is one."),
   EVAL_SHARD_MAX_RUNS: external_exports.coerce.number().int().min(1).max(100).default(10).describe("The most case reviews one shard job performs; a repeat with more cases is split into chunks."),
   EVAL_EXPECTED_SHARDS: BlankAsUnsetSchema.pipe(external_exports.coerce.number().int().min(1).max(256).optional()).describe("How many shard reports the plan produced; fewer found marks the merged report truncated."),
@@ -75,9 +85,1001 @@ var ProcessEvalEnvironment = class {
   }
 };
 
+// src/eval/agreement/services/agree-eval-command/agree-eval-command.ts
+import { mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname as dirname2, resolve } from "node:path";
+
+// src/eval/agreement/schemas/agreement-result/agreement-result-schema.ts
+var ConfusionObjectSchema = external_exports.object({ sameSame: external_exports.number(), sameDifferent: external_exports.number(), differentSame: external_exports.number(), differentDifferent: external_exports.number() });
+var ConfusionWireSchema = ConfusionObjectSchema.transform((confusion) => ({
+  human_same_judge_same: confusion.sameSame,
+  human_same_judge_different: confusion.sameDifferent,
+  human_different_judge_same: confusion.differentSame,
+  human_different_judge_different: confusion.differentDifferent
+}));
+var DisagreementObjectSchema = external_exports.object({
+  pairId: external_exports.string(),
+  caseId: external_exports.string(),
+  humanSame: external_exports.boolean(),
+  judgeSame: external_exports.boolean(),
+  humanNote: external_exports.string(),
+  judgeReason: external_exports.string().optional()
+});
+var DisagreementWireSchema = DisagreementObjectSchema.transform((disagreement) => ({
+  pair_id: disagreement.pairId,
+  case_id: disagreement.caseId,
+  human_same: disagreement.humanSame,
+  judge_same: disagreement.judgeSame,
+  human_note: disagreement.humanNote,
+  ...disagreement.judgeReason === void 0 ? {} : { judge_reason: disagreement.judgeReason }
+}));
+var AgreementResultWireSchema = external_exports.object({
+  judgeModel: external_exports.string(),
+  judgePromptSha256: external_exports.string(),
+  pairs: external_exports.number().int(),
+  agreed: external_exports.number().int(),
+  rawAgreement: external_exports.number(),
+  kappa: external_exports.number().optional().describe("Absent from the file when kappa is undefined."),
+  threshold: external_exports.number(),
+  passed: external_exports.boolean(),
+  confusion: ConfusionObjectSchema,
+  disagreements: external_exports.array(DisagreementObjectSchema)
+}).transform((result) => ({
+  judge_model: result.judgeModel,
+  judge_prompt_sha256: result.judgePromptSha256,
+  pairs: result.pairs,
+  agreed: result.agreed,
+  raw_agreement: result.rawAgreement,
+  cohen_kappa: result.kappa ?? null,
+  threshold: result.threshold,
+  passed: result.passed,
+  confusion: ConfusionWireSchema.parse(result.confusion),
+  disagreements: result.disagreements.map((disagreement) => DisagreementWireSchema.parse(disagreement))
+}));
+
+// src/eval/agreement/schemas/json-line/json-line-schema.ts
+var JsonLineSchema = external_exports.string().transform((text, context) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    context.issues.push({ code: "custom", message: "the line is not JSON", input: text });
+    return external_exports.NEVER;
+  }
+});
+
+// src/eval/agreement/schemas/judge-verdict/judge-verdict-schema.ts
+var PairVerdictObjectSchema = external_exports.object({
+  pairId: external_exports.string(),
+  judgeSame: external_exports.boolean(),
+  judgeReason: external_exports.string(),
+  judgeModel: external_exports.string(),
+  judgePromptSha256: external_exports.string()
+});
+var PairVerdictWireSchema = PairVerdictObjectSchema.transform((verdict) => ({
+  pair_id: verdict.pairId,
+  judge_same: verdict.judgeSame,
+  judge_reason: verdict.judgeReason,
+  judge_model: verdict.judgeModel,
+  judge_prompt_sha256: verdict.judgePromptSha256
+}));
+var PairVerdictSchema = JsonLineSchema.pipe(
+  external_exports.object({
+    pair_id: external_exports.string(),
+    judge_same: external_exports.boolean(),
+    judge_reason: external_exports.string(),
+    judge_model: external_exports.string(),
+    judge_prompt_sha256: external_exports.string()
+  }).transform(
+    (line) => ({
+      pairId: line.pair_id,
+      judgeSame: line.judge_same,
+      judgeReason: line.judge_reason,
+      judgeModel: line.judge_model,
+      judgePromptSha256: line.judge_prompt_sha256
+    })
+  )
+);
+
+// src/eval/agreement/services/agree-eval-command/agree-eval-command-errors.ts
+var VerdictMissingErrorPropsSchema = external_exports.object({ pairId: external_exports.string(), path: external_exports.string() });
+var VerdictMissingError = class extends Error {
+  constructor(props) {
+    const { pairId, path } = VerdictMissingErrorPropsSchema.parse(props);
+    super(`pair ${pairId} has no judge verdict in ${path}`);
+    this.name = "VerdictMissingError";
+  }
+};
+var MixedJudgesErrorPropsSchema = external_exports.object({ judges: external_exports.array(external_exports.string()).min(2) });
+var MixedJudgesError = class extends Error {
+  constructor(props) {
+    const { judges } = MixedJudgesErrorPropsSchema.parse(props);
+    super(`the verdicts come from ${judges.length} judges: ${judges.join("; ")}`);
+    this.name = "MixedJudgesError";
+  }
+};
+
+// src/eval/agreement/services/agreement-report/agreement-report.ts
+var TextAgreementReport = class {
+  render(details) {
+    const { measure, threshold } = details;
+    const { confusion } = measure;
+    const kappa = measure.kappa === void 0 ? "undefined (chance explains complete agreement)" : measure.kappa.toFixed(3);
+    const verdict = measure.rawAgreement >= threshold ? "PASS" : "FAIL";
+    return [
+      `Judge ${details.judgeModel} (prompt sha256 ${details.judgePromptSha256})`,
+      `Raw agreement ${measure.agreed}/${measure.pairs} = ${measure.rawAgreement.toFixed(3)} (threshold ${threshold.toFixed(2)}): ${verdict}`,
+      `Cohen's kappa ${kappa}`,
+      "Confusion matrix (rows: human, columns: judge)",
+      "              judge same  judge different",
+      `human same    ${String(confusion.sameSame).padStart(10)}  ${String(confusion.sameDifferent).padStart(15)}`,
+      `human diff    ${String(confusion.differentSame).padStart(10)}  ${String(confusion.differentDifferent).padStart(15)}`,
+      this.disagreements(details.disagreements),
+      ...details.notes ?? [],
+      `Result: ${details.resultPath}`,
+      ""
+    ].join("\n");
+  }
+  disagreements(disagreements) {
+    if (disagreements.length === 0) return "No disagreements.";
+    const lines = disagreements.map((entry) => {
+      const note = entry.humanNote === "" ? "" : ` (${entry.humanNote})`;
+      return `  ${entry.pairId} case ${entry.caseId}: human ${entry.humanSame ? "same" : "different"}, judge ${entry.judgeSame ? "same" : "different"}${note}`;
+    });
+    return `Disagreements:
+${lines.join("\n")}`;
+  }
+};
+var agreementReport = new TextAgreementReport();
+
+// src/eval/agreement/services/jsonl-file/jsonl-file.ts
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+
+// src/eval/agreement/services/jsonl-file/jsonl-file-errors.ts
+var JsonlFileMissingErrorPropsSchema = external_exports.object({ path: external_exports.string() });
+var JsonlFileMissingError = class extends Error {
+  constructor(props) {
+    const { path } = JsonlFileMissingErrorPropsSchema.parse(props);
+    super(`${path} does not exist`);
+    this.name = "JsonlFileMissingError";
+  }
+};
+var JsonlLineInvalidErrorPropsSchema = external_exports.object({ path: external_exports.string(), lineNumber: external_exports.number().int().positive(), detail: external_exports.string() });
+var JsonlLineInvalidError = class extends Error {
+  constructor(props) {
+    const { path, lineNumber, detail } = JsonlLineInvalidErrorPropsSchema.parse(props);
+    super(`${path} line ${lineNumber} is invalid: ${detail}`);
+    this.name = "JsonlLineInvalidError";
+  }
+};
+
+// src/eval/agreement/services/jsonl-file/jsonl-file.ts
+var FsJsonlFile = class {
+  read(path, schema) {
+    if (!existsSync(path)) throw new JsonlFileMissingError({ path });
+    const lines = readFileSync(path, "utf8").split("\n");
+    return lines.flatMap((line, index) => {
+      if (line.trim() === "") return [];
+      const parsed = schema.safeParse(line);
+      if (!parsed.success) throw new JsonlLineInvalidError({ path, lineNumber: index + 1, detail: parsed.error.issues.map((issue) => issue.message).join("; ") });
+      return [parsed.data];
+    });
+  }
+  write(path, rows) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, rows.map((row) => `${JSON.stringify(row)}
+`).join(""));
+  }
+};
+var jsonlFile = new FsJsonlFile();
+
+// src/eval/agreement/services/judge-agreement/judge-agreement-errors.ts
+var NoRatedPairsError = class extends Error {
+  constructor() {
+    super("agreement needs at least one pair that both the human and the judge decided");
+    this.name = "NoRatedPairsError";
+  }
+};
+
+// src/eval/agreement/services/judge-agreement/judge-agreement.ts
+var CohenJudgeAgreement = class {
+  measure(pairs) {
+    if (pairs.length === 0) throw new NoRatedPairsError();
+    const confusion = {
+      sameSame: pairs.filter((pair) => pair.humanSame && pair.judgeSame).length,
+      sameDifferent: pairs.filter((pair) => pair.humanSame && !pair.judgeSame).length,
+      differentSame: pairs.filter((pair) => !pair.humanSame && pair.judgeSame).length,
+      differentDifferent: pairs.filter((pair) => !pair.humanSame && !pair.judgeSame).length
+    };
+    const total = pairs.length;
+    const agreed = confusion.sameSame + confusion.differentDifferent;
+    const humanSame = confusion.sameSame + confusion.sameDifferent;
+    const judgeSame = confusion.sameSame + confusion.differentSame;
+    const chancePairs = humanSame * judgeSame + (total - humanSame) * (total - judgeSame);
+    const rawAgreement = agreed / total;
+    return {
+      pairs: total,
+      agreed,
+      rawAgreement,
+      kappa: chancePairs === total * total ? void 0 : (rawAgreement - chancePairs / (total * total)) / (1 - chancePairs / (total * total)),
+      confusion,
+      disagreements: pairs.filter((pair) => pair.humanSame !== pair.judgeSame)
+    };
+  }
+};
+var judgeAgreement = new CohenJudgeAgreement();
+
+// src/eval/agreement/schemas/label-pair/label-pair-schema.ts
+var LabelPairObjectSchema = external_exports.object({
+  pairId: external_exports.string(),
+  dataset: external_exports.string(),
+  caseId: external_exports.string(),
+  issue: external_exports.object({
+    id: external_exports.string(),
+    path: external_exports.string(),
+    startLine: external_exports.number().optional(),
+    line: external_exports.number(),
+    description: external_exports.string()
+  }),
+  finding: external_exports.object({
+    path: external_exports.string(),
+    startLine: external_exports.number().optional(),
+    line: external_exports.number(),
+    subject: external_exports.string(),
+    discussion: external_exports.string(),
+    details: external_exports.string()
+  }),
+  humanSame: external_exports.boolean().nullable().describe("`null` until the human answers."),
+  humanNote: external_exports.string()
+});
+var LabelPairWireSchema = LabelPairObjectSchema.transform((pair) => ({
+  pair_id: pair.pairId,
+  dataset: pair.dataset,
+  case_id: pair.caseId,
+  issue: {
+    id: pair.issue.id,
+    path: pair.issue.path,
+    ...pair.issue.startLine === void 0 ? {} : { start_line: pair.issue.startLine },
+    line: pair.issue.line,
+    description: pair.issue.description
+  },
+  finding: {
+    path: pair.finding.path,
+    ...pair.finding.startLine === void 0 ? {} : { start_line: pair.finding.startLine },
+    line: pair.finding.line,
+    subject: pair.finding.subject,
+    discussion: pair.finding.discussion,
+    details: pair.finding.details
+  },
+  human_same: pair.humanSame,
+  human_note: pair.humanNote
+}));
+var LabelPairSchema = JsonLineSchema.pipe(
+  external_exports.object({
+    pair_id: external_exports.string(),
+    dataset: external_exports.string(),
+    case_id: external_exports.string(),
+    issue: external_exports.object({
+      id: external_exports.string(),
+      path: external_exports.string(),
+      start_line: external_exports.number().optional(),
+      line: external_exports.number(),
+      description: external_exports.string()
+    }),
+    finding: external_exports.object({
+      path: external_exports.string(),
+      start_line: external_exports.number().optional(),
+      line: external_exports.number(),
+      subject: external_exports.string(),
+      discussion: external_exports.string(),
+      details: external_exports.string()
+    }),
+    human_same: external_exports.boolean().nullable(),
+    human_note: external_exports.string()
+  }).transform(
+    (line) => ({
+      pairId: line.pair_id,
+      dataset: line.dataset,
+      caseId: line.case_id,
+      issue: { id: line.issue.id, path: line.issue.path, startLine: line.issue.start_line, line: line.issue.line, description: line.issue.description },
+      finding: {
+        path: line.finding.path,
+        startLine: line.finding.start_line,
+        line: line.finding.line,
+        subject: line.finding.subject,
+        discussion: line.finding.discussion,
+        details: line.finding.details
+      },
+      humanSame: line.human_same,
+      humanNote: line.human_note
+    })
+  )
+);
+
+// src/eval/agreement/services/labelled-pairs/labelled-pairs-errors.ts
+var UnlabelledPairsErrorPropsSchema = external_exports.object({ path: external_exports.string(), pairIds: external_exports.array(external_exports.string()).min(1) });
+var UnlabelledPairsError = class extends Error {
+  pairIds;
+  constructor(props) {
+    const { path, pairIds } = UnlabelledPairsErrorPropsSchema.parse(props);
+    super(`${pairIds.length} pairs in ${path} are unlabelled: ${pairIds.join(", ")}`);
+    this.name = "UnlabelledPairsError";
+    this.pairIds = pairIds;
+  }
+};
+
+// src/eval/agreement/services/labelled-pairs/labelled-pairs.ts
+var FileLabelledPairs = class {
+  load(path) {
+    const pairs = jsonlFile.read(path, LabelPairSchema);
+    const unlabelled = pairs.filter((pair) => pair.humanSame === null).map((pair) => pair.pairId);
+    if (unlabelled.length > 0) throw new UnlabelledPairsError({ path, pairIds: unlabelled });
+    return pairs.flatMap((pair) => pair.humanSame === null ? [] : [{ ...pair, humanSame: pair.humanSame }]);
+  }
+};
+var labelledPairs = new FileLabelledPairs();
+
+// src/eval/agreement/services/agree-eval-command/agree-eval-command.ts
+var FileAgreeEvalCommandPropsSchema = external_exports.object({
+  environment: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where the labels, sidecar and result paths and the threshold come from.")
+});
+var FileAgreeEvalCommand = class {
+  props;
+  constructor(props) {
+    this.props = FileAgreeEvalCommandPropsSchema.parse(props);
+  }
+  async run() {
+    const input = this.props.environment.evalInput();
+    const verdictsPath = resolve(input.EVAL_VERDICTS_PATH);
+    const resultPath = resolve(input.EVAL_AGREEMENT_PATH);
+    const judged = this.join(labelledPairs.load(resolve(input.EVAL_LABELS_PATH)), jsonlFile.read(verdictsPath, PairVerdictSchema), verdictsPath);
+    const judge = this.judgeOf(judged);
+    const measure = judgeAgreement.measure(judged.map(({ pair, verdict }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdict.judgeSame })));
+    const disagreements = judged.filter(({ pair, verdict }) => pair.humanSame !== verdict.judgeSame).map((entry) => this.disagreement(entry));
+    const threshold = input.EVAL_AGREEMENT_THRESHOLD;
+    mkdirSync2(dirname2(resultPath), { recursive: true });
+    const { pairs, agreed, rawAgreement, kappa, confusion } = measure;
+    const result = AgreementResultWireSchema.parse({ ...judge, pairs, agreed, rawAgreement, kappa, threshold, passed: rawAgreement >= threshold, confusion, disagreements });
+    writeFileSync2(resultPath, `${JSON.stringify(result, null, 2)}
+`);
+    process.stdout.write(agreementReport.render({ ...judge, measure, threshold, disagreements, resultPath }));
+    return rawAgreement >= threshold ? 0 : 1;
+  }
+  join(labelled, verdicts, path) {
+    const byId = new Map(verdicts.map((verdict) => [verdict.pairId, verdict]));
+    return labelled.map((pair) => {
+      const verdict = byId.get(pair.pairId);
+      if (verdict === void 0) throw new VerdictMissingError({ pairId: pair.pairId, path });
+      return { pair, verdict };
+    });
+  }
+  judgeOf(judged) {
+    const judges = [...new Set(judged.map(({ verdict }) => `${verdict.judgeModel} (prompt sha256 ${verdict.judgePromptSha256})`))];
+    if (judges.length > 1) throw new MixedJudgesError({ judges });
+    const [first] = judged;
+    return { judgeModel: first?.verdict.judgeModel ?? "", judgePromptSha256: first?.verdict.judgePromptSha256 ?? "" };
+  }
+  disagreement({ pair, verdict }) {
+    return { pairId: pair.pairId, caseId: pair.caseId, humanSame: pair.humanSame, judgeSame: verdict.judgeSame, humanNote: pair.humanNote, judgeReason: verdict.judgeReason };
+  }
+};
+
+// src/eval/agreement/services/label-eval-command/label-eval-command.ts
+import { resolve as resolve2 } from "node:path";
+import { createInterface } from "node:readline";
+
+// src/eval/agreement/schemas/label-answer/label-answer-schema.ts
+var AnswerWordSchema = external_exports.enum(["y", "n", "skip", "s"]).describe("`s` is short for `skip`.");
+var LabelAnswerSchema = external_exports.string().transform((text) => {
+  const [word = "", ...note] = text.trim().split(/\s+/);
+  return { word: word.toLowerCase(), note: note.join(" ") };
+}).pipe(external_exports.object({ word: AnswerWordSchema, note: external_exports.string() })).transform(({ word, note }) => ({ same: word === "y" ? true : word === "n" ? false : null, note }));
+
+// src/eval/agreement/services/pair-view/pair-view.ts
+var SideBySidePairViewPropsSchema = external_exports.object({ columnWidth: external_exports.number().int().min(20).default(60).describe("The width of each of the two columns, in characters.") });
+var SideBySidePairView = class {
+  props;
+  constructor(props = {}) {
+    this.props = SideBySidePairViewPropsSchema.parse(props);
+  }
+  render(pair, position) {
+    const width = this.props.columnWidth;
+    const issue = [`PLANTED ISSUE ${pair.issue.path}:${this.lines(pair.issue.startLine, pair.issue.line)}`, "", pair.issue.description];
+    const finding = [`REVIEW FINDING ${pair.finding.path}:${this.lines(pair.finding.startLine, pair.finding.line)}`, "", pair.finding.subject, "", pair.finding.discussion, "", pair.finding.details];
+    const left = this.wrap(issue, width);
+    const right = this.wrap(finding, width);
+    const rows = Math.max(left.length, right.length);
+    const body = Array.from({ length: rows }, (_row, index) => `${(left[index] ?? "").padEnd(width)} | ${right[index] ?? ""}`.trimEnd());
+    return [`Pair ${position.index} of ${position.total} (${pair.pairId}, case ${pair.caseId})`, "-".repeat(width * 2 + 3), ...body, "-".repeat(width * 2 + 3), ""].join("\n");
+  }
+  lines(startLine, line) {
+    return startLine === void 0 || startLine === line ? String(line) : `${startLine}-${line}`;
+  }
+  wrap(paragraphs, width) {
+    return paragraphs.flatMap((paragraph) => {
+      const wrapped = [];
+      let current = "";
+      for (const word of paragraph.split(/\s+/).filter((candidate) => candidate !== "")) {
+        const chunks = word.length > width ? word.match(new RegExp(`.{1,${width}}`, "g")) ?? [] : [word];
+        for (const chunk of chunks) {
+          if (current !== "" && current.length + 1 + chunk.length <= width) current = `${current} ${chunk}`;
+          else {
+            if (current !== "") wrapped.push(current);
+            current = chunk;
+          }
+        }
+      }
+      wrapped.push(current);
+      return wrapped;
+    });
+  }
+};
+
+// src/eval/agreement/services/label-eval-command/label-eval-command.ts
+var StdinLabelEvalCommandPropsSchema = external_exports.object({
+  environment: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where the labels path comes from.")
+});
+var StdinLabelEvalCommand = class {
+  props;
+  view = new SideBySidePairView();
+  constructor(props) {
+    this.props = StdinLabelEvalCommandPropsSchema.parse(props);
+  }
+  async run() {
+    const path = resolve2(this.props.environment.evalInput().EVAL_LABELS_PATH);
+    const pairs = jsonlFile.read(path, LabelPairSchema);
+    const pending = pairs.filter((pair) => pair.humanSame === null);
+    const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+    let labelled = 0;
+    for (const [index, pair] of pending.entries()) {
+      process.stdout.write(this.view.render(pair, { index: index + 1, total: pending.length }));
+      const answer = await this.ask(lines);
+      if (answer === void 0) break;
+      if (answer.same === null) continue;
+      const position = pairs.findIndex((candidate) => candidate.pairId === pair.pairId);
+      pairs[position] = { ...pair, humanSame: answer.same, humanNote: answer.note };
+      jsonlFile.write(path, pairs.map((saved) => LabelPairWireSchema.parse(saved)));
+      labelled += 1;
+    }
+    process.stdout.write(`Labelled ${labelled} pairs this session; ${pairs.filter((pair) => pair.humanSame === null).length} still unlabelled in ${path}
+`);
+    return 0;
+  }
+  async ask(lines) {
+    for (; ; ) {
+      process.stdout.write("Same defect? [y/n/skip, optional note] > ");
+      const next = await lines.next();
+      if (next.done === true) return void 0;
+      const answer = LabelAnswerSchema.safeParse(next.value);
+      if (answer.success) return answer.data;
+      process.stdout.write("Answer y, n or skip.\n");
+    }
+  }
+};
+
+// src/eval/agreement/services/rejudge-eval-command/rejudge-eval-command.ts
+import { mkdirSync as mkdirSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname3, join as join3, resolve as resolve3 } from "node:path";
+
+// src/eval/agreement/schemas/rejudge-result/rejudge-result-schema.ts
+var RejudgeResultWireSchema = external_exports.object({
+  judgeModel: external_exports.string(),
+  judgePromptSha256: external_exports.string(),
+  pairs: external_exports.number().int(),
+  repeats: external_exports.number().int(),
+  agreed: external_exports.number().int(),
+  rawAgreement: external_exports.number(),
+  kappa: external_exports.number().optional().describe("Absent from the file when kappa is undefined."),
+  threshold: external_exports.number(),
+  passed: external_exports.boolean(),
+  confusion: ConfusionObjectSchema,
+  disagreements: external_exports.array(DisagreementObjectSchema),
+  flippedPairIds: external_exports.array(external_exports.string()).describe("The pairs whose repeats did not all get the same verdict."),
+  selfFlipRate: external_exports.number().describe("The share of pairs whose repeats did not all get the same verdict.")
+}).transform((result) => ({
+  judge_model: result.judgeModel,
+  judge_prompt_sha256: result.judgePromptSha256,
+  pairs: result.pairs,
+  repeats: result.repeats,
+  agreed: result.agreed,
+  raw_agreement: result.rawAgreement,
+  cohen_kappa: result.kappa ?? null,
+  threshold: result.threshold,
+  passed: result.passed,
+  confusion: ConfusionWireSchema.parse(result.confusion),
+  disagreements: result.disagreements.map((disagreement) => DisagreementWireSchema.parse(disagreement)),
+  self_flip_rate: result.selfFlipRate,
+  flipped_pair_ids: result.flippedPairIds
+}));
+
+// src/eval/services/judge/claude-cli-judge.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+import { join as join2 } from "node:path";
+
+// src/eval/services/claude-process/claude-process.ts
+import { execFile } from "node:child_process";
+
+// src/eval/services/claude-process/claude-process-errors.ts
+var ClaudeBinaryUnavailableErrorPropsSchema = external_exports.object({ claudeBin: external_exports.string(), detail: external_exports.string() });
+var ClaudeBinaryUnavailableError = class extends Error {
+  constructor(props) {
+    const { claudeBin, detail } = ClaudeBinaryUnavailableErrorPropsSchema.parse(props);
+    super(`could not start ${claudeBin}: ${detail}`);
+    this.name = "ClaudeBinaryUnavailableError";
+  }
+};
+
+// src/eval/services/claude-process/claude-process.ts
+var ClaudeRunRequestSchema = external_exports.object({
+  args: external_exports.array(external_exports.string()),
+  stdin: external_exports.string().describe("The prompt, sent on standard input so no variadic option can take it for a value."),
+  cwd: external_exports.string().optional(),
+  timeoutMs: external_exports.number().int().positive().optional().describe("Wall-clock limit; the process is interrupted with SIGINT when it passes.")
+});
+var ExecFileClaudeProcessPropsSchema = external_exports.object({
+  claudeBin: external_exports.string().min(1).describe("The Claude Code executable, by name on PATH or by path.")
+});
+var ExecFileClaudeProcess = class _ExecFileClaudeProcess {
+  static maxBufferBytes = 512 * 1024 * 1024;
+  props;
+  constructor(props) {
+    this.props = ExecFileClaudeProcessPropsSchema.parse(props);
+  }
+  run(request) {
+    const { args, stdin, cwd, timeoutMs } = ClaudeRunRequestSchema.parse(request);
+    const { claudeBin } = this.props;
+    return new Promise((resolve8, reject) => {
+      const child = execFile(
+        claudeBin,
+        args,
+        { cwd, timeout: timeoutMs, killSignal: "SIGINT", encoding: "utf8", maxBuffer: _ExecFileClaudeProcess.maxBufferBytes },
+        (error, stdout) => {
+          if (error !== null && error.code === "ENOENT") {
+            reject(new ClaudeBinaryUnavailableError({ claudeBin, detail: error.message }));
+            return;
+          }
+          resolve8({ stdout, timedOut: error !== null && error.killed === true && error.signal === "SIGINT" });
+        }
+      );
+      child.stdin?.on("error", () => void 0);
+      child.stdin?.end(stdin);
+    });
+  }
+};
+
+// src/review/result/models/usage-limit/usage-limit.ts
+var UsageLimitSchema = external_exports.object({
+  resetsAt: external_exports.date().optional().describe("When the limit resets, when Claude Code reported a timestamp."),
+  resetText: external_exports.string().optional().describe("The reset time as Claude Code worded it, used when no timestamp was reported (for example `3pm (UTC)`)."),
+  limitType: external_exports.string().optional().describe("Which subscription limit was hit, as Claude Code names it (`five_hour`, `seven_day`, `seven_day_opus`, ...).")
+});
+
+// src/eval/services/judge/judge-errors.ts
+var JudgeFailedErrorPropsSchema = external_exports.object({ issueId: external_exports.string(), detail: external_exports.string() });
+var JudgeFailedError = class extends Error {
+  constructor(props) {
+    const { issueId, detail } = JudgeFailedErrorPropsSchema.parse(props);
+    super(`the judge gave no verdict for issue ${issueId}: ${detail}`);
+    this.name = "JudgeFailedError";
+  }
+};
+var JudgeUsageLimitErrorPropsSchema = external_exports.object({ issueId: external_exports.string(), usageLimit: UsageLimitSchema });
+var JudgeUsageLimitError = class extends Error {
+  usageLimit;
+  constructor(props) {
+    const { issueId, usageLimit } = JudgeUsageLimitErrorPropsSchema.parse(props);
+    super(`the judge hit the Claude usage limit while judging issue ${issueId}`);
+    this.name = "JudgeUsageLimitError";
+    this.usageLimit = usageLimit;
+  }
+};
+var JudgementCaseMissingErrorPropsSchema = external_exports.object({ issueId: external_exports.string() });
+var JudgementCaseMissingError = class extends Error {
+  constructor(props) {
+    const { issueId } = JudgementCaseMissingErrorPropsSchema.parse(props);
+    super(`the verdict for issue ${issueId} has no case: enterCase was not called before judging`);
+    this.name = "JudgementCaseMissingError";
+  }
+};
+
+// src/review/result/models/reviewer-session/reviewer-session.ts
+var REVIEWER_ALLOWED_TOOLS = ["Read", "Glob", "Grep"];
+var REVIEWER_DISALLOWED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Task"];
+
+// src/eval/services/judge/claude-cli-judge.ts
+var JudgeVerdictSchema = external_exports.object({ same: external_exports.boolean(), reason: external_exports.string() });
+var JudgeEnvelopeSchema = external_exports.string().transform((text, context) => {
+  try {
+    return external_exports.record(external_exports.string(), external_exports.unknown()).parse(JSON.parse(text));
+  } catch {
+    context.issues.push({ code: "custom", message: "the judge printed no JSON result", input: text });
+    return external_exports.NEVER;
+  }
+});
+var ClaudeCliJudgePropsSchema = external_exports.object({
+  claudeBin: external_exports.string().min(1),
+  model: external_exports.string().min(1),
+  kitHome: external_exports.string().min(1).describe("The directory holding `prompts/judge.md`."),
+  maxTurns: external_exports.number().int().positive().default(5).describe("A small budget: the judge answers from the quoted text and reads nothing."),
+  timeoutMs: external_exports.number().int().positive().default(18e4)
+});
+var ClaudeCliJudge = class _ClaudeCliJudge {
+  static verdictSchema = {
+    type: "object",
+    properties: { same: { type: "boolean" }, reason: { type: "string" } },
+    required: ["same", "reason"],
+    additionalProperties: false
+  };
+  props;
+  spent = 0;
+  constructor(props) {
+    this.props = ClaudeCliJudgePropsSchema.parse(props);
+  }
+  spentUsd() {
+    return this.spent;
+  }
+  async judge(issue, finding) {
+    return this.judgeFinding(issue, finding);
+  }
+  /** Judges a finding known only by what the judge reads, such as one restored from a labelled pair. */
+  async judgeFinding(issue, finding) {
+    const { claudeBin, model, maxTurns, timeoutMs } = this.props;
+    const output = await new ExecFileClaudeProcess({ claudeBin }).run({
+      args: [
+        "-p",
+        "--output-format",
+        "json",
+        "--model",
+        model,
+        "--max-turns",
+        String(maxTurns),
+        "--json-schema",
+        JSON.stringify(_ClaudeCliJudge.verdictSchema),
+        "--tools",
+        "",
+        "--disallowed-tools",
+        [...REVIEWER_ALLOWED_TOOLS, ...REVIEWER_DISALLOWED_TOOLS].join(","),
+        "--setting-sources",
+        "project,local"
+      ],
+      stdin: this.prompt(issue, finding),
+      timeoutMs
+    });
+    if (output.timedOut) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge call outlived its wall-clock limit" });
+    const envelope = JudgeEnvelopeSchema.safeParse(output.stdout);
+    if (!envelope.success) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge printed no JSON result" });
+    const cost = external_exports.number().nonnegative().safeParse(envelope.data.total_cost_usd);
+    if (cost.success) this.spent += cost.data;
+    const usageLimit = usageLimitDetector.detect([envelope.data]);
+    if (usageLimit !== void 0) throw new JudgeUsageLimitError({ issueId: issue.id, usageLimit });
+    const verdict = JudgeVerdictSchema.safeParse(envelope.data.structured_output);
+    if (!verdict.success) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge returned no {same, reason} output" });
+    return verdict.data;
+  }
+  prompt(issue, finding) {
+    const quotedIssue = { id: issue.id, path: issue.path, start_line: issue.start_line, line: issue.line, description: issue.description };
+    const quotedFinding = {
+      path: finding.path,
+      start_line: finding.start_line,
+      line: finding.line,
+      subject: finding.subject,
+      discussion: finding.discussion,
+      details: finding.details
+    };
+    return readFileSync2(join2(this.props.kitHome, "prompts", "judge.md"), "utf8").replace(/\{\{(ISSUE|FINDING)\}\}/g, (_marker, name) => JSON.stringify(name === "ISSUE" ? quotedIssue : quotedFinding, null, 2));
+  }
+};
+
+// src/eval/services/prompt-digest/prompt-digest.ts
+import { createHash } from "node:crypto";
+import { readFileSync as readFileSync3 } from "node:fs";
+var Sha256PromptDigest = class {
+  sha256(file) {
+    return createHash("sha256").update(readFileSync3(file)).digest("hex");
+  }
+};
+var promptDigest = new Sha256PromptDigest();
+
+// src/eval/agreement/services/rejudge-eval-command/rejudge-eval-command.ts
+var ClaudeRejudgeEvalCommandPropsSchema = external_exports.object({
+  environment: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where the labels path, judge model, Claude executable, repeats and threshold come from.")
+});
+var ClaudeRejudgeEvalCommand = class {
+  props;
+  constructor(props) {
+    this.props = ClaudeRejudgeEvalCommandPropsSchema.parse(props);
+  }
+  async run() {
+    const input = this.props.environment.evalInput();
+    const kitHome = resolve3(input.KIT_HOME);
+    const resultPath = resolve3(input.EVAL_REJUDGE_PATH);
+    const judge = new ClaudeCliJudge({ claudeBin: input.EVAL_CLAUDE_BIN, model: input.EVAL_JUDGE_MODEL, kitHome });
+    const judgeIdentity = { judgeModel: input.EVAL_JUDGE_MODEL, judgePromptSha256: promptDigest.sha256(join3(kitHome, "prompts", "judge.md")) };
+    const rejudged = [];
+    for (const pair of labelledPairs.load(resolve3(input.EVAL_LABELS_PATH))) {
+      const verdicts = [];
+      let firstReason = "";
+      for (let repeat = 0; repeat < input.EVAL_REJUDGE_REPEATS; repeat += 1) {
+        const verdict = await judge.judgeFinding(
+          { id: pair.issue.id, path: pair.issue.path, start_line: pair.issue.startLine, line: pair.issue.line, description: pair.issue.description },
+          { path: pair.finding.path, start_line: pair.finding.startLine, line: pair.finding.line, subject: pair.finding.subject, discussion: pair.finding.discussion, details: pair.finding.details }
+        );
+        verdicts.push(verdict.same);
+        if (repeat === 0) firstReason = verdict.reason;
+      }
+      rejudged.push({ pair, verdicts, firstReason });
+    }
+    const measure = judgeAgreement.measure(rejudged.map(({ pair, verdicts }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdicts[0] ?? false })));
+    const disagreements = rejudged.filter(({ pair, verdicts }) => pair.humanSame !== verdicts[0]).map((entry) => this.disagreement(entry));
+    const flippedPairIds = rejudged.filter(({ verdicts }) => new Set(verdicts).size > 1).map(({ pair }) => pair.pairId);
+    const selfFlipRate = flippedPairIds.length / rejudged.length;
+    const threshold = input.EVAL_AGREEMENT_THRESHOLD;
+    const { pairs, agreed, rawAgreement, kappa, confusion } = measure;
+    const result = RejudgeResultWireSchema.parse({ ...judgeIdentity, pairs, repeats: input.EVAL_REJUDGE_REPEATS, agreed, rawAgreement, kappa, threshold, passed: rawAgreement >= threshold, confusion, disagreements, flippedPairIds, selfFlipRate });
+    mkdirSync3(dirname3(resultPath), { recursive: true });
+    writeFileSync3(resultPath, `${JSON.stringify(result, null, 2)}
+`);
+    const notes = [`Self-flip rate ${selfFlipRate.toFixed(3)}: ${flippedPairIds.length} of ${pairs} pairs got different verdicts across ${input.EVAL_REJUDGE_REPEATS} repeats`, `Judge cost ${judge.spentUsd().toFixed(4)} USD as reported`];
+    process.stdout.write(agreementReport.render({ ...judgeIdentity, measure, threshold, disagreements, notes, resultPath }));
+    return rawAgreement >= threshold ? 0 : 1;
+  }
+  disagreement({ pair, firstReason }) {
+    return { pairId: pair.pairId, caseId: pair.caseId, humanSame: pair.humanSame, judgeSame: !pair.humanSame, humanNote: pair.humanNote, judgeReason: firstReason };
+  }
+};
+
+// src/eval/agreement/services/sample-eval-command/sample-eval-command.ts
+import { existsSync as existsSync2 } from "node:fs";
+import { resolve as resolve4 } from "node:path";
+
+// src/eval/agreement/schemas/judgement-record/judgement-record-schema.ts
+var JudgementRecordSchema = JsonLineSchema.pipe(
+  external_exports.object({
+    dataset: external_exports.string(),
+    case_id: external_exports.string(),
+    run: external_exports.number().int().min(0),
+    issue_id: external_exports.string(),
+    issue_path: external_exports.string(),
+    issue_start_line: external_exports.number().optional(),
+    issue_line: external_exports.number(),
+    issue_description: external_exports.string(),
+    finding_path: external_exports.string(),
+    finding_start_line: external_exports.number().optional(),
+    finding_line: external_exports.number(),
+    finding_subject: external_exports.string(),
+    finding_discussion: external_exports.string(),
+    finding_details: external_exports.string(),
+    same: external_exports.boolean(),
+    reason: external_exports.string(),
+    judge_model: external_exports.string(),
+    judge_prompt_sha256: external_exports.string()
+  }).transform((line) => ({
+    dataset: line.dataset,
+    caseId: line.case_id,
+    run: line.run,
+    issueId: line.issue_id,
+    issuePath: line.issue_path,
+    issueStartLine: line.issue_start_line,
+    issueLine: line.issue_line,
+    issueDescription: line.issue_description,
+    findingPath: line.finding_path,
+    findingStartLine: line.finding_start_line,
+    findingLine: line.finding_line,
+    findingSubject: line.finding_subject,
+    findingDiscussion: line.finding_discussion,
+    findingDetails: line.finding_details,
+    same: line.same,
+    reason: line.reason,
+    judgeModel: line.judge_model,
+    judgePromptSha256: line.judge_prompt_sha256
+  }))
+);
+
+// src/eval/agreement/services/pair-identity/pair-identity.ts
+import { createHash as createHash2 } from "node:crypto";
+var Sha256PairIdentity = class {
+  idOf(record) {
+    const key = JSON.stringify([record.dataset, record.caseId, record.issueId, record.findingPath, record.findingLine, record.findingSubject]);
+    return `p-${createHash2("sha256").update(key).digest("hex").slice(0, 12)}`;
+  }
+};
+var pairIdentity = new Sha256PairIdentity();
+
+// src/eval/agreement/services/pair-sampler/pair-sampler-errors.ts
+var NotEnoughPairsErrorPropsSchema = external_exports.object({ available: external_exports.number().int(), size: external_exports.number().int() });
+var NotEnoughPairsError = class extends Error {
+  constructor(props) {
+    const { available, size } = NotEnoughPairsErrorPropsSchema.parse(props);
+    super(`the judgements hold ${available} distinct pairs but the sample needs ${size}`);
+    this.name = "NotEnoughPairsError";
+  }
+};
+var NotEnoughHardPairsErrorPropsSchema = external_exports.object({ available: external_exports.number().int(), required: external_exports.number().int(), lineWindow: external_exports.number().int() });
+var NotEnoughHardPairsError = class extends Error {
+  constructor(props) {
+    const { available, required, lineWindow } = NotEnoughHardPairsErrorPropsSchema.parse(props);
+    super(`the judgements hold ${available} hard pairs (same path, within ${lineWindow} lines, judged different) but the sample needs ${required}`);
+    this.name = "NotEnoughHardPairsError";
+  }
+};
+var SampleTooSmallErrorPropsSchema = external_exports.object({ cases: external_exports.number().int(), size: external_exports.number().int() });
+var SampleTooSmallError = class extends Error {
+  constructor(props) {
+    const { cases, size } = SampleTooSmallErrorPropsSchema.parse(props);
+    super(`a sample of ${size} pairs cannot represent ${cases} cases`);
+    this.name = "SampleTooSmallError";
+  }
+};
+
+// src/eval/agreement/services/seeded-random/seeded-random.ts
+var Mulberry32SeededRandomPropsSchema = external_exports.object({ seed: external_exports.number().int().min(0).describe("The same seed always gives the same sequence.") });
+var Mulberry32SeededRandom = class {
+  state;
+  constructor(props) {
+    this.state = Mulberry32SeededRandomPropsSchema.parse(props).seed >>> 0;
+  }
+  next() {
+    this.state = this.state + 1831565813 >>> 0;
+    let mixed = Math.imul(this.state ^ this.state >>> 15, this.state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ mixed >>> 7, mixed | 61);
+    return ((mixed ^ mixed >>> 14) >>> 0) / 4294967296;
+  }
+  shuffled(items) {
+    const result = [...items];
+    for (let index = result.length - 1; index > 0; index -= 1) {
+      const other = Math.floor(this.next() * (index + 1));
+      [result[index], result[other]] = [result[other], result[index]];
+    }
+    return result;
+  }
+};
+
+// src/eval/agreement/services/pair-sampler/pair-sampler.ts
+var SeededPairSamplerPropsSchema = external_exports.object({
+  seed: external_exports.number().int().min(0),
+  size: external_exports.number().int().min(2).describe("How many pairs to draw."),
+  minHardPairs: external_exports.number().int().min(0).describe("The fewest hard pairs the sample includes."),
+  lineWindow: external_exports.number().int().min(0).describe("How many lines apart an issue and a finding may be and still make a pair hard.")
+}).refine((props) => props.minHardPairs <= Math.ceil(props.size / 2), { message: "the hard pairs are judged different, so they must fit in half the sample" });
+var SeededPairSampler = class {
+  props;
+  constructor(props) {
+    this.props = SeededPairSamplerPropsSchema.parse(props);
+  }
+  sample(records) {
+    const { size, minHardPairs, lineWindow } = this.props;
+    const pairs = new Mulberry32SeededRandom({ seed: this.props.seed }).shuffled(this.distinct(records));
+    const caseIds = [...new Set(pairs.map((pair) => pair.record.caseId))].sort();
+    const hardPairs = pairs.filter((pair) => pair.hard);
+    if (pairs.length < size) throw new NotEnoughPairsError({ available: pairs.length, size });
+    if (hardPairs.length < minHardPairs) throw new NotEnoughHardPairsError({ available: hardPairs.length, required: minHardPairs, lineWindow });
+    if (caseIds.length > size) throw new SampleTooSmallError({ cases: caseIds.length, size });
+    const chosen = /* @__PURE__ */ new Map();
+    for (const pair of this.spreadAcrossCases(hardPairs).slice(0, minHardPairs)) chosen.set(pair.pairId, pair);
+    const sameTarget = Math.floor(size / 2);
+    this.coverEveryCase({ chosen, pairs, caseIds, sameTarget });
+    this.fillStrata({ chosen, pairs, sameTarget });
+    return [...chosen.values()].sort((a, b) => a.record.caseId.localeCompare(b.record.caseId) || a.pairId.localeCompare(b.pairId));
+  }
+  coverEveryCase(draw) {
+    const { chosen, pairs, caseIds, sameTarget } = draw;
+    for (const caseId of caseIds) {
+      if ([...chosen.values()].some((pair) => pair.record.caseId === caseId)) continue;
+      const sameRoom = sameTarget - this.countVerdict(chosen, true);
+      const differentRoom = this.props.size - sameTarget - this.countVerdict(chosen, false);
+      const wantsSame = sameRoom > differentRoom;
+      const candidates = pairs.filter((pair) => pair.record.caseId === caseId);
+      const pick = candidates.find((pair) => pair.record.same === wantsSame) ?? candidates[0];
+      if (pick !== void 0) chosen.set(pick.pairId, pick);
+    }
+  }
+  fillStrata(draw) {
+    const { chosen, pairs, sameTarget } = draw;
+    const { size } = this.props;
+    for (const same of [true, false]) {
+      const target = same ? sameTarget : size - sameTarget;
+      for (const pair of pairs.filter((candidate) => candidate.record.same === same)) {
+        if (this.countVerdict(chosen, same) >= target || chosen.size >= size) break;
+        chosen.set(pair.pairId, pair);
+      }
+    }
+    for (const pair of pairs) {
+      if (chosen.size >= size) break;
+      chosen.set(pair.pairId, pair);
+    }
+  }
+  countVerdict(chosen, same) {
+    return [...chosen.values()].filter((pair) => pair.record.same === same).length;
+  }
+  distinct(records) {
+    const byId = /* @__PURE__ */ new Map();
+    const inRunOrder = [...records].sort((a, b) => a.run - b.run);
+    for (const record of inRunOrder) {
+      const pairId = pairIdentity.idOf(record);
+      if (!byId.has(pairId)) byId.set(pairId, { pairId, record, hard: this.isHard(record) });
+    }
+    return [...byId.values()].sort((a, b) => a.pairId.localeCompare(b.pairId));
+  }
+  isHard(record) {
+    if (record.same || record.findingLine === 0 || record.findingPath !== record.issuePath) return false;
+    const issueStart = record.issueStartLine ?? record.issueLine;
+    const findingStart = record.findingStartLine ?? record.findingLine;
+    const gap = Math.max(issueStart, findingStart) - Math.min(record.issueLine, record.findingLine);
+    return gap <= this.props.lineWindow;
+  }
+  spreadAcrossCases(pairs) {
+    const seen = /* @__PURE__ */ new Set();
+    const firstOfEachCase = pairs.filter((pair) => {
+      if (seen.has(pair.record.caseId)) return false;
+      seen.add(pair.record.caseId);
+      return true;
+    });
+    return [...firstOfEachCase, ...pairs.filter((pair) => !firstOfEachCase.includes(pair))];
+  }
+};
+
+// src/eval/agreement/services/sample-eval-command/sample-eval-command-errors.ts
+var LabelsAlreadyExistErrorPropsSchema = external_exports.object({ path: external_exports.string() });
+var LabelsAlreadyExistError = class extends Error {
+  constructor(props) {
+    const { path } = LabelsAlreadyExistErrorPropsSchema.parse(props);
+    super(`${path} already exists; remove it to draw a new sample, which discards its labels`);
+    this.name = "LabelsAlreadyExistError";
+  }
+};
+
+// src/eval/agreement/services/sample-eval-command/sample-eval-command.ts
+var JudgementSampleEvalCommandPropsSchema = external_exports.object({
+  environment: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where the judgements path, labels paths, seed and sample shape come from.")
+});
+var JudgementSampleEvalCommand = class {
+  props;
+  constructor(props) {
+    this.props = JudgementSampleEvalCommandPropsSchema.parse(props);
+  }
+  async run() {
+    const input = this.props.environment.evalInput();
+    const labelsPath = resolve4(input.EVAL_LABELS_PATH);
+    if (existsSync2(labelsPath)) throw new LabelsAlreadyExistError({ path: labelsPath });
+    const records = jsonlFile.read(resolve4(input.EVAL_JUDGEMENTS_PATH), JudgementRecordSchema);
+    const judges = [...new Set(records.map((record) => `${record.judgeModel} (prompt sha256 ${record.judgePromptSha256})`))];
+    if (judges.length > 1) throw new MixedJudgesError({ judges });
+    const sample = new SeededPairSampler({ seed: input.EVAL_SAMPLE_SEED, size: input.EVAL_SAMPLE_SIZE, minHardPairs: input.EVAL_MIN_HARD_PAIRS, lineWindow: input.EVAL_LINE_WINDOW }).sample(records);
+    jsonlFile.write(resolve4(input.EVAL_VERDICTS_PATH), sample.map((pair) => this.verdict(pair)));
+    jsonlFile.write(labelsPath, sample.map((pair) => this.label(pair)));
+    process.stdout.write(this.summary(sample, labelsPath, resolve4(input.EVAL_VERDICTS_PATH)));
+    return 0;
+  }
+  label(pair) {
+    const { record } = pair;
+    return LabelPairWireSchema.parse({
+      pairId: pair.pairId,
+      dataset: record.dataset,
+      caseId: record.caseId,
+      issue: { id: record.issueId, path: record.issuePath, startLine: record.issueStartLine, line: record.issueLine, description: record.issueDescription },
+      finding: { path: record.findingPath, startLine: record.findingStartLine, line: record.findingLine, subject: record.findingSubject, discussion: record.findingDiscussion, details: record.findingDetails },
+      humanSame: null,
+      humanNote: ""
+    });
+  }
+  verdict(pair) {
+    const { record } = pair;
+    return PairVerdictWireSchema.parse({ pairId: pair.pairId, judgeSame: record.same, judgeReason: record.reason, judgeModel: record.judgeModel, judgePromptSha256: record.judgePromptSha256 });
+  }
+  summary(sample, labelsPath, verdictsPath) {
+    const same = sample.filter((pair) => pair.record.same).length;
+    const hard = sample.filter((pair) => pair.hard).length;
+    const cases = new Set(sample.map((pair) => pair.record.caseId)).size;
+    return `Sampled ${sample.length} pairs (${same} judged same, ${sample.length - same} judged different, ${hard} hard) from ${cases} cases.
+Labels: ${labelsPath}
+Judge verdicts (do not open before labelling): ${verdictsPath}
+`;
+  }
+};
+
 // src/eval/reporting/services/aggregate-eval-command/aggregate-eval-command.ts
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join as join2, resolve } from "node:path";
+import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync4, readdirSync, readFileSync as readFileSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { basename, join as join4, resolve as resolve5 } from "node:path";
 
 // src/eval/reporting/schemas/eval-report-file/eval-report-file-schema.ts
 var CaseScoreSchema = external_exports.custom((value) => typeof value === "object" && value !== null);
@@ -865,45 +1867,45 @@ var DirectoryAggregateEvalCommand = class {
   /** Exits 1 when the merged run stopped at a Claude usage limit or lacks planned shards; a cost cap the caller asked for exits 0. */
   async run() {
     const input = this.props.environment.evalInput();
-    const shardsDir = resolve(input.EVAL_SHARDS_DIR);
-    const outDir = resolve(input.EVAL_OUT_DIR);
+    const shardsDir = resolve5(input.EVAL_SHARDS_DIR);
+    const outDir = resolve5(input.EVAL_OUT_DIR);
     const reports = this.shardReports(shardsDir);
     const missingShards = Math.max(0, (input.EVAL_EXPECTED_SHARDS ?? reports.length) - reports.length);
     const merged = { report: shardReportMerger.merge({ reports, missingShards }), receivedShards: reports.length, missingShards };
     const summary = summaryRenderer.render(merged);
-    mkdirSync(outDir, { recursive: true });
-    writeFileSync(join2(outDir, "metrics.json"), `${JSON.stringify(MetricsWireSchema.parse(merged), null, 2)}
+    mkdirSync4(outDir, { recursive: true });
+    writeFileSync4(join4(outDir, "metrics.json"), `${JSON.stringify(MetricsWireSchema.parse(merged), null, 2)}
 `);
-    writeFileSync(join2(outDir, "summary.md"), summary);
+    writeFileSync4(join4(outDir, "summary.md"), summary);
     if (input.GITHUB_STEP_SUMMARY !== void 0) appendFileSync(input.GITHUB_STEP_SUMMARY, `${summary}
 `);
     return this.report(merged, outDir);
   }
   shardReports(shardsDir) {
-    if (!existsSync(shardsDir)) throw new NoShardReportsError({ directory: shardsDir });
+    if (!existsSync3(shardsDir)) throw new NoShardReportsError({ directory: shardsDir });
     const files = readdirSync(shardsDir, { recursive: true, encoding: "utf8" }).filter((entry) => basename(entry) === "eval-report.json").sort();
     if (files.length === 0) throw new NoShardReportsError({ directory: shardsDir });
-    return files.map((file) => EvalReportJsonSchema.parse(readFileSync(join2(shardsDir, file), "utf8")));
+    return files.map((file) => EvalReportJsonSchema.parse(readFileSync4(join4(shardsDir, file), "utf8")));
   }
   report(merged, outDir) {
     const { truncated, stopReason } = merged.report.meta;
     const state = truncated ? `TRUNCATED (${stopReason ?? "unknown"})` : "complete";
     if (truncated) process.stdout.write(`::warning title=Evaluation truncated::stopped at ${stopReason ?? "unknown"}; the figures are partial
 `);
-    process.stdout.write(`Merged ${merged.receivedShards} shards (${merged.missingShards} missing), ${merged.report.cases.length} runs, ${merged.report.invalidRuns} invalid, ${state}. Metrics: ${join2(outDir, "metrics.json")}
+    process.stdout.write(`Merged ${merged.receivedShards} shards (${merged.missingShards} missing), ${merged.report.cases.length} runs, ${merged.report.invalidRuns} invalid, ${state}. Metrics: ${join4(outDir, "metrics.json")}
 `);
     return merged.missingShards > 0 || stopReason === "usage-limit" ? 1 : 0;
   }
 };
 
 // src/eval/services/eval-command/eval-command.ts
-import { mkdirSync as mkdirSync6, writeFileSync as writeFileSync4 } from "node:fs";
-import { join as join10, resolve as resolve2 } from "node:path";
+import { mkdirSync as mkdirSync9, writeFileSync as writeFileSync7 } from "node:fs";
+import { join as join11, resolve as resolve6 } from "node:path";
 
 // src/eval/services/case-builder/planted-case-builder.ts
 import { execFileSync } from "node:child_process";
-import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3, rmSync } from "node:fs";
-import { join as join4 } from "node:path";
+import { existsSync as existsSync4, mkdirSync as mkdirSync5, readFileSync as readFileSync6, rmSync } from "node:fs";
+import { join as join6 } from "node:path";
 
 // src/eval/services/case-builder/case-builder-errors.ts
 var CloneFailedErrorPropsSchema = external_exports.object({ repo: external_exports.string(), detail: external_exports.string() });
@@ -996,8 +1998,8 @@ var IssueAnchorOutsideDiffError = class extends Error {
 };
 
 // src/eval/services/case-builder/diff-build-checks.ts
-import { readFileSync as readFileSync2 } from "node:fs";
-import { join as join3 } from "node:path";
+import { readFileSync as readFileSync5 } from "node:fs";
+import { join as join5 } from "node:path";
 var DiffBuildChecks = class _DiffBuildChecks {
   static plantMarker = /\b(BUG|PLANT|TODO)\b/i;
   static newSideOfHunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm;
@@ -1031,7 +2033,7 @@ var DiffBuildChecks = class _DiffBuildChecks {
   lineCountAtHead(workspace, path) {
     let text;
     try {
-      text = readFileSync2(join3(workspace, path), "utf8");
+      text = readFileSync5(join5(workspace, path), "utf8");
     } catch {
       return null;
     }
@@ -1086,14 +2088,14 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
       throw new HeadShaMismatchError({ caseId, expected: plantedCase.eval.head_sha, actual: headSha });
     }
     git.run(["reset", "--hard", headSha]);
-    this.buildChecks.verify({ plantedCase, patch: readFileSync3(patchPath, "utf8"), workspace, headSha });
+    this.buildChecks.verify({ plantedCase, patch: readFileSync6(patchPath, "utf8"), workspace, headSha });
     if (options.record) this.props.store.recordHeadSha(caseId, headSha);
     return { workspace, baseSha, headSha, pull: plantedCase.pull };
   }
   ensureClone(repo) {
-    const cloneDir = join4(this.props.cacheDir, "clones", repo.replace("/", "__"));
-    if (!existsSync2(join4(cloneDir, ".git"))) {
-      mkdirSync2(cloneDir, { recursive: true });
+    const cloneDir = join6(this.props.cacheDir, "clones", repo.replace("/", "__"));
+    if (!existsSync4(join6(cloneDir, ".git"))) {
+      mkdirSync5(cloneDir, { recursive: true });
       this.cloneInto(repo, cloneDir);
     }
     return cloneDir;
@@ -1119,9 +2121,9 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
     if (!cache.hasCommit(sha)) throw new SourceCommitUnreachableError({ caseId, repo, sha });
   }
   addWorktree(cache, caseId, sourceSha) {
-    const workspace = join4(this.props.cacheDir, "workspaces", caseId);
+    const workspace = join6(this.props.cacheDir, "workspaces", caseId);
     rmSync(workspace, { recursive: true, force: true });
-    mkdirSync2(join4(this.props.cacheDir, "workspaces"), { recursive: true });
+    mkdirSync5(join6(this.props.cacheDir, "workspaces"), { recursive: true });
     cache.run(["worktree", "prune"]);
     cache.run(["worktree", "add", "--detach", workspace, sourceSha]);
     return workspace;
@@ -1154,11 +2156,11 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
 };
 
 // src/eval/services/case-gathering/case-context-gatherer.ts
-import { join as join6 } from "node:path";
+import { join as join8 } from "node:path";
 
 // src/action-steps/services/historic-gathering/historic-review-context-gatherer.ts
-import { mkdirSync as mkdirSync3 } from "node:fs";
-import { join as join5 } from "node:path";
+import { mkdirSync as mkdirSync6 } from "node:fs";
+import { join as join7 } from "node:path";
 
 // src/action-steps/services/historic-gathering/historic-gather-errors.ts
 var HistoricMissingCommitErrorPropsSchema = external_exports.object({ sha: external_exports.string() });
@@ -1266,8 +2268,8 @@ var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
     const { workspace, baseSha, headSha, outDir, maxChangedLines } = this.props;
     const git = new LocalWorkspaceGit({ cwd: workspace });
     this.verifyCheckout(git);
-    const contextDir = join5(outDir, "context");
-    mkdirSync3(contextDir, { recursive: true });
+    const contextDir = join7(outDir, "context");
+    mkdirSync6(contextDir, { recursive: true });
     const mergeBase = git.run(["merge-base", baseSha, headSha]);
     const changes = new LocalGitChangeSet({ git }).collect({ mergeBase, headSha });
     const gathered = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, prompt: "", schema: {}, charters: [], tierA: [], changedLines: changes.changedLines, incompleteReason: "" };
@@ -1294,7 +2296,7 @@ var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
   }
   writeReviewPolicy(files, changes) {
     const { kitHome, workspace, baseSha, contextPath } = this.props;
-    const policy = new FileReviewPolicy({ home: join5(kitHome, "flight-rules") });
+    const policy = new FileReviewPolicy({ home: join7(kitHome, "flight-rules") });
     const loaded = policy.load({ paths: changes.files.map((file) => file.filename) });
     const rules = policy.repository({ cwd: workspace, trustedRef: baseSha, contextPath });
     files.writeReviewMaterials(loaded);
@@ -1354,7 +2356,7 @@ var GitCaseContextGatherer = class {
       headSha: built.headSha,
       repository: plantedCase.eval.repo,
       kitHome: this.props.kitHome,
-      outDir: join6(this.props.outDir, plantedCase.eval.id, String(run)),
+      outDir: join8(this.props.outDir, plantedCase.eval.id, String(run)),
       contextPath: this.props.contextPath,
       maxChangedLines: this.props.maxChangedLines,
       title: built.pull.title,
@@ -1364,8 +2366,8 @@ var GitCaseContextGatherer = class {
 };
 
 // src/eval/services/case-store/case-store.ts
-import { existsSync as existsSync3, readdirSync as readdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join7 } from "node:path";
+import { existsSync as existsSync5, readdirSync as readdirSync2, readFileSync as readFileSync7, writeFileSync as writeFileSync5 } from "node:fs";
+import { join as join9 } from "node:path";
 
 // src/eval/schemas/planted-case/planted-case-schema.ts
 var PlantedSourceSchema = external_exports.strictObject({
@@ -1441,84 +2443,33 @@ var DirectoryCaseStore = class _DirectoryCaseStore {
     this.props = DirectoryCaseStorePropsSchema.parse(props);
   }
   ids() {
-    return readdirSync2(this.props.directory, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync3(this.manifestPath(entry.name))).map((entry) => entry.name).sort();
+    return readdirSync2(this.props.directory, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync5(this.manifestPath(entry.name))).map((entry) => entry.name).sort();
   }
   load(caseId) {
     const manifestPath = this.manifestPath(caseId);
-    if (!existsSync3(manifestPath)) throw new UnknownCaseError({ caseId, directory: this.props.directory });
-    const parsed = PlantedCaseJsonSchema.safeParse(readFileSync4(manifestPath, "utf8"));
+    if (!existsSync5(manifestPath)) throw new UnknownCaseError({ caseId, directory: this.props.directory });
+    const parsed = PlantedCaseJsonSchema.safeParse(readFileSync7(manifestPath, "utf8"));
     if (!parsed.success) throw new CaseManifestInvalidError({ caseId, detail: external_exports.prettifyError(parsed.error) });
     if (parsed.data.eval.id !== caseId) throw new CaseIdMismatchError({ directoryName: caseId, caseId: parsed.data.eval.id });
     return parsed.data;
   }
   patchPath(caseId) {
-    return join7(this.props.directory, caseId, this.load(caseId).plant.patch);
+    return join9(this.props.directory, caseId, this.load(caseId).plant.patch);
   }
   recordHeadSha(caseId, headSha) {
     const manifestPath = this.manifestPath(caseId);
-    const text = readFileSync4(manifestPath, "utf8");
+    const text = readFileSync7(manifestPath, "utf8");
     if ((text.match(_DirectoryCaseStore.headShaField) ?? []).length !== 1) throw new HeadShaFieldMissingError({ caseId });
-    writeFileSync2(manifestPath, text.replace(_DirectoryCaseStore.headShaField, `$1${headSha}$2`));
+    writeFileSync5(manifestPath, text.replace(_DirectoryCaseStore.headShaField, `$1${headSha}$2`));
   }
   manifestPath(caseId) {
-    return join7(this.props.directory, caseId, "case.json");
-  }
-};
-
-// src/eval/services/claude-process/claude-process.ts
-import { execFile } from "node:child_process";
-
-// src/eval/services/claude-process/claude-process-errors.ts
-var ClaudeBinaryUnavailableErrorPropsSchema = external_exports.object({ claudeBin: external_exports.string(), detail: external_exports.string() });
-var ClaudeBinaryUnavailableError = class extends Error {
-  constructor(props) {
-    const { claudeBin, detail } = ClaudeBinaryUnavailableErrorPropsSchema.parse(props);
-    super(`could not start ${claudeBin}: ${detail}`);
-    this.name = "ClaudeBinaryUnavailableError";
-  }
-};
-
-// src/eval/services/claude-process/claude-process.ts
-var ClaudeRunRequestSchema = external_exports.object({
-  args: external_exports.array(external_exports.string()),
-  stdin: external_exports.string().describe("The prompt, sent on standard input so no variadic option can take it for a value."),
-  cwd: external_exports.string().optional(),
-  timeoutMs: external_exports.number().int().positive().optional().describe("Wall-clock limit; the process is interrupted with SIGINT when it passes.")
-});
-var ExecFileClaudeProcessPropsSchema = external_exports.object({
-  claudeBin: external_exports.string().min(1).describe("The Claude Code executable, by name on PATH or by path.")
-});
-var ExecFileClaudeProcess = class _ExecFileClaudeProcess {
-  static maxBufferBytes = 512 * 1024 * 1024;
-  props;
-  constructor(props) {
-    this.props = ExecFileClaudeProcessPropsSchema.parse(props);
-  }
-  run(request) {
-    const { args, stdin, cwd, timeoutMs } = ClaudeRunRequestSchema.parse(request);
-    const { claudeBin } = this.props;
-    return new Promise((resolve4, reject) => {
-      const child = execFile(
-        claudeBin,
-        args,
-        { cwd, timeout: timeoutMs, killSignal: "SIGINT", encoding: "utf8", maxBuffer: _ExecFileClaudeProcess.maxBufferBytes },
-        (error, stdout) => {
-          if (error !== null && error.code === "ENOENT") {
-            reject(new ClaudeBinaryUnavailableError({ claudeBin, detail: error.message }));
-            return;
-          }
-          resolve4({ stdout, timedOut: error !== null && error.killed === true && error.signal === "SIGINT" });
-        }
-      );
-      child.stdin?.on("error", () => void 0);
-      child.stdin?.end(stdin);
-    });
+    return join9(this.props.directory, caseId, "case.json");
   }
 };
 
 // src/eval/services/claude-session/claude-cli-session.ts
-import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join8 } from "node:path";
+import { mkdirSync as mkdirSync7, writeFileSync as writeFileSync6 } from "node:fs";
+import { join as join10 } from "node:path";
 
 // src/eval/schemas/stream-transcript/stream-transcript-schema.ts
 var StreamTranscriptSchema = external_exports.string().transform(
@@ -1530,10 +2481,6 @@ var StreamTranscriptSchema = external_exports.string().transform(
     }
   })
 );
-
-// src/review/result/models/reviewer-session/reviewer-session.ts
-var REVIEWER_ALLOWED_TOOLS = ["Read", "Glob", "Grep"];
-var REVIEWER_DISALLOWED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Task"];
 
 // src/eval/services/claude-session/claude-cli-session.ts
 var ReviewerSessionRequestSchema = external_exports.object({
@@ -1584,38 +2531,11 @@ var ClaudeCliSession = class {
       cwd: workspace,
       timeoutMs
     });
-    const runDir = join8(outDir, caseId, String(run));
-    mkdirSync4(runDir, { recursive: true });
-    const executionFile = join8(runDir, "execution.json");
-    writeFileSync3(executionFile, JSON.stringify(StreamTranscriptSchema.parse(output.stdout)));
+    const runDir = join10(outDir, caseId, String(run));
+    mkdirSync7(runDir, { recursive: true });
+    const executionFile = join10(runDir, "execution.json");
+    writeFileSync6(executionFile, JSON.stringify(StreamTranscriptSchema.parse(output.stdout)));
     return { executionFile, timedOut: output.timedOut };
-  }
-};
-
-// src/review/result/models/usage-limit/usage-limit.ts
-var UsageLimitSchema = external_exports.object({
-  resetsAt: external_exports.date().optional().describe("When the limit resets, when Claude Code reported a timestamp."),
-  resetText: external_exports.string().optional().describe("The reset time as Claude Code worded it, used when no timestamp was reported (for example `3pm (UTC)`)."),
-  limitType: external_exports.string().optional().describe("Which subscription limit was hit, as Claude Code names it (`five_hour`, `seven_day`, `seven_day_opus`, ...).")
-});
-
-// src/eval/services/judge/judge-errors.ts
-var JudgeFailedErrorPropsSchema = external_exports.object({ issueId: external_exports.string(), detail: external_exports.string() });
-var JudgeFailedError = class extends Error {
-  constructor(props) {
-    const { issueId, detail } = JudgeFailedErrorPropsSchema.parse(props);
-    super(`the judge gave no verdict for issue ${issueId}: ${detail}`);
-    this.name = "JudgeFailedError";
-  }
-};
-var JudgeUsageLimitErrorPropsSchema = external_exports.object({ issueId: external_exports.string(), usageLimit: UsageLimitSchema });
-var JudgeUsageLimitError = class extends Error {
-  usageLimit;
-  constructor(props) {
-    const { issueId, usageLimit } = JudgeUsageLimitErrorPropsSchema.parse(props);
-    super(`the judge hit the Claude usage limit while judging issue ${issueId}`);
-    this.name = "JudgeUsageLimitError";
-    this.usageLimit = usageLimit;
   }
 };
 
@@ -1625,7 +2545,7 @@ var OfflineEvalRunnerPropsSchema = external_exports.object({
   builder: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Rebuilds each case's head."),
   gatherer: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Writes each review's context from git."),
   source: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Who reviews each case."),
-  judge: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Decides whether a finding describes a planted issue."),
+  judge: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Decides whether a finding describes a planted issue, filing each verdict under the case being scored."),
   lineWindow: external_exports.number().int().min(0).describe("How close to an issue a finding must anchor to be offered to the judge."),
   runs: external_exports.array(external_exports.number().int().min(0)).min(1).describe("The zero-based repeats to run, in order."),
   caseIds: external_exports.array(external_exports.string().min(1)).min(1).optional().describe("Reviews exactly these cases, in this order, instead of every case in the store."),
@@ -1668,6 +2588,7 @@ var OfflineEvalRunner = class {
     if (gathered.incompleteReason !== "") return { entry: { ...base, valid: false, problems: [gathered.incompleteReason] }, costUsd: 0 };
     const attempt = await this.props.source.obtain({ plantedCase, built, gathered, run });
     if (!attempt.valid) return { entry: this.invalid(base, attempt.problems, attempt.usageLimit), costUsd: attempt.costUsd ?? 0 };
+    this.props.judge.enterCase({ dataset: base.dataset, caseId, run });
     try {
       const score = await this.scorer.score(plantedCase.eval, attempt.review, { cost_usd: attempt.costUsd, duration_ms: attempt.durationMs });
       return { entry: { ...base, valid: true, problems: [], proposedOutcome: attempt.review.outcome, score }, costUsd: attempt.costUsd };
@@ -1688,154 +2609,97 @@ var OfflineEvalRunner = class {
   }
 };
 
-// src/eval/services/judge/claude-cli-judge.ts
-import { readFileSync as readFileSync5 } from "node:fs";
-import { join as join9 } from "node:path";
-var JudgeVerdictSchema = external_exports.object({ same: external_exports.boolean(), reason: external_exports.string() });
-var JudgeEnvelopeSchema = external_exports.string().transform((text, context) => {
-  try {
-    return external_exports.record(external_exports.string(), external_exports.unknown()).parse(JSON.parse(text));
-  } catch {
-    context.issues.push({ code: "custom", message: "the judge printed no JSON result", input: text });
-    return external_exports.NEVER;
-  }
-});
-var ClaudeCliJudgePropsSchema = external_exports.object({
-  claudeBin: external_exports.string().min(1),
-  model: external_exports.string().min(1),
-  kitHome: external_exports.string().min(1).describe("The directory holding `prompts/judge.md`."),
-  maxTurns: external_exports.number().int().positive().default(5).describe("A small budget: the judge answers from the quoted text and reads nothing."),
-  timeoutMs: external_exports.number().int().positive().default(18e4)
-});
-var ClaudeCliJudge = class _ClaudeCliJudge {
-  static verdictSchema = {
-    type: "object",
-    properties: { same: { type: "boolean" }, reason: { type: "string" } },
-    required: ["same", "reason"],
-    additionalProperties: false
-  };
-  props;
-  spent = 0;
-  constructor(props) {
-    this.props = ClaudeCliJudgePropsSchema.parse(props);
-  }
-  spentUsd() {
-    return this.spent;
-  }
-  async judge(issue, finding) {
-    const { claudeBin, model, maxTurns, timeoutMs } = this.props;
-    const output = await new ExecFileClaudeProcess({ claudeBin }).run({
-      args: [
-        "-p",
-        "--output-format",
-        "json",
-        "--model",
-        model,
-        "--max-turns",
-        String(maxTurns),
-        "--json-schema",
-        JSON.stringify(_ClaudeCliJudge.verdictSchema),
-        "--tools",
-        "",
-        "--disallowed-tools",
-        [...REVIEWER_ALLOWED_TOOLS, ...REVIEWER_DISALLOWED_TOOLS].join(","),
-        "--setting-sources",
-        "project,local"
-      ],
-      stdin: this.prompt(issue, finding),
-      timeoutMs
-    });
-    if (output.timedOut) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge call outlived its wall-clock limit" });
-    const envelope = JudgeEnvelopeSchema.safeParse(output.stdout);
-    if (!envelope.success) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge printed no JSON result" });
-    const cost = external_exports.number().nonnegative().safeParse(envelope.data.total_cost_usd);
-    if (cost.success) this.spent += cost.data;
-    const usageLimit = usageLimitDetector.detect([envelope.data]);
-    if (usageLimit !== void 0) throw new JudgeUsageLimitError({ issueId: issue.id, usageLimit });
-    const verdict = JudgeVerdictSchema.safeParse(envelope.data.structured_output);
-    if (!verdict.success) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge returned no {same, reason} output" });
-    return verdict.data;
-  }
-  prompt(issue, finding) {
-    const quotedIssue = { id: issue.id, path: issue.path, start_line: issue.start_line, line: issue.line, description: issue.description };
-    const quotedFinding = {
-      path: finding.path,
-      start_line: finding.start_line,
-      line: finding.line,
-      subject: finding.subject,
-      discussion: finding.discussion,
-      details: finding.details
-    };
-    return readFileSync5(join9(this.props.kitHome, "prompts", "judge.md"), "utf8").replace(/\{\{(ISSUE|FINDING)\}\}/g, (_marker, name) => JSON.stringify(name === "ISSUE" ? quotedIssue : quotedFinding, null, 2));
-  }
-};
-
 // src/eval/services/judge/recording-judge.ts
-import { appendFileSync as appendFileSync2, mkdirSync as mkdirSync5 } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync as appendFileSync2, mkdirSync as mkdirSync8 } from "node:fs";
+import { dirname as dirname4 } from "node:path";
 
 // src/eval/schemas/judgement-line/judgement-line-schema.ts
 var JudgementLineWireSchema = external_exports.object({
+  dataset: external_exports.string(),
+  caseId: external_exports.string(),
+  run: external_exports.number().int().min(0),
   issueId: external_exports.string(),
   issuePath: external_exports.string(),
+  issueStartLine: external_exports.number().optional(),
   issueLine: external_exports.number(),
+  issueDescription: external_exports.string(),
   findingPath: external_exports.string(),
+  findingStartLine: external_exports.number().optional(),
   findingLine: external_exports.number(),
   findingSubject: external_exports.string(),
+  findingDiscussion: external_exports.string(),
+  findingDetails: external_exports.string(),
   same: external_exports.boolean(),
-  reason: external_exports.string()
+  reason: external_exports.string(),
+  judgeModel: external_exports.string(),
+  judgePromptSha256: external_exports.string()
 }).transform((line) => ({
+  dataset: line.dataset,
+  case_id: line.caseId,
+  run: line.run,
   issue_id: line.issueId,
   issue_path: line.issuePath,
+  ...line.issueStartLine === void 0 ? {} : { issue_start_line: line.issueStartLine },
   issue_line: line.issueLine,
+  issue_description: line.issueDescription,
   finding_path: line.findingPath,
+  ...line.findingStartLine === void 0 ? {} : { finding_start_line: line.findingStartLine },
   finding_line: line.findingLine,
   finding_subject: line.findingSubject,
+  finding_discussion: line.findingDiscussion,
+  finding_details: line.findingDetails,
   same: line.same,
-  reason: line.reason
+  reason: line.reason,
+  judge_model: line.judgeModel,
+  judge_prompt_sha256: line.judgePromptSha256
 }));
 
 // src/eval/services/judge/recording-judge.ts
 var RecordingJudgePropsSchema = external_exports.object({
   judge: external_exports.custom((value) => typeof value === "object" && value !== null).describe("The judge whose verdicts are kept."),
-  file: external_exports.string().min(1).describe("The JSON Lines file every verdict is appended to.")
+  file: external_exports.string().min(1).describe("The JSON Lines file every verdict is appended to."),
+  judgeModel: external_exports.string().min(1).describe("The model the wrapped judge runs, recorded on every line."),
+  judgePromptSha256: external_exports.string().min(1).describe("The sha256 of the judge prompt the wrapped judge uses, recorded on every line.")
 });
 var RecordingJudge = class {
   props;
+  current;
   constructor(props) {
     this.props = RecordingJudgePropsSchema.parse(props);
+  }
+  enterCase(origin) {
+    this.current = origin;
   }
   spentUsd() {
     return this.props.judge.spentUsd();
   }
   async judge(issue, finding) {
+    if (this.current === void 0) throw new JudgementCaseMissingError({ issueId: issue.id });
     const verdict = await this.props.judge.judge(issue, finding);
-    mkdirSync5(dirname(this.props.file), { recursive: true });
+    mkdirSync8(dirname4(this.props.file), { recursive: true });
     const line = JudgementLineWireSchema.parse({
+      ...this.current,
       issueId: issue.id,
       issuePath: issue.path,
+      issueStartLine: issue.start_line,
       issueLine: issue.line,
+      issueDescription: issue.description,
       findingPath: finding.path,
+      findingStartLine: finding.start_line,
       findingLine: finding.line,
       findingSubject: finding.subject,
+      findingDiscussion: finding.discussion,
+      findingDetails: finding.details,
       same: verdict.same,
-      reason: verdict.reason
+      reason: verdict.reason,
+      judgeModel: this.props.judgeModel,
+      judgePromptSha256: this.props.judgePromptSha256
     });
     appendFileSync2(this.props.file, `${JSON.stringify(line)}
 `);
     return verdict;
   }
 };
-
-// src/eval/services/prompt-digest/prompt-digest.ts
-import { createHash } from "node:crypto";
-import { readFileSync as readFileSync6 } from "node:fs";
-var Sha256PromptDigest = class {
-  sha256(file) {
-    return createHash("sha256").update(readFileSync6(file)).digest("hex");
-  }
-};
-var promptDigest = new Sha256PromptDigest();
 
 // src/eval/services/review-sources/claude-review-source.ts
 var ClaudeReviewSourcePropsSchema = external_exports.object({
@@ -1943,20 +2807,22 @@ var EnvironmentEvalCommand = class {
   }
   async run() {
     const input = this.props.environment.evalInput();
-    const outDir = resolve2(input.EVAL_OUT_DIR);
-    const kitHome = resolve2(input.KIT_HOME);
+    const outDir = resolve6(input.EVAL_OUT_DIR);
+    const kitHome = resolve6(input.KIT_HOME);
     const claudeBin = input.EVAL_CLAUDE_BIN;
-    mkdirSync6(outDir, { recursive: true });
-    const store = new DirectoryCaseStore({ directory: resolve2(input.EVAL_CASES_DIR) });
+    mkdirSync9(outDir, { recursive: true });
+    const store = new DirectoryCaseStore({ directory: resolve6(input.EVAL_CASES_DIR) });
     const claudeVersion = (await new ExecFileClaudeProcess({ claudeBin }).run({ args: ["--version"], stdin: "", timeoutMs: 3e4 })).stdout.trim();
     const runner = new OfflineEvalRunner({
       store,
-      builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve2(input.EVAL_CACHE_DIR) }),
+      builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve6(input.EVAL_CACHE_DIR) }),
       gatherer: new GitCaseContextGatherer({ kitHome, outDir, contextPath: input.EVAL_CONTEXT_PATH, maxChangedLines: input.EVAL_MAX_CHANGED_LINES }),
       source: this.source(input, outDir),
       judge: new RecordingJudge({
         judge: new ClaudeCliJudge({ claudeBin, model: input.EVAL_JUDGE_MODEL, kitHome }),
-        file: join10(outDir, "judgements.jsonl")
+        file: join11(outDir, "judgements.jsonl"),
+        judgeModel: input.EVAL_JUDGE_MODEL,
+        judgePromptSha256: promptDigest.sha256(join11(kitHome, "prompts", "judge.md"))
       }),
       lineWindow: input.EVAL_LINE_WINDOW,
       runs: input.EVAL_REPEAT_INDEX === void 0 ? Array.from({ length: input.EVAL_REPEATS }, (_, run) => run) : [input.EVAL_REPEAT_INDEX],
@@ -1967,16 +2833,16 @@ var EnvironmentEvalCommand = class {
         reviewer: input.EVAL_REVIEWER,
         model: input.EVAL_MODEL,
         judgeModel: input.EVAL_JUDGE_MODEL,
-        judgePromptSha256: promptDigest.sha256(join10(kitHome, "prompts", "judge.md")),
-        reviewerPromptSha256: promptDigest.sha256(join10(kitHome, "prompts", "reviewer.md")),
+        judgePromptSha256: promptDigest.sha256(join11(kitHome, "prompts", "judge.md")),
+        reviewerPromptSha256: promptDigest.sha256(join11(kitHome, "prompts", "reviewer.md")),
         claudeCodeVersion: claudeVersion,
         commit: new LocalWorkspaceGit({ cwd: process.cwd() }).run(["rev-parse", "HEAD"])
       }
     });
     const report = await runner.run();
-    writeFileSync4(join10(outDir, "eval-report.json"), `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
+    writeFileSync7(join11(outDir, "eval-report.json"), `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
 `);
-    process.stdout.write(this.summary(report, join10(outDir, "eval-report.json")));
+    process.stdout.write(this.summary(report, join11(outDir, "eval-report.json")));
     return report.meta.stopReason === "usage-limit" ? 1 : 0;
   }
   source(input, outDir) {
@@ -2005,7 +2871,11 @@ var EnvironmentModeEvalCommandPropsSchema = external_exports.object({
   environment: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where `EVAL_MODE` comes from."),
   plan: CommandSchema.describe("Lists the shards of a sharded run."),
   run: CommandSchema.describe("Reviews the selected cases."),
-  aggregate: CommandSchema.describe("Merges the shard reports.")
+  aggregate: CommandSchema.describe("Merges the shard reports."),
+  sample: CommandSchema.describe("Draws the judge pairs a human labels."),
+  label: CommandSchema.describe("Records a human's answers for the sampled pairs."),
+  agree: CommandSchema.describe("Measures the judge's agreement with the human labels."),
+  rejudge: CommandSchema.describe("Runs the current judge over the labelled pairs.")
 });
 var EnvironmentModeEvalCommand = class {
   props;
@@ -2016,13 +2886,17 @@ var EnvironmentModeEvalCommand = class {
     const { EVAL_MODE: mode } = this.props.environment.evalInput();
     if (mode === "plan") return this.props.plan.run();
     if (mode === "aggregate") return this.props.aggregate.run();
+    if (mode === "sample") return this.props.sample.run();
+    if (mode === "label") return this.props.label.run();
+    if (mode === "agree") return this.props.agree.run();
+    if (mode === "rejudge") return this.props.rejudge.run();
     return this.props.run.run();
   }
 };
 
 // src/eval/sharding/services/plan-eval-command/plan-eval-command.ts
-import { appendFileSync as appendFileSync3, existsSync as existsSync4 } from "node:fs";
-import { resolve as resolve3 } from "node:path";
+import { appendFileSync as appendFileSync3, existsSync as existsSync6 } from "node:fs";
+import { resolve as resolve7 } from "node:path";
 
 // src/eval/sharding/schemas/shard-matrix/shard-matrix-schema.ts
 var ShardMatrixWireSchema = external_exports.custom((value) => typeof value === "object" && value !== null).transform((plan) => ({
@@ -2122,8 +2996,8 @@ var DirectoryPlanEvalCommand = class {
   async run() {
     const input = this.props.environment.evalInput();
     if (input.EVAL_PASSES > 1) throw new UnsupportedPassesError({ passes: input.EVAL_PASSES });
-    const directory = resolve3(input.EVAL_CASES_DIR);
-    const caseIds = existsSync4(directory) ? new DirectoryCaseStore({ directory }).ids().slice(0, input.EVAL_CASE_LIMIT) : [];
+    const directory = resolve7(input.EVAL_CASES_DIR);
+    const caseIds = existsSync6(directory) ? new DirectoryCaseStore({ directory }).ids().slice(0, input.EVAL_CASE_LIMIT) : [];
     if (caseIds.length === 0) throw new NoCasesToPlanError({ directory });
     external_exports.array(SlugSchema).parse(caseIds);
     const plan = shardPlanner.plan({
@@ -2154,6 +3028,10 @@ process.exit(
     environment,
     plan: new DirectoryPlanEvalCommand({ environment }),
     run: new EnvironmentEvalCommand({ environment }),
-    aggregate: new DirectoryAggregateEvalCommand({ environment })
+    aggregate: new DirectoryAggregateEvalCommand({ environment }),
+    sample: new JudgementSampleEvalCommand({ environment }),
+    label: new StdinLabelEvalCommand({ environment }),
+    agree: new FileAgreeEvalCommand({ environment }),
+    rejudge: new ClaudeRejudgeEvalCommand({ environment })
   }).run()
 );

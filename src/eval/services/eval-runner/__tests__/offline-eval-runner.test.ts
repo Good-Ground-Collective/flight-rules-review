@@ -5,8 +5,8 @@ import type { PlantedCaseBuilder } from "#src/eval/services/case-builder/planted
 import type { CaseContextGatherer } from "#src/eval/services/case-gathering/case-context-gatherer.js";
 import type { CaseStore } from "#src/eval/services/case-store/case-store.js";
 import { OfflineEvalRunner } from "#src/eval/services/eval-runner/offline-eval-runner.js";
-import type { CostedJudge } from "#src/eval/services/judge/costed-judge.js";
 import { JudgeFailedError, JudgeUsageLimitError } from "#src/eval/services/judge/judge-errors.js";
+import type { RecordedJudge } from "#src/eval/services/judge/recorded-judge.js";
 import type { ReviewSource } from "#src/eval/services/review-sources/review-source.js";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
 
@@ -38,7 +38,8 @@ describe("OfflineEvalRunner", () => {
     const obtain = vi.fn(async (): Promise<ReviewAttempt> => attempts.shift() ?? hit);
     const source: ReviewSource = { reviewer: "fake", obtain };
     let judgeSpent = 0;
-    const judge: CostedJudge = {
+    const judge: RecordedJudge = {
+      enterCase: vi.fn(),
       judge: vi.fn(async () => {
         judgeSpent += options.judgeCostPerCall ?? 0;
         return options.verdict === undefined ? { same: true, reason: "same defect" } : options.verdict();
@@ -81,6 +82,19 @@ describe("OfflineEvalRunner", () => {
     expect(report.invalidRuns).toBe(1);
     expect(report.aggregate["planted-bugs-v1"]?.cases.map((aggregate) => aggregate.case_id)).toEqual(["case-b"]);
     expect(judge.judge).toHaveBeenCalledTimes(1);
+  });
+
+  it("files each judgement under the case and repeat being scored", async () => {
+    const { runner, judge } = harness({ ids: ["case-a", "case-b"] });
+
+    await runner({ runs: [0, 1] }).run();
+
+    expect(vi.mocked(judge.enterCase).mock.calls.map(([origin]) => origin)).toEqual([
+      { dataset: "planted-bugs-v1", caseId: "case-a", run: 0 },
+      { dataset: "planted-bugs-v1", caseId: "case-b", run: 0 },
+      { dataset: "planted-bugs-v1", caseId: "case-a", run: 1 },
+      { dataset: "planted-bugs-v1", caseId: "case-b", run: 1 },
+    ]);
   });
 
   it("skips the review and records the run as invalid when the gatherer reports an incomplete reason", async () => {

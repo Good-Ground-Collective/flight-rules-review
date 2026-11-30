@@ -5,6 +5,8 @@ import { join } from "node:path";
 export interface FakeClaudeScript {
   /** What the fake prints on standard output. */
   stdout: string;
+  /** When set, call N (from zero) prints `sequence[N]` instead of `stdout`; calls past the end print `stdout`. */
+  sequence?: string[];
   exitCode?: number;
   /** When set, the fake prints `stdout` and then hangs this many seconds, as a stuck session would. */
   hangSeconds?: number;
@@ -18,6 +20,7 @@ export class FakeClaudeBinary {
     const directory = join(this.root, String(Math.random()).slice(2));
     mkdirSync(directory);
     writeFileSync(join(directory, "stdout.txt"), script.stdout);
+    (script.sequence ?? []).forEach((text, call) => writeFileSync(join(directory, `stdout-${call}.txt`), text));
     const tail = script.hangSeconds === undefined ? `exit ${script.exitCode ?? 0}` : `exec sleep ${script.hangSeconds}`;
     const path = join(directory, "claude");
     writeFileSync(
@@ -28,7 +31,9 @@ export class FakeClaudeBinary {
         'printf \'%s\\n\' "$@" > "$dir/args.txt"',
         'cat > "$dir/stdin.txt"',
         'pwd -P > "$dir/cwd.txt"',
-        'cat "$dir/stdout.txt"',
+        'call=$(cat "$dir/calls.txt" 2>/dev/null || echo 0)',
+        'echo $((call + 1)) > "$dir/calls.txt"',
+        'if [ -f "$dir/stdout-$call.txt" ]; then cat "$dir/stdout-$call.txt"; else cat "$dir/stdout.txt"; fi',
         tail,
         "",
       ].join("\n"),

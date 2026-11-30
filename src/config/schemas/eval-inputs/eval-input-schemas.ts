@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 const EvalReviewerSchema = z.enum(["claude", "oracle", "empty"]);
-const EvalModeSchema = z.enum(["plan", "run", "aggregate"]);
+const EvalModeSchema = z.enum(["plan", "run", "aggregate", "sample", "label", "agree", "rejudge"]);
 export const SlugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
 
 const BlankAsUnsetSchema = z
@@ -12,7 +12,7 @@ const BlankAsUnsetSchema = z
   .transform((value): unknown => (value === undefined || value.trim() === "" ? undefined : value));
 
 const EvalInputObjectSchema = z.object({
-  EVAL_MODE: EvalModeSchema.default("run").describe("`run` reviews cases, `plan` lists the shards of a sharded run, `aggregate` merges the shard reports."),
+  EVAL_MODE: EvalModeSchema.default("run").describe("`run` reviews cases, `plan` lists the shards of a sharded run, `aggregate` merges the shard reports; `sample`, `label`, `agree` and `rejudge` check the judge against human labels."),
   EVAL_CACHE_DIR: z
     .string()
     .min(1)
@@ -36,6 +36,16 @@ const EvalInputObjectSchema = z.object({
       .transform((limit) => (limit === 0 ? undefined : limit))
       .optional(),
   ).describe("Reviews only the first N cases by id; every case when unset or 0."),
+  EVAL_JUDGEMENTS_PATH: z.string().min(1).default("eval/out/judgements.jsonl").describe("The `judgements.jsonl` a run recorded; `sample` draws the pairs to label from it."),
+  EVAL_LABELS_PATH: z.string().min(1).default("eval/labels/judge-pairs.v1.jsonl").describe("The pairs a human labels. They carry no judge verdicts, so labelling stays blind."),
+  EVAL_VERDICTS_PATH: z.string().min(1).default("eval/labels/judge-verdicts.v1.jsonl").describe("The sidecar holding the judge's verdict for each sampled pair; only `agree` reads it."),
+  EVAL_AGREEMENT_PATH: z.string().min(1).default("eval/results/judge-agreement.json").describe("Where `agree` writes its result."),
+  EVAL_REJUDGE_PATH: z.string().min(1).default("eval/results/judge-rejudge.json").describe("Where `rejudge` writes its result."),
+  EVAL_SAMPLE_SEED: z.coerce.number().int().min(0).default(1).describe("Seeds the draw, so the same judgements and seed give the same sample."),
+  EVAL_SAMPLE_SIZE: z.coerce.number().int().min(2).max(500).default(40).describe("How many pairs `sample` draws, about half judged same and half judged different."),
+  EVAL_MIN_HARD_PAIRS: z.coerce.number().int().min(0).default(8).describe("The fewest hard pairs in a sample: same path, within the line window, judged a different defect."),
+  EVAL_AGREEMENT_THRESHOLD: z.coerce.number().min(0).max(1).default(0.9).describe("The raw agreement with the human labels below which `agree` and `rejudge` exit 1."),
+  EVAL_REJUDGE_REPEATS: z.coerce.number().int().min(2).max(10).default(2).describe("How many times `rejudge` judges each pair, so it can measure how often the judge flips its own verdict."),
   EVAL_MAX_PARALLEL: z.coerce.number().int().min(1).max(4).default(1).describe("How many shard jobs run at once. Evals share one subscription, so the default is one."),
   EVAL_SHARD_MAX_RUNS: z.coerce.number().int().min(1).max(100).default(10).describe("The most case reviews one shard job performs; a repeat with more cases is split into chunks."),
   EVAL_EXPECTED_SHARDS: BlankAsUnsetSchema.pipe(z.coerce.number().int().min(1).max(256).optional()).describe("How many shard reports the plan produced; fewer found marks the merged report truncated."),

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { EvalIssue, JudgeVerdict } from "@good-ground-collective/flight-rules/review/eval";
 import type { NewFinding } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
+import type { JudgedFinding } from "#src/eval/models/judged-finding/judged-finding.js";
 import { ExecFileClaudeProcess } from "#src/eval/services/claude-process/claude-process.js";
 import type { CostedJudge } from "#src/eval/services/judge/costed-judge.js";
 import { JudgeFailedError, JudgeUsageLimitError } from "#src/eval/services/judge/judge-errors.js";
@@ -53,6 +54,11 @@ export class ClaudeCliJudge implements CostedJudge {
   }
 
   async judge(issue: EvalIssue, finding: NewFinding): Promise<JudgeVerdict> {
+    return this.judgeFinding(issue, finding);
+  }
+
+  /** Judges a finding known only by what the judge reads, such as one restored from a labelled pair. */
+  async judgeFinding(issue: EvalIssue, finding: JudgedFinding): Promise<JudgeVerdict> {
     const { claudeBin, model, maxTurns, timeoutMs } = this.props;
     const output = await new ExecFileClaudeProcess({ claudeBin }).run({
       args: [
@@ -91,7 +97,7 @@ export class ClaudeCliJudge implements CostedJudge {
     return verdict.data;
   }
 
-  private prompt(issue: EvalIssue, finding: NewFinding): string {
+  private prompt(issue: EvalIssue, finding: JudgedFinding): string {
     const quotedIssue = { id: issue.id, path: issue.path, start_line: issue.start_line, line: issue.line, description: issue.description };
     const quotedFinding = {
       path: finding.path,

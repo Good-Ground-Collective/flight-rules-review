@@ -101,4 +101,31 @@ describe("ProcessEvalEnvironment", () => {
     vi.stubEnv("EVAL_MODE", "deploy");
     expect(evalInput).toThrow(ZodError);
   });
+
+  it("defaults the judge-agreement inputs to a 40-pair sample at 0.90 agreement", () => {
+    expect(evalInput()).toMatchObject({
+      EVAL_JUDGEMENTS_PATH: "eval/out/judgements.jsonl",
+      EVAL_LABELS_PATH: "eval/labels/judge-pairs.v1.jsonl",
+      EVAL_VERDICTS_PATH: "eval/labels/judge-verdicts.v1.jsonl",
+      EVAL_AGREEMENT_PATH: "eval/results/judge-agreement.json",
+      EVAL_SAMPLE_SIZE: 40,
+      EVAL_MIN_HARD_PAIRS: 8,
+      EVAL_AGREEMENT_THRESHOLD: 0.9,
+      EVAL_REJUDGE_REPEATS: 2,
+    });
+  });
+
+  it.each(["sample", "label", "agree", "rejudge"])("accepts %s as a mode", (mode) => {
+    vi.stubEnv("EVAL_MODE", mode);
+    expect(evalInput().EVAL_MODE).toBe(mode);
+  });
+
+  it("rejects a threshold above 1 and a rejudge that repeats once", () => {
+    vi.stubEnv("EVAL_AGREEMENT_THRESHOLD", "1.5");
+    expect(evalInput).toThrow(ZodError);
+
+    vi.stubEnv("EVAL_AGREEMENT_THRESHOLD", "0.9");
+    vi.stubEnv("EVAL_REJUDGE_REPEATS", "1");
+    expect(evalInput).toThrow(ZodError);
+  });
 });
