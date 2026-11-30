@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GitHubError } from "#src/github/services/client/client-errors.js";
 import { FetchGitHubClient } from "#src/github/services/client/client.js";
 
-describe("GitHubClient", () => {
+describe("FetchGitHubClient", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();

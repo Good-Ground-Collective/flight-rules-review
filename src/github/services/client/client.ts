@@ -25,7 +25,7 @@ const FetchGitHubClientPropsSchema = z.object({
 });
 export type FetchGitHubClientProps = z.input<typeof FetchGitHubClientPropsSchema>;
 
-/** The GitHub client backed by `fetch`. */
+/** In dry-run mode every write is replaced by a logged synthetic response, while reads still hit the API. */
 export class FetchGitHubClient implements GitHubClient {
   private readonly props: z.output<typeof FetchGitHubClientPropsSchema>;
   private dryRunId = 9_000_000_000;

@@ -27,6 +27,9 @@ interface PostedReview {
   comments?: { body: string }[];
 }
 
+/** The App identity every wire comment and review in the fake is authored by. */
+export const FAKE_BOT: WireUser = { id: 900, login: "flight-rules-review[bot]", type: "Bot" };
+
 /** Records every write and answers with incrementing ids. */
 export class FakeClient implements GitHubClient {
   writes: { method: string; path: string; body: unknown }[] = [];
@@ -89,14 +92,14 @@ export class FakeClient implements GitHubClient {
   }
 
   private wireComment(id: number, body: string): WireComment {
-    return { id, body, user: { id: 900, login: "flight-rules-review[bot]", type: "Bot" }, ...this.wireUrl(`discussion_r${id}`) };
+    return { id, body, user: FAKE_BOT, ...this.wireUrl(`discussion_r${id}`) };
   }
 
   private wireReview(id: number, posted: PostedReview): WireReview {
     return {
       id,
       body: posted.body,
-      user: { id: 900, login: "flight-rules-review[bot]", type: "Bot" },
+      user: FAKE_BOT,
       commit_id: posted.commit_id,
       state: posted.event,
       ...this.wireUrl(`x${id}`),
