@@ -6,7 +6,7 @@ import type {
   ReviewVerifier,
 } from "@good-ground-collective/flight-rules/review";
 import type { GitHubClient } from "#src/github/services/client/client.js";
-import type { GitHubUser } from "./pull-request.js";
+import type { GitHubUser } from "#src/pull-request/models/wire/pull-request-wire.js";
 
 export interface AuthorityPolicy {
   /** Exact `decision_owner` role → logins; `*` applies to every role without its own entry. */

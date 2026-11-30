@@ -28603,47 +28603,67 @@ var ProcessActionEnvironment = class {
   }
 };
 
-// src/pull-request.ts
-var THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!,$cursor:String){
+// src/pull-request/services/snapshot/pull-snapshot-source.ts
+var GitHubPullSnapshotSourcePropsSchema = external_exports.object({
+  client: external_exports.custom((value) => typeof value === "object" && value !== null),
+  repo: external_exports.string().regex(/^[^/]+\/[^/]+$/).describe("The repository as owner/name.").transform((full) => {
+    const [owner = "", name = ""] = full.split("/");
+    return { full, owner, name };
+  })
+});
+var GitHubPullSnapshotSource = class _GitHubPullSnapshotSource {
+  static threadsQuery = `query($owner:String!,$name:String!,$number:Int!,$cursor:String){
   repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){
     pageInfo{hasNextPage endCursor}
     nodes{id isResolved resolvedBy{login databaseId __typename}
       comments(first:1){nodes{databaseId}}}}}}}`;
-async function loadPull(client, repo, number4) {
-  return client.get(`/repos/${repo}/pulls/${number4}`);
-}
-async function loadSnapshot(client, repo, number4) {
-  const [owner, name] = repo.split("/");
-  const [pull, files, issueComments, reviewComments, reviews] = await Promise.all([
-    loadPull(client, repo, number4),
-    client.paginate(`/repos/${repo}/pulls/${number4}/files`),
-    client.paginate(`/repos/${repo}/issues/${number4}/comments`),
-    client.paginate(`/repos/${repo}/pulls/${number4}/comments`),
-    client.paginate(`/repos/${repo}/pulls/${number4}/reviews`)
-  ]);
-  const threads = [];
-  let cursor = null;
-  do {
-    const page = await client.graphql(THREADS_QUERY, { owner, name, number: number4, cursor });
-    const connection = page.repository.pullRequest.reviewThreads;
-    for (const node2 of connection.nodes)
-      threads.push({
-        id: node2.id,
-        isResolved: node2.isResolved,
-        resolvedBy: node2.resolvedBy && {
-          login: node2.resolvedBy.login,
-          databaseId: node2.resolvedBy.databaseId,
-          type: node2.resolvedBy.__typename
-        },
-        rootCommentId: node2.comments.nodes[0]?.databaseId ?? null
+  props;
+  constructor(props) {
+    this.props = GitHubPullSnapshotSourcePropsSchema.parse(props);
+  }
+  async pull(number4) {
+    return this.props.client.get(`/repos/${this.props.repo.full}/pulls/${number4}`);
+  }
+  async snapshot(number4) {
+    const { client, repo } = this.props;
+    const [pull, files, issueComments, reviewComments, reviews, threads] = await Promise.all([
+      this.pull(number4),
+      client.paginate(`/repos/${repo.full}/pulls/${number4}/files`),
+      client.paginate(`/repos/${repo.full}/issues/${number4}/comments`),
+      client.paginate(`/repos/${repo.full}/pulls/${number4}/comments`),
+      client.paginate(`/repos/${repo.full}/pulls/${number4}/reviews`),
+      this.threads(number4)
+    ]);
+    return { pull, files, issueComments, reviewComments, reviews, threads };
+  }
+  async threads(number4) {
+    const { client, repo } = this.props;
+    const threads = [];
+    let cursor = null;
+    do {
+      const page = await client.graphql(_GitHubPullSnapshotSource.threadsQuery, {
+        owner: repo.owner,
+        name: repo.name,
+        number: number4,
+        cursor
       });
-    cursor = connection.pageInfo.hasNextPage ? connection.pageInfo.endCursor : null;
-  } while (cursor !== null);
-  return { pull, files, issueComments, reviewComments, reviews, threads };
-}
-function isHuman(user) {
-  return user !== null && user.type === "User";
-}
+      const connection = page.repository.pullRequest.reviewThreads;
+      for (const node2 of connection.nodes)
+        threads.push({
+          id: node2.id,
+          isResolved: node2.isResolved,
+          resolvedBy: node2.resolvedBy && {
+            login: node2.resolvedBy.login,
+            databaseId: node2.resolvedBy.databaseId,
+            type: node2.resolvedBy.__typename
+          },
+          rootCommentId: node2.comments.nodes[0]?.databaseId ?? null
+        });
+      cursor = connection.pageInfo.hasNextPage ? connection.pageInfo.endCursor : null;
+    } while (cursor !== null);
+    return threads;
+  }
+};
 
 // src/recover.ts
 var SUMMARY_MARKER = "<!-- flight-rules-review:summary -->";
@@ -28756,9 +28776,7 @@ export {
   GitHubError,
   FetchGitHubClient,
   ProcessActionEnvironment,
-  loadPull,
-  loadSnapshot,
-  isHuman,
+  GitHubPullSnapshotSource,
   SUMMARY_MARKER,
   recoverState,
   strictProblems,

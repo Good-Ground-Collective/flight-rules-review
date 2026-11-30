@@ -1,4 +1,4 @@
-import type { PullFile } from "./pull-request.js";
+import type { PullFile } from "#src/pull-request/models/wire/pull-request-wire.js";
 
 /** Right-side line numbers GitHub accepts for an inline comment, one ordered list of lines per hunk. */
 export interface FileHunks {

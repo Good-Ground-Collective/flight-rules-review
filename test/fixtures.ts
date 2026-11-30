@@ -1,6 +1,6 @@
 import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import type { FindingRecord } from "@good-ground-collective/flight-rules/review";
-import type { PullSnapshot } from "../src/pull-request.js";
+import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
 
 export const HEAD = "a".repeat(40);
 export const BOT = { id: 900, login: "flight-rules-review[bot]", type: "Bot" };

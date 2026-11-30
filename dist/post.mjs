@@ -6,15 +6,14 @@ import {
   FlightRulesExtensionSchema,
   GitHubError,
   GitHubHeadChecks,
+  GitHubPullSnapshotSource,
   JsonReviewCodec,
   ProcessActionEnvironment,
   SUMMARY_MARKER,
   checksGreen,
-  loadPull,
-  loadSnapshot,
   reviewContract,
   strictProblems
-} from "./chunks/chunk-J6CJFUBA.mjs";
+} from "./chunks/chunk-AOKGS2CL.mjs";
 
 // src/post.ts
 import { appendFileSync, readFileSync as readFileSync2 } from "node:fs";
@@ -562,6 +561,7 @@ async function main() {
     dryRun: input.DRY_RUN,
     log
   });
+  const pulls = new GitHubPullSnapshotSource({ client, repo });
   const gathered = JSON.parse(readFileSync2(join(input.OUT_DIR, "gather-state.json"), "utf8"));
   if (gathered.skipReason !== "") {
     log(`No review posted: ${gathered.skipReason}`);
@@ -592,7 +592,7 @@ async function main() {
             client,
             repo,
             prNumber: gathered.prNumber,
-            prAuthorId: (await loadPull(client, repo, gathered.prNumber)).user.id,
+            prAuthorId: (await pulls.pull(gathered.prNumber)).user.id,
             policy: gathered.policy
           })
         });
@@ -606,12 +606,12 @@ async function main() {
       }
     }
   }
-  const current = await loadPull(client, repo, gathered.prNumber);
+  const current = await pulls.pull(gathered.prNumber);
   if (current.head.sha !== headSha) {
     log(`::notice::PR head moved from ${headSha.slice(0, 7)} to ${current.head.sha.slice(0, 7)}; discarding this stale pass`);
     return 0;
   }
-  const snapshot = await loadSnapshot(client, repo, gathered.prNumber);
+  const snapshot = await pulls.snapshot(gathered.prNumber);
   const result = await publish({
     client,
     repo,
@@ -667,7 +667,7 @@ async function main() {
     for (const problem of unresolved) log(`::warning::${problem}`);
   }
   if (gated === "APPROVED") {
-    const latest = await loadPull(client, repo, gathered.prNumber);
+    const latest = await pulls.pull(gathered.prNumber);
     if (latest.head.sha !== headSha) {
       problems.push("the PR head moved before the final gate review");
     } else {

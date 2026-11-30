@@ -10,7 +10,7 @@ import { gateExitCode } from "./gate.js";
 import { FetchGitHubClient } from "#src/github/services/client/client.js";
 import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { activeChangesRequested, publish, resolveThreads } from "./publish.js";
-import { loadPull, loadSnapshot } from "./pull-request.js";
+import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import { FlightRulesExtensionSchema, strictProblems } from "./strict.js";
 import { informationalEntries, renderSummary, type PublishedRecord } from "./summary.js";
 
@@ -25,6 +25,7 @@ async function main(): Promise<number> {
     dryRun: input.DRY_RUN,
     log,
   });
+  const pulls = new GitHubPullSnapshotSource({ client, repo });
   const gathered = JSON.parse(readFileSync(join(input.OUT_DIR, "gather-state.json"), "utf8")) as GatherState;
   if (gathered.skipReason !== "") {
     log(`No review posted: ${gathered.skipReason}`);
@@ -56,7 +57,7 @@ async function main(): Promise<number> {
             client,
             repo,
             prNumber: gathered.prNumber,
-            prAuthorId: (await loadPull(client, repo, gathered.prNumber)).user.id,
+            prAuthorId: (await pulls.pull(gathered.prNumber)).user.id,
             policy: gathered.policy,
           }),
         });
@@ -72,12 +73,12 @@ async function main(): Promise<number> {
   }
 
   // Per-PR serialization is the caller's concurrency group; still never write against a moved head.
-  const current = await loadPull(client, repo, gathered.prNumber);
+  const current = await pulls.pull(gathered.prNumber);
   if (current.head.sha !== headSha) {
     log(`::notice::PR head moved from ${headSha.slice(0, 7)} to ${current.head.sha.slice(0, 7)}; discarding this stale pass`);
     return 0;
   }
-  const snapshot = await loadSnapshot(client, repo, gathered.prNumber);
+  const snapshot = await pulls.snapshot(gathered.prNumber);
   const result = await publish({
     client,
     repo,
@@ -137,7 +138,7 @@ async function main(): Promise<number> {
     for (const problem of unresolved) log(`::warning::${problem}`);
   }
   if (gated === "APPROVED") {
-    const latest = await loadPull(client, repo, gathered.prNumber);
+    const latest = await pulls.pull(gathered.prNumber);
     if (latest.head.sha !== headSha) {
       problems.push("the PR head moved before the final gate review");
     } else {
