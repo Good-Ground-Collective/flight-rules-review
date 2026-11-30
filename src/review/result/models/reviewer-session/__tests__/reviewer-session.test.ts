@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { RepositoryDist } from "#src/review/__tests__/fixtures/repository-dist.js";
 import { REVIEWER_ALLOWED_TOOLS, REVIEWER_DISALLOWED_TOOLS } from "#src/review/result/models/reviewer-session/reviewer-session.js";
-import { RepositoryDist } from "#src/review/result/services/strict-mode/__tests__/fixtures/repository-dist.js";
 
 describe("reviewer session tool lists", () => {
   const action = readFileSync(join(dirname(new RepositoryDist().path), "action.yml"), "utf8");

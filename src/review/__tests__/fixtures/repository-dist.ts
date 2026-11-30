@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { RepositoryRootNotFoundError } from "#src/review/result/services/strict-mode/__tests__/fixtures/repository-root-errors.js";
+import { RepositoryRootNotFoundError } from "#src/review/__tests__/fixtures/repository-root-errors.js";
 
 export class RepositoryDist {
   readonly path = join(this.findRepositoryRoot(import.meta.dirname), "dist");

@@ -1,8 +1,8 @@
 import { z } from "zod";
-import type { WorkspaceGit } from "#src/action-steps/services/context-gathering/workspace-git.js";
 import type { ChangeSet } from "#src/pull-request/models/change-set/change-set.js";
 import type { PullFile } from "#src/pull-request/models/wire/pull-request-wire.js";
 import { MalformedDiffStatError, UnknownChangeStatusError } from "#src/pull-request/services/git-changes/git-change-set-errors.js";
+import type { WorkspaceGit } from "#src/pull-request/services/workspace-git/workspace-git.js";
 
 export interface ChangeSetRequest {
   mergeBase: string;

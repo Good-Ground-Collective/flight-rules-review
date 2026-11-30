@@ -6,13 +6,13 @@ import type { HistoricGather } from "#src/action-steps/models/historic-gather/hi
 import { GitChangeHistory } from "#src/action-steps/services/context-gathering/change-history.js";
 import { ReviewerContextFiles, type ContextFiles } from "#src/action-steps/services/context-gathering/context-files.js";
 import { WorkspaceHeadMismatchError } from "#src/action-steps/services/context-gathering/gather-errors.js";
-import { LocalWorkspaceGit, type WorkspaceGit } from "#src/action-steps/services/context-gathering/workspace-git.js";
-import { HistoricChecksUnavailableError, HistoricMissingCommitError } from "#src/action-steps/services/historic-gathering/historic-gather-errors.js";
+import { HistoricMissingCommitError } from "#src/action-steps/services/historic-gathering/historic-gather-errors.js";
 import { reviewerPrompt } from "#src/action-steps/services/prompt-rendering/reviewer-prompt.js";
 import { decisionAuthority } from "#src/authority/services/decision-authority/decision-authority.js";
 import { checksFile } from "#src/ci/services/checks-file/checks-file.js";
 import type { ChangeSet } from "#src/pull-request/models/change-set/change-set.js";
 import { LocalGitChangeSet } from "#src/pull-request/services/git-changes/git-change-set.js";
+import { LocalWorkspaceGit, type WorkspaceGit } from "#src/pull-request/services/workspace-git/workspace-git.js";
 import { strictMode } from "#src/review/result/services/strict-mode/strict-mode.js";
 
 /** Gathers the reviewer's context for a recorded head and base straight from git, with no pull request and no GitHub access. */
@@ -78,7 +78,7 @@ export class GitHistoricReviewContextGatherer implements HistoricReviewContextGa
   private verifyCheckout(git: WorkspaceGit): void {
     const { baseSha, headSha } = this.props;
     if (git.run(["rev-parse", "HEAD"]) !== headSha) throw new WorkspaceHeadMismatchError({ headSha });
-    if (!git.hasCommit(baseSha)) throw new HistoricMissingCommitError({ sha: baseSha, role: "base" });
+    if (!git.hasCommit(baseSha)) throw new HistoricMissingCommitError({ sha: baseSha });
   }
 
   private writeReviewPolicy(files: ContextFiles, changes: ChangeSet): { charters: string[]; tierA: string[] } {
@@ -121,7 +121,7 @@ export class GitHistoricReviewContextGatherer implements HistoricReviewContextGa
         previousFilename: file.previous_filename,
       })),
     });
-    files.writeChecks(checksFile.build(new HistoricChecksUnavailableError(), headSha, new Date().toISOString()));
+    files.writeChecks(checksFile.notCollected("this review covers a recorded head, not a live pull request", headSha, new Date().toISOString()));
     files.writeAuthority({ policyDescription: decisionAuthority.describePolicy({ owners: {}, requireMapping: true }, "unknown"), commenters: [] });
   }
 }

@@ -6,7 +6,7 @@ import {
   WorkspaceHeadMismatchError,
   checksFile,
   reviewerPrompt
-} from "./chunks/chunk-6XGR6WSG.mjs";
+} from "./chunks/chunk-CGBVGWXI.mjs";
 import {
   reviewValidator,
   transcriptReader,
@@ -354,18 +354,12 @@ import { mkdirSync as mkdirSync2 } from "node:fs";
 import { join as join4 } from "node:path";
 
 // src/action-steps/services/historic-gathering/historic-gather-errors.ts
-var HistoricMissingCommitErrorPropsSchema = external_exports.object({ sha: external_exports.string(), role: external_exports.enum(["base", "head"]) });
+var HistoricMissingCommitErrorPropsSchema = external_exports.object({ sha: external_exports.string() });
 var HistoricMissingCommitError = class extends Error {
   constructor(props) {
-    const { sha, role } = HistoricMissingCommitErrorPropsSchema.parse(props);
-    super(`the recorded ${role} commit ${sha} is not in the workspace; clone the repository with its full history`);
+    const { sha } = HistoricMissingCommitErrorPropsSchema.parse(props);
+    super(`the recorded base commit ${sha} is not in the workspace; clone the repository with its full history`);
     this.name = "HistoricMissingCommitError";
-  }
-};
-var HistoricChecksUnavailableError = class extends Error {
-  constructor() {
-    super("CI results are not collected when reviewing a recorded head");
-    this.name = "HistoricChecksUnavailableError";
   }
 };
 
@@ -489,7 +483,7 @@ var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
   verifyCheckout(git) {
     const { baseSha, headSha } = this.props;
     if (git.run(["rev-parse", "HEAD"]) !== headSha) throw new WorkspaceHeadMismatchError({ headSha });
-    if (!git.hasCommit(baseSha)) throw new HistoricMissingCommitError({ sha: baseSha, role: "base" });
+    if (!git.hasCommit(baseSha)) throw new HistoricMissingCommitError({ sha: baseSha });
   }
   writeReviewPolicy(files, changes) {
     const { kitHome, workspace, baseSha, contextPath } = this.props;
@@ -528,7 +522,7 @@ var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
         previousFilename: file.previous_filename
       }))
     });
-    files.writeChecks(checksFile.build(new HistoricChecksUnavailableError(), headSha, (/* @__PURE__ */ new Date()).toISOString()));
+    files.writeChecks(checksFile.notCollected("this review covers a recorded head, not a live pull request", headSha, (/* @__PURE__ */ new Date()).toISOString()));
     files.writeAuthority({ policyDescription: decisionAuthority.describePolicy({ owners: {}, requireMapping: true }, "unknown"), commenters: [] });
   }
 };

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ChangeHistoryInput } from "#src/action-steps/services/context-gathering/context-files.js";
-import type { WorkspaceGit } from "#src/action-steps/services/context-gathering/workspace-git.js";
 import type { PullFile } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { WorkspaceGit } from "#src/pull-request/services/workspace-git/workspace-git.js";
 
 export interface ChangeHistoryRequest {
   mergeBase: string;

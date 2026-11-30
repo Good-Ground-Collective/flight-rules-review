@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { RepositoryDist } from "./fixtures/repository-dist.js";
-import { StrictCoverage } from "./fixtures/strict-coverage.js";
+import { RepositoryDist } from "#src/review/__tests__/fixtures/repository-dist.js";
 import { strictMode } from "#src/review/result/services/strict-mode/strict-mode.js";
+import { StrictCoverage } from "./fixtures/strict-coverage.js";
 
 describe("FlightRulesStrictMode", () => {
   const coverage = new StrictCoverage().coverage;

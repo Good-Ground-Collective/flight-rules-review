@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import { LocalWorkspaceGit } from "#src/action-steps/services/context-gathering/workspace-git.js";
 import type { EvalInput } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
@@ -19,6 +18,7 @@ import { ClaudeReviewSource } from "#src/eval/services/review-sources/claude-rev
 import { EmptyReviewSource } from "#src/eval/services/review-sources/empty-review-source.js";
 import { OracleReviewSource } from "#src/eval/services/review-sources/oracle-review-source.js";
 import type { ReviewSource } from "#src/eval/services/review-sources/review-source.js";
+import { LocalWorkspaceGit } from "#src/pull-request/services/workspace-git/workspace-git.js";
 
 const EnvironmentEvalCommandPropsSchema = z.object({
   environment: z.custom<EvalEnvironment>((value) => typeof value === "object" && value !== null).describe("Where the evaluation's inputs come from."),
