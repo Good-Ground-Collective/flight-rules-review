@@ -1,7 +1,10 @@
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { ReviewEvalScorer } from "@good-ground-collective/flight-rules/review/eval";
 import { z } from "zod";
 import type { BuiltCase } from "#src/eval/models/built-case/built-case.js";
 import type { EvalCaseRun, EvalReport, EvalReportMeta, EvalStopReason } from "#src/eval/models/eval-report/eval-report.js";
+import { EvalReportWireSchema } from "#src/eval/schemas/eval-report/eval-report-schema.js";
 import { reportAssembler } from "#src/eval/reporting/services/report-assembler/report-assembler.js";
 import type { PlantedCaseBuilder } from "#src/eval/services/case-builder/planted-case-builder.js";
 import type { CaseContextGatherer } from "#src/eval/services/case-gathering/case-context-gatherer.js";
@@ -26,13 +29,18 @@ const OfflineEvalRunnerPropsSchema = z.object({
     .positive()
     .optional()
     .describe("No new review starts once the sessions and judge calls so far have cost this much. A session that timed out or ended with no result message reports no cost and is not counted."),
+  reportFile: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Where the report is saved after every case and again at the end, so a run that is cancelled or times out leaves a partial report marked interrupted."),
   meta: z.custom<Omit<EvalReportMeta, "truncated" | "stopReason">>((value) => typeof value === "object" && value !== null).describe("What the run was configured with."),
 });
 export type OfflineEvalRunnerProps = z.input<typeof OfflineEvalRunnerPropsSchema>;
 
 /** Reviews planted cases offline and scores the reviews; nothing is posted and no GitHub client exists. */
 export interface EvalRunner {
-  /** Cases are reviewed one repeat at a time, so a truncated run still has complete repeats to compare. */
+  /** Cases are reviewed one repeat at a time, so a truncated run has complete repeats to compare and at most one incomplete repeat, which the noise floor ignores. */
   run(): Promise<EvalReport>;
 }
 
@@ -41,7 +49,9 @@ export interface EvalRunner {
  * judge. A review that cannot be validated, and a run that Claude refused for usage, are reported as invalid and never
  * scored as an empty review. A usage limit also stops the run; so does reaching the cost cap, and either marks the report truncated.
  * The cap counts the reported cost of every session, valid or invalid, plus the judge's reported cost. A session that timed out or
- * ended with no result message reports no cost, so that cost is unknown and is not counted.
+ * ended with no result message reports no cost, so that cost is unknown and is not counted. A valid run whose result message
+ * reports no cost or no duration is flagged unknown rather than recorded as zero.
+ * Repeats run in order, so a stopped run ends partway through its last repeat; the noise floor leaves that incomplete repeat out.
  */
 export class OfflineEvalRunner implements EvalRunner {
   private readonly props: z.output<typeof OfflineEvalRunnerPropsSchema>;
@@ -68,11 +78,24 @@ export class OfflineEvalRunner implements EvalRunner {
         cases.push(outcome.entry);
         costUsd += outcome.costUsd;
         if (outcome.entry.usageLimit !== undefined) stopReason = "usage-limit";
+        if (stopReason === undefined) this.save(reportAssembler.assemble({ cases, meta: this.props.meta, stopReason: "interrupted" }));
       }
       if (stopReason !== undefined) break;
     }
 
-    return reportAssembler.assemble({ cases, meta: this.props.meta, stopReason });
+    const report = reportAssembler.assemble({ cases, meta: this.props.meta, stopReason });
+    this.save(report);
+    return report;
+  }
+
+  private save(report: EvalReport): void {
+    const { reportFile } = this.props;
+    if (reportFile === undefined) return;
+
+    mkdirSync(dirname(reportFile), { recursive: true });
+    const partial = `${reportFile}.partial`;
+    writeFileSync(partial, `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}\n`);
+    renameSync(partial, reportFile);
   }
 
   private async review(caseId: string, run: number): Promise<{ entry: EvalCaseRun; costUsd: number }> {
@@ -90,13 +113,21 @@ export class OfflineEvalRunner implements EvalRunner {
     this.props.judge.enterCase({ dataset: base.dataset, caseId, run });
 
     try {
-      const score = await this.scorer.score(plantedCase.eval, attempt.review, { cost_usd: attempt.costUsd, duration_ms: attempt.durationMs });
-      return { entry: { ...base, valid: true, problems: [], proposedOutcome: attempt.review.outcome, score }, costUsd: attempt.costUsd };
+      const score = await this.scorer.score(plantedCase.eval, attempt.review, { cost_usd: attempt.costUsd ?? 0, duration_ms: attempt.durationMs ?? 0 });
+      this.props.judge.commitCase();
+      return { entry: { ...base, valid: true, problems: [], ...this.unknownFlags(attempt), proposedOutcome: attempt.review.outcome, score }, costUsd: attempt.costUsd ?? 0 };
     } catch (error) {
-      if (error instanceof JudgeUsageLimitError) return { entry: this.invalid(base, [error.message], error.usageLimit), costUsd: attempt.costUsd };
-      if (error instanceof JudgeFailedError) return { entry: this.invalid(base, [error.message], undefined), costUsd: attempt.costUsd };
+      if (error instanceof JudgeUsageLimitError) return { entry: this.invalid(base, [error.message], error.usageLimit), costUsd: attempt.costUsd ?? 0 };
+      if (error instanceof JudgeFailedError) return { entry: this.invalid(base, [error.message], undefined), costUsd: attempt.costUsd ?? 0 };
       throw error;
     }
+  }
+
+  private unknownFlags(attempt: { costUsd?: number; durationMs?: number }): Pick<EvalCaseRun, "costUnknown" | "durationUnknown"> {
+    return {
+      ...(attempt.costUsd === undefined ? { costUnknown: true } : {}),
+      ...(attempt.durationMs === undefined ? { durationUnknown: true } : {}),
+    };
   }
 
   private invalid(base: Pick<EvalCaseRun, "dataset" | "caseId" | "run" | "reviewer">, problems: string[], usageLimit: UsageLimit | undefined): EvalCaseRun {

@@ -64,6 +64,6 @@ export class DirectoryAggregateEvalCommand implements EvalCommand {
     if (truncated) process.stdout.write(`::warning title=Evaluation truncated::stopped at ${stopReason ?? "unknown"}; the figures are partial\n`);
     process.stdout.write(`Merged ${merged.receivedShards} shards (${merged.missingShards} missing), ${merged.report.cases.length} runs, ${merged.report.invalidRuns} invalid, ${state}. Metrics: ${join(outDir, "metrics.json")}\n`);
 
-    return merged.missingShards > 0 || stopReason === "usage-limit" ? 1 : 0;
+    return merged.missingShards > 0 || stopReason === "usage-limit" || stopReason === "interrupted" ? 1 : 0;
   }
 }

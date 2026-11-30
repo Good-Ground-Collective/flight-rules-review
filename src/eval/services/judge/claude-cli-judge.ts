@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EvalIssue, JudgeVerdict } from "@good-ground-collective/flight-rules/review/eval";
 import type { NewFinding } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
 import type { JudgedFinding } from "#src/eval/models/judged-finding/judged-finding.js";
-import { ExecFileClaudeProcess } from "#src/eval/services/claude-process/claude-process.js";
+import { ExecFileClaudeProcess, type ClaudeRunOutput } from "#src/eval/services/claude-process/claude-process.js";
 import type { CostedJudge } from "#src/eval/services/judge/costed-judge.js";
 import { JudgeFailedError, JudgeUsageLimitError } from "#src/eval/services/judge/judge-errors.js";
 import { REVIEWER_ALLOWED_TOOLS, REVIEWER_DISALLOWED_TOOLS } from "#src/review/result/models/reviewer-session/reviewer-session.js";
@@ -12,14 +13,28 @@ import { usageLimitDetector } from "#src/review/result/services/usage-limit/usag
 
 const JudgeVerdictSchema = z.object({ same: z.boolean(), reason: z.string() });
 
-const JudgeEnvelopeSchema = z.string().transform((text, context) => {
-  try {
-    return z.record(z.string(), z.unknown()).parse(JSON.parse(text));
-  } catch {
-    context.issues.push({ code: "custom", message: "the judge printed no JSON result", input: text });
-    return z.NEVER;
-  }
-});
+/**
+ * The text a judge call printed, decoded in one pass: the result message itself (for the usage-limit check), the cost it
+ * reports and the verdict it carries. A cost that is not a non-negative number and an output that is not a verdict decode
+ * as absent.
+ */
+const JudgeResultSchema = z
+  .string()
+  .transform((text, context) => {
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      context.issues.push({ code: "custom", message: "the judge printed no JSON result", input: text });
+      return z.NEVER;
+    }
+  })
+  .pipe(
+    z.looseObject({
+      total_cost_usd: z.number().nonnegative().optional().catch(undefined),
+      structured_output: JudgeVerdictSchema.optional().catch(undefined),
+    }),
+  )
+  .transform((message) => ({ message, costUsd: message.total_cost_usd, verdict: message.structured_output }));
 
 const ClaudeCliJudgePropsSchema = z.object({
   claudeBin: z.string().min(1),
@@ -31,7 +46,8 @@ const ClaudeCliJudgePropsSchema = z.object({
 export type ClaudeCliJudgeProps = z.input<typeof ClaudeCliJudgePropsSchema>;
 
 /**
- * Asks Claude, with every tool disallowed, whether a review finding describes the same defect as a known issue. It adds up
+ * Asks Claude, with every tool disallowed, whether a review finding describes the same defect as a known issue. Each call
+ * runs from a new empty temporary directory, so no repository settings or CLAUDE.md file can reach the judge. It adds up
  * the cost its result messages report; a call that timed out or printed no result message is not counted.
  */
 export class ClaudeCliJudge implements CostedJudge {
@@ -59,8 +75,8 @@ export class ClaudeCliJudge implements CostedJudge {
 
   /** Judges a finding known only by what the judge reads, such as one restored from a labelled pair. */
   async judgeFinding(issue: EvalIssue, finding: JudgedFinding): Promise<JudgeVerdict> {
-    const { claudeBin, model, maxTurns, timeoutMs } = this.props;
-    const output = await new ExecFileClaudeProcess({ claudeBin }).run({
+    const { model, maxTurns, timeoutMs } = this.props;
+    const output = await this.runInEmptyDirectory({
       args: [
         "-p",
         "--output-format",
@@ -83,18 +99,25 @@ export class ClaudeCliJudge implements CostedJudge {
     });
     if (output.timedOut) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge call outlived its wall-clock limit" });
 
-    const envelope = JudgeEnvelopeSchema.safeParse(output.stdout);
-    if (!envelope.success) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge printed no JSON result" });
+    const result = JudgeResultSchema.safeParse(output.stdout);
+    if (!result.success) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge printed no JSON result" });
 
-    const cost = z.number().nonnegative().safeParse(envelope.data.total_cost_usd);
-    if (cost.success) this.spent += cost.data;
+    this.spent += result.data.costUsd ?? 0;
 
-    const usageLimit = usageLimitDetector.detect([envelope.data]);
+    const usageLimit = usageLimitDetector.detect([result.data.message]);
     if (usageLimit !== undefined) throw new JudgeUsageLimitError({ issueId: issue.id, usageLimit });
 
-    const verdict = JudgeVerdictSchema.safeParse(envelope.data.structured_output);
-    if (!verdict.success) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge returned no {same, reason} output" });
-    return verdict.data;
+    if (result.data.verdict === undefined) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge returned no {same, reason} output" });
+    return result.data.verdict;
+  }
+
+  private async runInEmptyDirectory(request: { args: string[]; stdin: string; timeoutMs: number }): Promise<ClaudeRunOutput> {
+    const cwd = mkdtempSync(join(tmpdir(), "flight-rules-judge-"));
+    try {
+      return await new ExecFileClaudeProcess({ claudeBin: this.props.claudeBin }).run({ ...request, cwd });
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   }
 
   private prompt(issue: EvalIssue, finding: JudgedFinding): string {

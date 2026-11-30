@@ -11,6 +11,10 @@ export interface EvalCaseRun {
   /** False when the run could not be scored; such a run has no `score` and is left out of every aggregate. */
   valid: boolean;
   problems: string[];
+  /** True when the session reported no cost. The score's `cost_usd` is then a placeholder and the run is left out of the cost aggregates. */
+  costUnknown?: boolean;
+  /** True when the session reported no duration. The score's `duration_ms` is then a placeholder and the run is left out of the duration aggregates. */
+  durationUnknown?: boolean;
   usageLimit?: UsageLimit;
   /** The outcome the reviewer proposed. It is not planned against GitHub evidence, so it is not the outcome a live pass would reach. */
   proposedOutcome?: string;
@@ -28,12 +32,16 @@ export interface DatasetNoiseFloor {
   meanCaseSd?: number;
 }
 
-/** Why a report stops short of every selected case and repeat. */
-export type EvalStopReason = "cost-cap" | "usage-limit" | "missing-shards";
+/**
+ * Why a report stops short of every selected case and repeat. `interrupted` marks a report saved while its run was still
+ * going: it is what remains when the process is cancelled or times out.
+ */
+export type EvalStopReason = "cost-cap" | "usage-limit" | "missing-shards" | "interrupted";
 
 export interface EvalReportMeta {
   reviewer: string;
-  model: string;
+  /** The reviewer model; absent for the oracle and empty reviewers, which run no model. */
+  model?: string;
   judgeModel: string;
   judgePromptSha256: string;
   reviewerPromptSha256: string;

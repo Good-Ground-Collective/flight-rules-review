@@ -1,3 +1,5 @@
+import { existsSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { FakeClaudeBinary } from "#src/eval/__tests__/fixtures/fake-claude-binary.js";
@@ -61,6 +63,18 @@ describe("ClaudeCliJudge", () => {
     expect(valueOf("--model")).toBe("judge-model");
     expect(JSON.parse(valueOf("--json-schema") ?? "")).toMatchObject({ required: ["same", "reason"] });
     expect(args).not.toContain("--bare");
+  });
+
+  it("runs from an empty temporary directory that is removed afterwards", async () => {
+    const { claudeBin, judge } = judgeFor(JSON.stringify({ type: "result", structured_output: { same: false, reason: "Different." } }));
+
+    await judge.judge(issue, finding);
+
+    const directory = fake.workingDirectory(claudeBin);
+    expect(directory.startsWith(realpathSync(tmpdir()))).toBe(true);
+    expect(directory).not.toBe(realpathSync(process.cwd()));
+    expect(fake.workingDirectoryEntries(claudeBin)).toEqual([]);
+    expect(existsSync(directory)).toBe(false);
   });
 
   it("quotes the issue and the finding as JSON data in the rendered prompt", async () => {

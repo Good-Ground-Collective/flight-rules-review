@@ -17,7 +17,7 @@ export interface ShardReportMerger {
   /**
    * Concatenates every shard's runs and recomputes each dataset's aggregate and noise floor from them, so datasets are
    * never blended and the figures never average the shards' own aggregates. The merged report is truncated when any shard
-   * was or any planned shard is missing, naming the usage limit before missing shards before the cost cap. Throws
+   * was or any planned shard is missing, naming the usage limit, then missing shards, then an interrupted shard, then the cost cap. Throws
    * `ShardConfigurationMismatchError` when shards ran with different settings and `DuplicateShardRunError` when a run appears twice.
    */
   merge(request: ShardMergeRequest): EvalReport;
@@ -28,7 +28,7 @@ export class ConcatenatingShardReportMerger implements ShardReportMerger {
     const { reports, missingShards } = ShardMergeRequestSchema.parse(request);
     const meta = {
       reviewer: this.agreedValue(reports, "reviewer"),
-      model: this.agreedValue(reports, "model"),
+      model: this.agreedModel(reports),
       judgeModel: this.agreedValue(reports, "judgeModel"),
       judgePromptSha256: this.agreedValue(reports, "judgePromptSha256"),
       reviewerPromptSha256: this.agreedValue(reports, "reviewerPromptSha256"),
@@ -39,11 +39,18 @@ export class ConcatenatingShardReportMerger implements ShardReportMerger {
     return reportAssembler.assemble({ cases: this.mergedCases(reports), meta, stopReason: this.stopReason(reports, missingShards) });
   }
 
-  private agreedValue(reports: readonly EvalReport[], field: Exclude<keyof EvalReportMeta, "truncated" | "stopReason">): string {
+  private agreedValue(reports: readonly EvalReport[], field: Exclude<keyof EvalReportMeta, "model" | "truncated" | "stopReason">): string {
     const values = [...new Set(reports.map((report) => report.meta[field]))];
     if (values.length > 1) throw new ShardConfigurationMismatchError({ field, values });
 
     return values[0] ?? "";
+  }
+
+  private agreedModel(reports: readonly EvalReport[]): string | undefined {
+    const values = [...new Set(reports.map((report) => report.meta.model))];
+    if (values.length > 1) throw new ShardConfigurationMismatchError({ field: "model", values: values.map((value) => value ?? "not used") });
+
+    return values[0];
   }
 
   private mergedCases(reports: readonly EvalReport[]): EvalCaseRun[] {
@@ -62,6 +69,7 @@ export class ConcatenatingShardReportMerger implements ShardReportMerger {
     const reasons = reports.flatMap((report) => (report.meta.stopReason === undefined ? [] : [report.meta.stopReason]));
     if (reasons.includes("usage-limit")) return "usage-limit";
     if (reasons.includes("missing-shards") || missingShards > 0) return "missing-shards";
+    if (reasons.includes("interrupted")) return "interrupted";
     if (reasons.includes("cost-cap")) return "cost-cap";
 
     return undefined;

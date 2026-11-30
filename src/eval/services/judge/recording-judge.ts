@@ -17,13 +17,15 @@ const RecordingJudgePropsSchema = z.object({
 export type RecordingJudgeProps = z.input<typeof RecordingJudgePropsSchema>;
 
 /**
- * Passes each judgement through to another judge and appends the verdict to `judgements.jsonl` so a score can be audited
- * and a sample of its pairs can be labelled by a human. Each line carries the case, the full issue and finding, and the
- * judge that decided.
+ * Passes each judgement through to another judge and keeps the verdicts in `judgements.jsonl` so a score can be audited
+ * and a sample of its pairs can be labelled by a human. Each line carries the case and repeat, the full issue and finding,
+ * and the judge that decided. A case's lines are appended only when `commitCase` confirms the run was scored, so a run
+ * invalidated by a judge failure leaves no verdicts behind.
  */
 export class RecordingJudge implements RecordedJudge {
   private readonly props: z.output<typeof RecordingJudgePropsSchema>;
   private current: JudgementCase | undefined;
+  private pending: string[] = [];
 
   constructor(props: RecordingJudgeProps) {
     this.props = RecordingJudgePropsSchema.parse(props);
@@ -31,6 +33,15 @@ export class RecordingJudge implements RecordedJudge {
 
   enterCase(origin: JudgementCase): void {
     this.current = origin;
+    this.pending = [];
+  }
+
+  commitCase(): void {
+    if (this.pending.length === 0) return;
+
+    mkdirSync(dirname(this.props.file), { recursive: true });
+    appendFileSync(this.props.file, this.pending.join(""));
+    this.pending = [];
   }
 
   spentUsd(): number {
@@ -42,7 +53,6 @@ export class RecordingJudge implements RecordedJudge {
 
     const verdict = await this.props.judge.judge(issue, finding);
 
-    mkdirSync(dirname(this.props.file), { recursive: true });
     const line = JudgementLineWireSchema.parse({
       ...this.current,
       issueId: issue.id,
@@ -61,7 +71,7 @@ export class RecordingJudge implements RecordedJudge {
       judgeModel: this.props.judgeModel,
       judgePromptSha256: this.props.judgePromptSha256,
     });
-    appendFileSync(this.props.file, `${JSON.stringify(line)}\n`);
+    this.pending.push(`${JSON.stringify(line)}\n`);
     return verdict;
   }
 }

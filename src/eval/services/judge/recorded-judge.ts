@@ -10,6 +10,12 @@ export interface JudgementCase {
 
 /** A costed judge that files every verdict under the case and repeat being scored. */
 export interface RecordedJudge extends CostedJudge {
-  /** Files the verdicts that follow under this case and repeat, until the next call. */
+  /**
+   * Files the verdicts that follow under this case and repeat, until the next call. Verdicts of the previous case that
+   * were never committed are dropped.
+   */
   enterCase(origin: JudgementCase): void;
+
+  /** Keeps the verdicts given since `enterCase`: the run they belong to was scored, so none of them is from an invalidated run. */
+  commitCase(): void;
 }

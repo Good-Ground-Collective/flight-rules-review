@@ -1,7 +1,10 @@
 import { z } from "zod";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
 
-/** The report as `eval-report.json` holds it: other tools read the file, so its keys are snake_case. */
+/**
+ * The report as `eval-report.json` holds it: other tools read the file, so its keys are snake_case. A run whose cost or
+ * duration is unknown has no `cost_usd` or `duration_ms` in its score, and `meta.model` is absent for reviewers that run no model.
+ */
 export const EvalReportWireSchema = z
   .custom<EvalReport>((value) => typeof value === "object" && value !== null)
   .transform((report) => ({
@@ -17,7 +20,14 @@ export const EvalReportWireSchema = z
           ? undefined
           : { resets_at: run.usageLimit.resetsAt?.toISOString(), reset_text: run.usageLimit.resetText, limit_type: run.usageLimit.limitType },
       proposed_outcome: run.proposedOutcome,
-      score: run.score,
+      score:
+        run.score === undefined
+          ? undefined
+          : {
+              ...run.score,
+              cost_usd: run.costUnknown === true ? undefined : run.score.cost_usd,
+              duration_ms: run.durationUnknown === true ? undefined : run.score.duration_ms,
+            },
     })),
     aggregate: report.aggregate,
     noise_floor: report.noiseFloor.map((floor) => ({
