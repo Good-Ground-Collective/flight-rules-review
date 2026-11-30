@@ -46,6 +46,12 @@ describe("ConcatenatingShardReportMerger", () => {
     expect(merger.merge({ reports: [capped, limited] }).meta).toMatchObject({ truncated: true, stopReason: "usage-limit" });
   });
 
+  it("names missing shards before a cost cap", () => {
+    const capped = fixtures.report([fixtures.scoredRun({ caseId: "a", run: 1, recall: 1 })], { stopReason: "cost-cap" });
+
+    expect(merger.merge({ reports: [capped], missingShards: 1 }).meta).toMatchObject({ truncated: true, stopReason: "missing-shards" });
+  });
+
   it("marks the merge truncated when planned shards uploaded nothing", () => {
     expect(merger.merge({ reports: [repeat0], missingShards: 2 }).meta).toMatchObject({ truncated: true, stopReason: "missing-shards" });
   });

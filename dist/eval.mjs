@@ -784,8 +784,8 @@ var ConcatenatingShardReportMerger = class {
   stopReason(reports, missingShards) {
     const reasons = reports.flatMap((report) => report.meta.stopReason === void 0 ? [] : [report.meta.stopReason]);
     if (reasons.includes("usage-limit")) return "usage-limit";
-    if (reasons.includes("cost-cap")) return "cost-cap";
     if (reasons.includes("missing-shards") || missingShards > 0) return "missing-shards";
+    if (reasons.includes("cost-cap")) return "cost-cap";
     return void 0;
   }
 };
@@ -892,7 +892,7 @@ var DirectoryAggregateEvalCommand = class {
 `);
     process.stdout.write(`Merged ${merged.receivedShards} shards (${merged.missingShards} missing), ${merged.report.cases.length} runs, ${merged.report.invalidRuns} invalid, ${state}. Metrics: ${join2(outDir, "metrics.json")}
 `);
-    return stopReason === "usage-limit" || stopReason === "missing-shards" ? 1 : 0;
+    return merged.missingShards > 0 || stopReason === "usage-limit" ? 1 : 0;
   }
 };
 
@@ -2125,6 +2125,7 @@ var DirectoryPlanEvalCommand = class {
     const directory = resolve3(input.EVAL_CASES_DIR);
     const caseIds = existsSync4(directory) ? new DirectoryCaseStore({ directory }).ids().slice(0, input.EVAL_CASE_LIMIT) : [];
     if (caseIds.length === 0) throw new NoCasesToPlanError({ directory });
+    external_exports.array(SlugSchema).parse(caseIds);
     const plan = shardPlanner.plan({
       caseIds,
       repeats: input.EVAL_REPEATS,

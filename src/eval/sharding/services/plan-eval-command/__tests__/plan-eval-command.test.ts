@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ZodError } from "zod";
 import { EvalInputSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import { DirectoryPlanEvalCommand } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command.js";
 import { UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
@@ -80,6 +81,12 @@ describe("DirectoryPlanEvalCommand", () => {
 
     mkdirSync(join(root, "cases"));
     await expect(command().run()).rejects.toThrow(NoCasesToPlanError);
+  });
+
+  it("fails at plan time on a case id that is not a slug", async () => {
+    addCases("case-a", "Bad_Id");
+
+    await expect(command().run()).rejects.toThrow(ZodError);
   });
 
   it("refuses more than one review pass, which the review action cannot run", async () => {

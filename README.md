@@ -153,7 +153,7 @@ It writes `eval-report.json`, `judgements.jsonl` (every judge verdict) and, per 
 
 ### Running it in GitHub Actions
 
-`.github/workflows/eval.yml` runs the evaluation on manual dispatch (Actions, then "flight-rules eval", then "Run workflow") or from another workflow with `workflow_call`. It uses the organisation's `CLAUDE_CODE_OAUTH_TOKEN` secret and never sets `ANTHROPIC_API_KEY`, which would take precedence over the token. A workflow can be dispatched only once it is on the default branch.
+`.github/workflows/eval.yml` runs the evaluation on manual dispatch (Actions, then "flight-rules eval", then "Run workflow") or from other workflows in this repository with `workflow_call`. It uses the organisation's `CLAUDE_CODE_OAUTH_TOKEN` secret and never sets `ANTHROPIC_API_KEY`, which would take precedence over the token. A workflow can be dispatched only once it is on the default branch.
 
 ```bash
 gh workflow run eval.yml -f reviewer=oracle -f case-limit=2

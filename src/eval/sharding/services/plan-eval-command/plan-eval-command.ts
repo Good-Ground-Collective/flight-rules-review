@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
+import { SlugSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
 import { DirectoryCaseStore } from "#src/eval/services/case-store/case-store.js";
 import type { EvalCommand } from "#src/eval/services/eval-command/eval-command.js";
@@ -17,7 +18,7 @@ export type DirectoryPlanEvalCommandProps = z.input<typeof DirectoryPlanEvalComm
 /**
  * Lists the cases in the cases folder, applies the case limit and plans the shards. The step outputs `matrix` (the
  * shard list as JSON), `shard-count` and `max-parallel` are appended to the file named by `GITHUB_OUTPUT`, or printed
- * when there is none. An input the schema rejects, or more than one review pass, fails the plan before any shard starts.
+ * when there is none. An input the schema rejects, a case id that is not a slug, or more than one review pass, fails the plan before any shard starts.
  */
 export class DirectoryPlanEvalCommand implements EvalCommand {
   private readonly props: z.output<typeof DirectoryPlanEvalCommandPropsSchema>;
@@ -33,6 +34,7 @@ export class DirectoryPlanEvalCommand implements EvalCommand {
     const directory = resolve(input.EVAL_CASES_DIR);
     const caseIds = existsSync(directory) ? new DirectoryCaseStore({ directory }).ids().slice(0, input.EVAL_CASE_LIMIT) : [];
     if (caseIds.length === 0) throw new NoCasesToPlanError({ directory });
+    z.array(SlugSchema).parse(caseIds);
 
     const plan = shardPlanner.plan({
       caseIds,

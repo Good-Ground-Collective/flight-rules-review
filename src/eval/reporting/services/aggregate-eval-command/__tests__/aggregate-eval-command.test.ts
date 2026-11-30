@@ -76,6 +76,15 @@ describe("DirectoryAggregateEvalCommand", () => {
     expect(metrics().meta).toMatchObject({ truncated: true, stop_reason: "cost-cap" });
   });
 
+  it("exits 1 and reports missing shards when a cost-capped shard is all that uploaded", async () => {
+    writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })], { stopReason: "cost-cap" }));
+
+    const exitCode = await command({ EVAL_EXPECTED_SHARDS: "2" }).run();
+
+    expect(exitCode).toBe(1);
+    expect(metrics()).toMatchObject({ shards: { received: 1, missing: 1 }, meta: { truncated: true, stop_reason: "missing-shards" } });
+  });
+
   it("fails with a named error when the shards folder holds no report", async () => {
     await expect(command().run()).rejects.toThrow(NoShardReportsError);
 

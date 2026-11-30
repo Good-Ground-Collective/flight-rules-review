@@ -17,7 +17,7 @@ export interface ShardReportMerger {
   /**
    * Concatenates every shard's runs and recomputes each dataset's aggregate and noise floor from them, so datasets are
    * never blended and the figures never average the shards' own aggregates. The merged report is truncated when any shard
-   * was or any planned shard is missing, naming the usage limit before the cost cap before missing shards. Throws
+   * was or any planned shard is missing, naming the usage limit before missing shards before the cost cap. Throws
    * `ShardConfigurationMismatchError` when shards ran with different settings and `DuplicateShardRunError` when a run appears twice.
    */
   merge(request: ShardMergeRequest): EvalReport;
@@ -61,8 +61,8 @@ export class ConcatenatingShardReportMerger implements ShardReportMerger {
   private stopReason(reports: readonly EvalReport[], missingShards: number): EvalStopReason | undefined {
     const reasons = reports.flatMap((report) => (report.meta.stopReason === undefined ? [] : [report.meta.stopReason]));
     if (reasons.includes("usage-limit")) return "usage-limit";
-    if (reasons.includes("cost-cap")) return "cost-cap";
     if (reasons.includes("missing-shards") || missingShards > 0) return "missing-shards";
+    if (reasons.includes("cost-cap")) return "cost-cap";
 
     return undefined;
   }

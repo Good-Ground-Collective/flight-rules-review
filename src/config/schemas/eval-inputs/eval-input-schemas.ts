@@ -4,7 +4,7 @@ import { z } from "zod";
 
 const EvalReviewerSchema = z.enum(["claude", "oracle", "empty"]);
 const EvalModeSchema = z.enum(["plan", "run", "aggregate"]);
-const SlugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
+export const SlugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
 
 const BlankAsUnsetSchema = z
   .string()
