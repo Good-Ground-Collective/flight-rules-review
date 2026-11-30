@@ -4,18 +4,18 @@ import {
   FetchGitHubClient,
   FlightRulesExtensionSchema,
   GitHubError,
-  GitHubHeadChecks,
+  GitHubHeadChecksSource,
   GitHubPullSnapshotSource,
   GitHubReviewVerifier,
   JsonReviewCodec,
   ProcessActionEnvironment,
   SUMMARY_MARKER,
-  checksGreen,
+  checksVerdict,
   decisionAuthority,
   external_exports,
   reviewContract,
   strictProblems
-} from "./chunks/chunk-KXCK7GBC.mjs";
+} from "./chunks/chunk-UIRRGMMA.mjs";
 
 // src/post.ts
 import { appendFileSync, readFileSync as readFileSync2 } from "node:fs";
@@ -720,7 +720,7 @@ async function main() {
       problems.push("the PR head moved before the final gate review");
     } else {
       try {
-        const ci = input.APPROVE ? checksGreen(await new GitHubHeadChecks({ client, repo, runId: input.GITHUB_RUN_ID }).load(headSha)) : { green: false, reason: "" };
+        const ci = input.APPROVE ? checksVerdict.isGreen(await new GitHubHeadChecksSource({ client, repo, runId: input.GITHUB_RUN_ID }).load(headSha)) : { green: false, reason: "" };
         if (input.APPROVE && !ci.green) log(`::notice::approval withheld until CI is green (${ci.reason}); dismissing the change request instead`);
         if (input.APPROVE && ci.green)
           await client.write("POST", `/repos/${repo}/pulls/${gathered.prNumber}/reviews`, {
