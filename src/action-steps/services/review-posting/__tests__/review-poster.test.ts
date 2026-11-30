@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FollowUpBundles, type NewFinding, type Review } from "@good-ground-collective/flight-rules/review";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { actionEnvStub } from "#src/action-steps/__tests__/fixtures/action-env-stub.js";
 import { FakeGitHubApi } from "#src/action-steps/__tests__/fixtures/fake-github-api.js";
 import { gatherStates } from "#src/action-steps/__tests__/fixtures/gather-state-builder.js";
 import { JsonGatherStateFile } from "#src/action-steps/services/gather-state/gather-state-file.js";
@@ -18,22 +19,21 @@ describe("ActionReviewPoster", () => {
   let errors: string[];
   let logs: string[];
 
-  const poster = (env: Record<string, string> = {}): ActionReviewPoster =>
-    new ActionReviewPoster({
-      environment: new ProcessActionEnvironment({
-        env: {
-          GITHUB_REPOSITORY: "o/r",
-          GH_TOKEN: "token",
-          GITHUB_API_URL: "https://api.example.test",
-          GITHUB_GRAPHQL_URL: "https://api.example.test/graphql",
-          PR_NUMBER: "7",
-          APP_SLUG: "app",
-          KIT_HOME: "/unused",
-          OUT_DIR: outDir,
-          ...env,
-        },
-      }),
-    });
+  const poster = (env: Record<string, string> = {}): ActionReviewPoster => {
+    const values: Record<string, string> = {
+      GITHUB_REPOSITORY: "o/r",
+      GH_TOKEN: "token",
+      GITHUB_API_URL: "https://api.example.test",
+      GITHUB_GRAPHQL_URL: "https://api.example.test/graphql",
+      PR_NUMBER: "7",
+      APP_SLUG: "app",
+      KIT_HOME: "/unused",
+      OUT_DIR: outDir,
+      ...env,
+    };
+    actionEnvStub.apply(values);
+    return new ActionReviewPoster({ environment: new ProcessActionEnvironment() });
+  };
 
   beforeEach(() => {
     api = new FakeGitHubApi();
@@ -47,6 +47,7 @@ describe("ActionReviewPoster", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

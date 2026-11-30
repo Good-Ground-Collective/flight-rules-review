@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { actionEnvStub } from "#src/action-steps/__tests__/fixtures/action-env-stub.js";
 import { FakeGitHubApi } from "#src/action-steps/__tests__/fixtures/fake-github-api.js";
 import { ActionReviewContextGatherer } from "#src/action-steps/services/context-gathering/review-context-gatherer.js";
 import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
@@ -21,24 +22,23 @@ describe("ActionReviewContextGatherer", () => {
   let errors: string[];
   let logs: string[];
 
-  const gatherer = (env: Record<string, string> = {}): ActionReviewContextGatherer =>
-    new ActionReviewContextGatherer({
-      environment: new ProcessActionEnvironment({
-        env: {
-          GITHUB_REPOSITORY: "o/r",
-          GH_TOKEN: "token",
-          GITHUB_API_URL: "https://api.example.test",
-          GITHUB_GRAPHQL_URL: "https://api.example.test/graphql",
-          PR_NUMBER: "7",
-          APP_SLUG: "app",
-          KIT_HOME: "/unused",
-          OUT_DIR: outDir,
-          WORKSPACE: workspace,
-          GITHUB_OUTPUT: outputFile,
-          ...env,
-        },
-      }),
-    });
+  const gatherer = (env: Record<string, string> = {}): ActionReviewContextGatherer => {
+    const values: Record<string, string> = {
+      GITHUB_REPOSITORY: "o/r",
+      GH_TOKEN: "token",
+      GITHUB_API_URL: "https://api.example.test",
+      GITHUB_GRAPHQL_URL: "https://api.example.test/graphql",
+      PR_NUMBER: "7",
+      APP_SLUG: "app",
+      KIT_HOME: "/unused",
+      OUT_DIR: outDir,
+      WORKSPACE: workspace,
+      GITHUB_OUTPUT: outputFile,
+      ...env,
+    };
+    actionEnvStub.apply(values);
+    return new ActionReviewContextGatherer({ environment: new ProcessActionEnvironment() });
+  };
 
   const serve = (pull: Record<string, unknown> = {}): void => {
     const snapshot = reviewFixtures.snapshot();
@@ -68,6 +68,7 @@ describe("ActionReviewContextGatherer", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

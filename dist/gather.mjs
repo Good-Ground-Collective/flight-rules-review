@@ -13,7 +13,7 @@ import {
   decisionAuthority,
   external_exports,
   strictMode
-} from "./chunks/chunk-FSODH6WQ.mjs";
+} from "./chunks/chunk-NMTWTRIX.mjs";
 
 // src/action-steps/services/context-gathering/review-context-gatherer.ts
 import { mkdirSync, readFileSync } from "node:fs";
@@ -493,14 +493,28 @@ var ReviewerChecksFile = class {
 var checksFile = new ReviewerChecksFile();
 
 // src/config/services/decision-owners/decision-owner-parser.ts
-var DecisionOwnersSchema = external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)).min(1));
+var INPUT_NAME = "decision-owners";
+var OwnerMapSchema = external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)).min(1));
+var JsonOwnerMapSchema = external_exports.string().startsWith("{").transform((text, ctx) => {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    ctx.addIssue({
+      code: "custom",
+      message: `The ${INPUT_NAME} input is not valid JSON: ${error instanceof Error ? error.message : String(error)}`
+    });
+    return external_exports.NEVER;
+  }
+}).pipe(OwnerMapSchema);
+var LoginListSchema = external_exports.string().refine((text) => !text.startsWith("{")).transform(
+  (text) => text.split(/[\s,]+/).map((login) => login.replace(/^@/, "").trim()).filter((login) => login !== "")
+).transform((logins) => logins.length === 0 ? {} : { "*": logins });
+var DecisionOwnersInputSchema = external_exports.object({
+  [INPUT_NAME]: external_exports.string().trim().pipe(external_exports.union([JsonOwnerMapSchema, LoginListSchema]))
+});
 var TextDecisionOwnerParser = class {
   parse(raw) {
-    const text = raw.trim();
-    if (text === "") return {};
-    if (text.startsWith("{")) return DecisionOwnersSchema.parse(JSON.parse(text));
-    const logins = text.split(/[\s,]+/).map((login) => login.replace(/^@/, "").trim()).filter((login) => login !== "");
-    return logins.length === 0 ? {} : { "*": logins };
+    return DecisionOwnersInputSchema.parse({ [INPUT_NAME]: raw })[INPUT_NAME];
   }
 };
 var decisionOwnerParser = new TextDecisionOwnerParser();

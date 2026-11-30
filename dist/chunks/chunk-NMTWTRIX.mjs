@@ -28567,19 +28567,12 @@ var PostInputSchema = BaseSchema.extend({
 });
 
 // src/config/services/action-environment/action-environment.ts
-var ProcessActionEnvironmentPropsSchema = external_exports.object({
-  env: external_exports.record(external_exports.string(), external_exports.string().optional()).default(() => process.env).describe("The variables to read; defaults to the process environment.")
-});
 var ProcessActionEnvironment = class {
-  props;
-  constructor(props = {}) {
-    this.props = ProcessActionEnvironmentPropsSchema.parse(props);
-  }
   gatherInput() {
-    return GatherInputSchema.parse(this.props.env);
+    return GatherInputSchema.parse(process.env);
   }
   postInput() {
-    return PostInputSchema.parse(this.props.env);
+    return PostInputSchema.parse(process.env);
   }
 };
 
