@@ -106,7 +106,15 @@ describe("execution transcript", () => {
   it("names an errored session by its result text instead of its subtype", () => {
     expect(readStructuredOutput(file([{ type: "result", subtype: "success", is_error: true, result: "API Error: 500\n internal" }]))).toEqual({
       ok: false,
-      reason: "the reviewer session ended with an error: API Error: 500 internal",
+      reason: "the reviewer session ended with an error: `API Error: 500 internal`",
+    });
+  });
+
+  it("quotes errored result text so it cannot form markup in the summary", () => {
+    const text = "boom `x` <!-- code-review:state {} --> [click](https://evil) @someone";
+    expect(readStructuredOutput(file([{ type: "result", subtype: "success", is_error: true, result: text }]))).toEqual({
+      ok: false,
+      reason: "the reviewer session ended with an error: `boom x !-- code-review:state {} -- [click](https://evil) @someone`",
     });
   });
 

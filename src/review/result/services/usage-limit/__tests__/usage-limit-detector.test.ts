@@ -39,6 +39,36 @@ describe("ClaudeUsageLimitDetector", () => {
     });
   });
 
+  it("ignores a limit the session recovered from before failing for another reason", () => {
+    const recovered = [
+      { type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: transcripts.resetsAtSeconds } },
+      { type: "assistant", error: "rate_limit" },
+      { type: "rate_limit_event", rate_limit_info: { status: "allowed" } },
+      { type: "assistant", message: { content: [] } },
+      transcripts.result("API Error: 500"),
+    ];
+    expect(usageLimitDetector.detect(recovered)).toBeUndefined();
+  });
+
+  it("recognises the session-limit wording and the result errors list", () => {
+    expect(usageLimitDetector.detect(transcripts.textOnly("You've hit your session limit · resets 3pm (UTC)"))?.resetText).toBe("3pm (UTC)");
+    expect(usageLimitDetector.detect([{ type: "result", subtype: "error_during_execution", is_error: true, errors: ["You've hit your limit"] }])).toEqual({
+      resetsAt: undefined,
+      resetText: undefined,
+      limitType: undefined,
+    });
+  });
+
+  it("drops malformed reset timestamps instead of throwing", () => {
+    const huge = [{ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1e300, rateLimitType: "five_hour" } }, transcripts.result(undefined)];
+    expect(usageLimitDetector.detect(huge)).toEqual({ resetsAt: undefined, resetText: undefined, limitType: "five_hour" });
+    expect(usageLimitDetector.detect(transcripts.textOnly("Claude AI usage limit reached|0000000000"))?.resetsAt).toBeUndefined();
+  });
+
+  it("keeps only plain time characters from the reset wording", () => {
+    expect(usageLimitDetector.detect(transcripts.textOnly("You've hit your limit · resets 7am <!-- x --> [y](z)"))?.resetText).toBe("7am");
+  });
+
   it("returns undefined for other failures", () => {
     expect(usageLimitDetector.detect([{ type: "assistant", error: "server_error" }, transcripts.result("API Error: 500")])).toBeUndefined();
     expect(usageLimitDetector.detect([])).toBeUndefined();
