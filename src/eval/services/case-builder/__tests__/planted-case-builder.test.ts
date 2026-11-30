@@ -26,13 +26,13 @@ describe("CachedClonePlantedCaseBuilder", () => {
   let origin: LocalOriginRepository;
   let commits: OriginCommits;
 
-  const builder = (remoteBaseUrl = origin.remoteBaseUrl, home?: string) => {
+  const builder = (options: { remoteBaseUrl?: string; home?: string } = {}) => {
     const { PATH, HOME } = new ProcessEvalEnvironment().evalInput();
     return new CachedClonePlantedCaseBuilder({
       store: new DirectoryCaseStore({ directory: origin.casesDir }),
       cacheDir: origin.cacheDir,
-      remoteBaseUrl,
-      gitPassthrough: { PATH, HOME: home ?? HOME },
+      remoteBaseUrl: options.remoteBaseUrl ?? origin.remoteBaseUrl,
+      gitPassthrough: { PATH, HOME: options.home ?? HOME },
     });
   };
 
@@ -90,11 +90,15 @@ describe("CachedClonePlantedCaseBuilder", () => {
 
   it("rebuilds the recorded head when the user's git configuration sets another commit encoding", () => {
     origin.writeCase({ caseId: "quota" }, commits);
-    const recordedHead = builder().build("quota", { record: true }).headSha;
+    const emptyHome = mkdtempSync(join(root, "home-"));
+    const recordedHead = builder({ home: emptyHome }).build("quota", { record: true }).headSha;
     const home = mkdtempSync(join(root, "home-"));
     writeFileSync(join(home, ".gitconfig"), "[i18n]\n\tcommitEncoding = ISO-8859-1\n");
 
-    expect(builder(origin.remoteBaseUrl, home).build("quota").headSha).toBe(recordedHead);
+    const rebuilt = builder({ home }).build("quota");
+
+    expect(rebuilt.headSha).toBe(recordedHead);
+    expect(execFileSync("git", ["cat-file", "commit", recordedHead], { cwd: rebuilt.workspace, encoding: "utf8" })).not.toMatch(/^encoding /m);
   });
 
   it("rejects a rebuilt head that differs from the recorded one", () => {
@@ -140,7 +144,7 @@ describe("CachedClonePlantedCaseBuilder", () => {
   it("rejects a repository that cannot be cloned", () => {
     origin.writeCase({ caseId: "quota" }, commits);
 
-    expect(() => builder(`${root}/nowhere/`).build("quota", { record: true })).toThrow(CloneFailedError);
+    expect(() => builder({ remoteBaseUrl: `${root}/nowhere/` }).build("quota", { record: true })).toThrow(CloneFailedError);
   });
 
   it("rejects an issue anchored on a line outside every changed hunk", () => {

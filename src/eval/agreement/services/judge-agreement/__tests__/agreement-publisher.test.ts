@@ -59,6 +59,15 @@ describe("FileAgreementPublisher", () => {
     expect(stdout.join("")).toContain("Self-flip rate 0.500");
   });
 
+  it("lets the measured figures win over an extra field that claims the run passed", () => {
+    const extraFields = { repeats: 3, flippedPairIds: ["p-2"], selfFlipRate: 0.5, passed: true };
+
+    const exitCode = agreementPublisher.publish({ ...publication({ threshold: 0.9 }), resultSchema: RejudgeResultWireSchema, extraFields });
+
+    expect(exitCode).toBe(1);
+    expect(JSON.parse(readFileSync(join(root, "nested", "result.json"), "utf8"))).toMatchObject({ passed: false, raw_agreement: 0.5 });
+  });
+
   it("throws NoRatedPairsError and writes nothing for no ratings", () => {
     expect(() => agreementPublisher.publish(publication({ ratings: [] }))).toThrow(NoRatedPairsError);
     expect(existsSync(join(root, "nested", "result.json"))).toBe(false);

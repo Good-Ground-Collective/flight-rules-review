@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { SampledPair } from "#src/eval/agreement/models/sampled-pair/sampled-pair.js";
 import type { JudgementRecord } from "#src/eval/agreement/schemas/judgement-record/judgement-record-schema.js";
-import { pairIdentity } from "#src/eval/agreement/services/pair-identity/pair-identity.js";
+import { pairIdentity } from "#src/eval/agreement/services/identity/pair-identity.js";
 import { HardPairsCrowdOutCasesError, NotEnoughHardPairsError, NotEnoughPairsError, SampleTooSmallError } from "#src/eval/agreement/services/pair-sampler/pair-sampler-errors.js";
 import { Mulberry32SeededRandom } from "#src/eval/agreement/services/seeded-random/seeded-random.js";
 
