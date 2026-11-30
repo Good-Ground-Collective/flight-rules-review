@@ -1,8 +1,20 @@
-import type { AggregateReport, CaseScore } from "@good-ground-collective/flight-rules/review/eval";
+import type { AggregateReport } from "@good-ground-collective/flight-rules/review/eval";
 import { z } from "zod";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
 
-const CaseScoreSchema = z.custom<CaseScore>((value) => typeof value === "object" && value !== null);
+const CaseScoreFileSchema = z.object({
+  dataset: z.string(),
+  case_id: z.string(),
+  exhaustive: z.boolean(),
+  issue_count: z.number().int().min(0),
+  matches: z.array(z.object({ issue_id: z.string(), finding_index: z.number().int().min(0), reason: z.string() })),
+  missed_issue_ids: z.array(z.string()),
+  unmatched_finding_indexes: z.array(z.number().int().min(0)),
+  recall: z.number().min(0).max(1).optional(),
+  precision: z.number().min(0).max(1).optional(),
+  cost_usd: z.number().nonnegative().optional().describe("Absent when the run's cost is unknown."),
+  duration_ms: z.number().nonnegative().optional().describe("Absent when the run's duration is unknown."),
+});
 const AggregateReportSchema = z.custom<AggregateReport>((value) => typeof value === "object" && value !== null);
 
 const UsageLimitFileSchema = z
@@ -27,7 +39,7 @@ const CaseRunFileSchema = z
     problems: z.array(z.string()),
     usage_limit: UsageLimitFileSchema.optional(),
     proposed_outcome: z.string().optional(),
-    score: CaseScoreSchema.optional(),
+    score: CaseScoreFileSchema.optional(),
   })
   .transform((run) => ({
     dataset: run.dataset,
@@ -38,7 +50,13 @@ const CaseRunFileSchema = z
     problems: run.problems,
     ...(run.usage_limit === undefined ? {} : { usageLimit: run.usage_limit }),
     ...(run.proposed_outcome === undefined ? {} : { proposedOutcome: run.proposed_outcome }),
-    ...(run.score === undefined ? {} : { score: run.score }),
+    ...(run.score === undefined
+      ? {}
+      : {
+          score: { ...run.score, cost_usd: run.score.cost_usd ?? 0, duration_ms: run.score.duration_ms ?? 0 },
+          ...(run.score.cost_usd === undefined ? { costUnknown: true } : {}),
+          ...(run.score.duration_ms === undefined ? { durationUnknown: true } : {}),
+        }),
   }));
 
 const NoiseFloorFileSchema = z
@@ -58,18 +76,18 @@ const NoiseFloorFileSchema = z
 const MetaFileSchema = z
   .object({
     reviewer: z.string(),
-    model: z.string(),
+    model: z.string().optional(),
     judge_model: z.string(),
     judge_prompt_sha256: z.string(),
     reviewer_prompt_sha256: z.string(),
     claude_code_version: z.string(),
     commit: z.string(),
     truncated: z.boolean(),
-    stop_reason: z.enum(["cost-cap", "usage-limit", "missing-shards"]).optional(),
+    stop_reason: z.enum(["cost-cap", "usage-limit", "missing-shards", "interrupted"]).optional(),
   })
   .transform((meta) => ({
     reviewer: meta.reviewer,
-    model: meta.model,
+    ...(meta.model === undefined ? {} : { model: meta.model }),
     judgeModel: meta.judge_model,
     judgePromptSha256: meta.judge_prompt_sha256,
     reviewerPromptSha256: meta.reviewer_prompt_sha256,

@@ -46,7 +46,7 @@ export class ClaudeReviewSource implements ReviewSource {
       const validated = reviewValidator.validate({ output: execution.output, openFindingIds: [], tierA: gathered.tierA, charters: gathered.charters });
       if (validated.problems.length > 0) return { valid: false, problems: validated.problems, costUsd: execution.totalCostUsd };
 
-      return { valid: true, review: validated.review, costUsd: execution.totalCostUsd ?? 0, durationMs: execution.durationMs ?? 0 };
+      return { valid: true, review: validated.review, costUsd: execution.totalCostUsd, durationMs: execution.durationMs };
     } catch (error) {
       if (!(error instanceof ZodError)) throw error;
       return { valid: false, problems: [`the review result was rejected: ${error.message}`], costUsd: execution.totalCostUsd };

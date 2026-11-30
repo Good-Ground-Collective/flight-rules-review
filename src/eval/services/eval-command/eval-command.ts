@@ -1,10 +1,9 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { EvalInput } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
-import { EvalReportWireSchema } from "#src/eval/schemas/eval-report/eval-report-schema.js";
 import { CachedClonePlantedCaseBuilder } from "#src/eval/services/case-builder/planted-case-builder.js";
 import { GitCaseContextGatherer } from "#src/eval/services/case-gathering/case-context-gatherer.js";
 import { DirectoryCaseStore } from "#src/eval/services/case-store/case-store.js";
@@ -27,11 +26,17 @@ export type EnvironmentEvalCommandProps = z.input<typeof EnvironmentEvalCommandP
 
 /** One mode of the evaluation, run as a process. */
 export interface EvalCommand {
-  /** The process exit code: 1 when the run is incomplete for a reason that invalidates its numbers, otherwise 0 once its output is written. */
+  /**
+   * The process exit code: 1 when the run is incomplete for a reason that invalidates its numbers, or when every run it
+   * made is invalid, otherwise 0 once its output is written.
+   */
   run(): Promise<number>;
 }
 
-/** The `run` mode: reads the inputs, reviews every selected case and writes `eval-report.json`. */
+/**
+ * The `run` mode: reads the inputs, reviews every selected case and writes `eval-report.json`, which the runner saves
+ * after every case so a run that is cancelled leaves a partial report marked interrupted.
+ */
 export class EnvironmentEvalCommand implements EvalCommand {
   private readonly props: z.output<typeof EnvironmentEvalCommandPropsSchema>;
 
@@ -44,6 +49,7 @@ export class EnvironmentEvalCommand implements EvalCommand {
     const outDir = resolve(input.EVAL_OUT_DIR);
     const kitHome = resolve(input.KIT_HOME);
     const claudeBin = input.EVAL_CLAUDE_BIN;
+    const reportFile = join(outDir, "eval-report.json");
     mkdirSync(outDir, { recursive: true });
 
     const store = new DirectoryCaseStore({ directory: resolve(input.EVAL_CASES_DIR) });
@@ -64,9 +70,10 @@ export class EnvironmentEvalCommand implements EvalCommand {
       caseIds: input.EVAL_CASE_IDS,
       caseLimit: input.EVAL_CASE_LIMIT,
       costCapUsd: input.EVAL_COST_CAP_USD,
+      reportFile,
       meta: {
         reviewer: input.EVAL_REVIEWER,
-        model: input.EVAL_MODEL,
+        ...(input.EVAL_REVIEWER === "claude" ? { model: input.EVAL_MODEL } : {}),
         judgeModel: input.EVAL_JUDGE_MODEL,
         judgePromptSha256: promptDigest.sha256(join(kitHome, "prompts", "judge.md")),
         reviewerPromptSha256: promptDigest.sha256(join(kitHome, "prompts", "reviewer.md")),
@@ -76,9 +83,10 @@ export class EnvironmentEvalCommand implements EvalCommand {
     });
 
     const report = await runner.run();
-    writeFileSync(join(outDir, "eval-report.json"), `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}\n`);
-    process.stdout.write(this.summary(report, join(outDir, "eval-report.json")));
-    return report.meta.stopReason === "usage-limit" ? 1 : 0;
+    process.stdout.write(this.summary(report, reportFile));
+
+    const everyRunInvalid = report.cases.length > 0 && report.invalidRuns === report.cases.length;
+    return report.meta.stopReason === "usage-limit" || everyRunInvalid ? 1 : 0;
   }
 
   private source(input: EvalInput, outDir: string): ReviewSource {

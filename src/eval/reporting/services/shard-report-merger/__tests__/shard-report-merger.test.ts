@@ -46,6 +46,21 @@ describe("ConcatenatingShardReportMerger", () => {
     expect(merger.merge({ reports: [capped, limited] }).meta).toMatchObject({ truncated: true, stopReason: "usage-limit" });
   });
 
+  it("names an interrupted shard after missing shards and before a cost cap", () => {
+    const interrupted = fixtures.report([fixtures.scoredRun({ caseId: "a", run: 1, recall: 1 })], { stopReason: "interrupted" });
+    const capped = fixtures.report([fixtures.scoredRun({ caseId: "b", run: 1, recall: 1 })], { stopReason: "cost-cap" });
+
+    expect(merger.merge({ reports: [interrupted, capped] }).meta).toMatchObject({ truncated: true, stopReason: "interrupted" });
+    expect(merger.merge({ reports: [interrupted], missingShards: 1 }).meta).toMatchObject({ stopReason: "missing-shards" });
+  });
+
+  it("merges shards that ran no model, and refuses a mix of shards with and without one", () => {
+    const noModel = (run: number) => fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { model: undefined } });
+
+    expect(merger.merge({ reports: [noModel(0), noModel(1)] }).meta.model).toBeUndefined();
+    expect(() => merger.merge({ reports: [noModel(0), repeat1] })).toThrow(/shards disagree on model/);
+  });
+
   it("names missing shards before a cost cap", () => {
     const capped = fixtures.report([fixtures.scoredRun({ caseId: "a", run: 1, recall: 1 })], { stopReason: "cost-cap" });
 

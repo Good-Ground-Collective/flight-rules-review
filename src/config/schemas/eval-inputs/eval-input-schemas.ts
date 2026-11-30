@@ -63,7 +63,7 @@ const EvalInputObjectSchema = z.object({
   EVAL_SESSION_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(1800).describe("Wall-clock limit for one review session."),
   EVAL_CLAUDE_BIN: z.string().min(1).default("claude").describe("The Claude Code executable."),
   EVAL_CONTEXT_PATH: z.string().min(1).default("CODE-REVIEW.md").describe("The repository's own review rules file, read at each case's base."),
-  EVAL_MAX_CHANGED_LINES: z.coerce.number().int().positive().default(20000),
+  EVAL_MAX_CHANGED_LINES: z.coerce.number().int().positive().default(20000).describe("A case whose recorded change touches more lines is reported as an invalid run instead of being reviewed."),
   KIT_HOME: z.string().min(1).default("dist").describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
   PATH: z.string().optional().describe("Handed to the git commands the case builder runs so they find their helpers."),
   HOME: z.string().optional().describe("Handed to the git commands the case builder runs so they find their configuration."),

@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { evalCaseFixtures } from "#src/eval/__tests__/fixtures/eval-case-fixtures.js";
 import type { ReviewAttempt } from "#src/eval/models/review-attempt/review-attempt.js";
 import type { PlantedCaseBuilder } from "#src/eval/services/case-builder/planted-case-builder.js";
@@ -40,16 +43,20 @@ describe("OfflineEvalRunner", () => {
     let judgeSpent = 0;
     const judge: RecordedJudge = {
       enterCase: vi.fn(),
+      commitCase: vi.fn(),
       judge: vi.fn(async () => {
         judgeSpent += options.judgeCostPerCall ?? 0;
         return options.verdict === undefined ? { same: true, reason: "same defect" } : options.verdict();
       }),
       spentUsd: () => judgeSpent,
     };
-    const runner = (extra: { runs?: number[]; caseIds?: string[]; caseLimit?: number; costCapUsd?: number } = {}) =>
-      new OfflineEvalRunner({ store, builder, gatherer, source, judge, lineWindow: 3, runs: extra.runs ?? [0], caseIds: extra.caseIds, caseLimit: extra.caseLimit, costCapUsd: extra.costCapUsd, meta });
+    const runner = (extra: { runs?: number[]; caseIds?: string[]; caseLimit?: number; costCapUsd?: number; reportFile?: string } = {}) =>
+      new OfflineEvalRunner({ store, builder, gatherer, source, judge, lineWindow: 3, runs: extra.runs ?? [0], caseIds: extra.caseIds, caseLimit: extra.caseLimit, costCapUsd: extra.costCapUsd, reportFile: extra.reportFile, meta });
     return { runner, builder, gatherer, obtain, judge };
   };
+
+  const root = mkdtempSync(join(tmpdir(), "offline-eval-runner-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
 
   it("scores a valid review and reports it with its aggregate, noise floor and meta", async () => {
     const { runner } = harness();
@@ -231,5 +238,59 @@ describe("OfflineEvalRunner", () => {
     expect(report.invalidRuns).toBe(2);
     expect(report.aggregate).toEqual({});
     expect(report.meta.truncated).toBe(false);
+  });
+
+  it("records a valid run with no reported cost or duration as unknown and leaves it out of the cost and duration aggregates", async () => {
+    const unmeasured: ReviewAttempt = { valid: true, review: reviewFixtures.review([finding], "CHANGES_NEEDED") };
+    const { runner } = harness({ ids: ["case-a", "case-b"], attempts: [unmeasured, { ...hit, costUsd: 4, durationMs: 2000 }] });
+
+    const report = await runner().run();
+
+    expect(report.cases[0]).toMatchObject({ valid: true, costUnknown: true, durationUnknown: true });
+    expect(report.cases[1]?.costUnknown).toBeUndefined();
+    const aggregate = report.aggregate["planted-bugs-v1"];
+    expect(aggregate?.overall).toMatchObject({ runs: 2, cost_usd: { mean: 4 }, duration_ms: { mean: 2000 } });
+    expect(aggregate?.cases.find((entry) => entry.case_id === "case-a")?.cost_usd).toBeUndefined();
+    expect(aggregate?.cases.find((entry) => entry.case_id === "case-b")?.cost_usd).toEqual({ mean: 4, stddev: 0 });
+  });
+
+  it("leaves the incomplete final repeat of a truncated run out of the noise floor", async () => {
+    const { runner } = harness({ ids: ["case-a", "case-b"], attempts: [hit, hit, miss, miss, hit] });
+
+    const report = await runner({ runs: [0, 1, 2], costCapUsd: 5 }).run();
+
+    expect(report.cases).toHaveLength(5);
+    expect(report.meta).toMatchObject({ truncated: true, stopReason: "cost-cap" });
+    expect(report.noiseFloor).toEqual([
+      { dataset: "planted-bugs-v1", repeats: 2, recall: { mean: 0.5, sd: Math.sqrt(0.5), min: 0, max: 1 }, meanCaseSd: Math.sqrt(0.5) },
+    ]);
+  });
+
+  it("saves the report after every case, marked interrupted until the run ends", async () => {
+    const reportFile = join(root, "report", "eval-report.json");
+    const { runner, judge } = harness({ ids: ["case-a", "case-b"] });
+    const savedBefore: { cases: unknown[]; meta: { stop_reason?: string } }[] = [];
+    vi.mocked(judge.enterCase).mockImplementation((origin) => {
+      if (origin.caseId === "case-b") savedBefore.push(JSON.parse(readFileSync(reportFile, "utf8")));
+    });
+
+    await runner({ reportFile }).run();
+
+    expect(savedBefore.map((saved) => [saved.cases.length, saved.meta.stop_reason])).toEqual([[1, "interrupted"]]);
+    expect(JSON.parse(readFileSync(reportFile, "utf8"))).toMatchObject({ cases: [{}, {}], meta: { truncated: false } });
+  });
+
+  it("commits a case's verdicts only when the run is scored", async () => {
+    const failing = harness({
+      verdict: async () => {
+        throw new JudgeFailedError({ issueId: "swallowed", detail: "no" });
+      },
+    });
+    await failing.runner().run();
+    expect(failing.judge.commitCase).not.toHaveBeenCalled();
+
+    const passing = harness();
+    await passing.runner().run();
+    expect(passing.judge.commitCase).toHaveBeenCalledTimes(1);
   });
 });

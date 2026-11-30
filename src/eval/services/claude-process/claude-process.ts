@@ -6,7 +6,7 @@ const ClaudeRunRequestSchema = z.object({
   args: z.array(z.string()),
   stdin: z.string().describe("The prompt, sent on standard input so no variadic option can take it for a value."),
   cwd: z.string().optional(),
-  timeoutMs: z.number().int().positive().optional().describe("Wall-clock limit; the process is interrupted with SIGINT when it passes."),
+  timeoutMs: z.number().int().positive().optional().describe("Wall-clock limit; the process is interrupted with SIGINT when it passes, and killed if it ignores that."),
 });
 export type ClaudeRunRequest = z.input<typeof ClaudeRunRequestSchema>;
 
@@ -28,10 +28,15 @@ export interface ClaudeProcess {
 
 const ExecFileClaudeProcessPropsSchema = z.object({
   claudeBin: z.string().min(1).describe("The Claude Code executable, by name on PATH or by path."),
+  killGraceMs: z.number().int().positive().default(10_000).describe("How long an interrupted process may take to exit before it is killed with SIGKILL."),
 });
 export type ExecFileClaudeProcessProps = z.input<typeof ExecFileClaudeProcessPropsSchema>;
 
-/** Claude Code started with `execFile`, so no shell ever sees the arguments. */
+/**
+ * Claude Code started with `execFile`, so no shell ever sees the arguments. A run past its wall-clock limit is
+ * interrupted with SIGINT and, when it has not exited after the grace period, killed with SIGKILL. The run is reported
+ * as timed out because the limit fired while the process was alive, whatever signal or exit code the process ended with.
+ */
 export class ExecFileClaudeProcess implements ClaudeProcess {
   private static readonly maxBufferBytes = 512 * 1024 * 1024;
 
@@ -43,21 +48,29 @@ export class ExecFileClaudeProcess implements ClaudeProcess {
 
   run(request: ClaudeRunRequest): Promise<ClaudeRunOutput> {
     const { args, stdin, cwd, timeoutMs } = ClaudeRunRequestSchema.parse(request);
-    const { claudeBin } = this.props;
+    const { claudeBin, killGraceMs } = this.props;
 
     return new Promise((resolve, reject) => {
-      const child = execFile(
-        claudeBin,
-        args,
-        { cwd, timeout: timeoutMs, killSignal: "SIGINT", encoding: "utf8", maxBuffer: ExecFileClaudeProcess.maxBufferBytes },
-        (error, stdout) => {
-          if (error !== null && (error as NodeJS.ErrnoException).code === "ENOENT") {
-            reject(new ClaudeBinaryUnavailableError({ claudeBin, detail: error.message }));
-            return;
-          }
-          resolve({ stdout, timedOut: error !== null && error.killed === true && error.signal === "SIGINT" });
-        },
-      );
+      const timers: NodeJS.Timeout[] = [];
+      let timedOut = false;
+
+      const child = execFile(claudeBin, args, { cwd, encoding: "utf8", maxBuffer: ExecFileClaudeProcess.maxBufferBytes }, (error, stdout) => {
+        timers.forEach((timer) => clearTimeout(timer));
+        if (error !== null && (error as NodeJS.ErrnoException).code === "ENOENT") {
+          reject(new ClaudeBinaryUnavailableError({ claudeBin, detail: error.message }));
+          return;
+        }
+        resolve({ stdout, timedOut });
+      });
+
+      if (timeoutMs !== undefined) {
+        timers.push(
+          setTimeout(() => {
+            timedOut = child.kill("SIGINT");
+            timers.push(setTimeout(() => child.kill("SIGKILL"), killGraceMs));
+          }, timeoutMs),
+        );
+      }
       child.stdin?.on("error", () => undefined);
       child.stdin?.end(stdin);
     });

@@ -22,12 +22,12 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
       "| --- | --- | --- | --- | --- | --- | --- | --- |",
       ...rows,
       "",
-      "Cost is the sum of `cost_usd` over the valid runs and an estimate: sessions that reported no cost, and invalid runs, are not counted.",
+      "Cost is the sum of `cost_usd` over the valid runs and an estimate: runs that reported no cost, and invalid runs, are not counted.",
       "",
       "| Setting | Value |",
       "| --- | --- |",
       `| Reviewer | ${report.meta.reviewer} |`,
-      `| Model | ${report.meta.model} |`,
+      `| Model | ${report.meta.model ?? "not used"} |`,
       `| Judge model | ${report.meta.judgeModel} |`,
       `| Judge prompt sha256 | \`${report.meta.judgePromptSha256}\` |`,
       `| Reviewer prompt sha256 | \`${report.meta.reviewerPromptSha256}\` |`,
@@ -48,7 +48,7 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
 
   private row(dataset: string, cases: readonly EvalCaseRun[], aggregate: AggregateReport | undefined, floor: DatasetNoiseFloor | undefined): string {
     const overall = aggregate?.overall;
-    const cost = cases.reduce((sum, entry) => sum + (entry.valid ? (entry.score?.cost_usd ?? 0) : 0), 0);
+    const cost = cases.reduce((sum, entry) => sum + (entry.valid && entry.costUnknown !== true ? (entry.score?.cost_usd ?? 0) : 0), 0);
     const invalid = cases.filter((entry) => !entry.valid).length;
     const cells = [
       dataset,

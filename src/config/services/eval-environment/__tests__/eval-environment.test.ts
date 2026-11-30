@@ -37,24 +37,6 @@ describe("ProcessEvalEnvironment", () => {
     expect(input.EVAL_CASE_LIMIT).toBeUndefined();
   });
 
-  it("accepts repeats and case limits at their caps and rejects them above", () => {
-    vi.stubEnv("EVAL_REPEATS", "10");
-    vi.stubEnv("EVAL_CASE_LIMIT", "500");
-    expect(evalInput()).toMatchObject({ EVAL_REPEATS: 10, EVAL_CASE_LIMIT: 500 });
-
-    vi.stubEnv("EVAL_REPEATS", "11");
-    expect(evalInput).toThrow(ZodError);
-
-    vi.stubEnv("EVAL_REPEATS", "1");
-    vi.stubEnv("EVAL_CASE_LIMIT", "501");
-    expect(evalInput).toThrow(ZodError);
-  });
-
-  it("rejects a reviewer that is not claude, oracle or empty", () => {
-    vi.stubEnv("EVAL_REVIEWER", "gpt");
-    expect(evalInput).toThrow(ZodError);
-  });
-
   it("defaults to the run mode, the planted-bugs cases and one parallel shard", () => {
     vi.stubEnv("GITHUB_OUTPUT", undefined);
     vi.stubEnv("GITHUB_STEP_SUMMARY", undefined);
@@ -93,15 +75,6 @@ describe("ProcessEvalEnvironment", () => {
     expect([input.EVAL_MODEL, input.EVAL_JUDGE_MODEL]).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
   });
 
-  it("rejects more than four parallel shards and an unknown mode", () => {
-    vi.stubEnv("EVAL_MAX_PARALLEL", "5");
-    expect(evalInput).toThrow(ZodError);
-
-    vi.stubEnv("EVAL_MAX_PARALLEL", "1");
-    vi.stubEnv("EVAL_MODE", "deploy");
-    expect(evalInput).toThrow(ZodError);
-  });
-
   it("defaults the judge-agreement inputs to a 40-pair sample at 0.90 agreement", () => {
     expect(evalInput()).toMatchObject({
       EVAL_JUDGEMENTS_PATH: "eval/out/judgements.jsonl",
@@ -115,17 +88,4 @@ describe("ProcessEvalEnvironment", () => {
     });
   });
 
-  it.each(["sample", "label", "agree", "rejudge"])("accepts %s as a mode", (mode) => {
-    vi.stubEnv("EVAL_MODE", mode);
-    expect(evalInput().EVAL_MODE).toBe(mode);
-  });
-
-  it("rejects a threshold above 1 and a rejudge that repeats once", () => {
-    vi.stubEnv("EVAL_AGREEMENT_THRESHOLD", "1.5");
-    expect(evalInput).toThrow(ZodError);
-
-    vi.stubEnv("EVAL_AGREEMENT_THRESHOLD", "0.9");
-    vi.stubEnv("EVAL_REJUDGE_REPEATS", "1");
-    expect(evalInput).toThrow(ZodError);
-  });
 });

@@ -55,6 +55,33 @@ describe("EvalReportJsonSchema", () => {
     expect(EvalReportJsonSchema.parse(JSON.stringify(EvalReportWireSchema.parse(bare)))).toEqual(bare);
   });
 
+  it("reads a run with an unknown cost or duration back as unknown, and a report without a model", () => {
+    const unmeasured: EvalReport = {
+      ...report,
+      cases: [{ ...report.cases[0]!, costUnknown: true, durationUnknown: true, score: { ...report.cases[0]!.score!, cost_usd: 0, duration_ms: 0 } }],
+      meta: { ...report.meta, model: undefined, stopReason: "interrupted" },
+    };
+
+    const text = JSON.stringify(EvalReportWireSchema.parse(unmeasured));
+
+    expect(JSON.parse(text).cases[0].score).not.toHaveProperty("cost_usd");
+    expect(JSON.parse(text).meta).not.toHaveProperty("model");
+    expect(EvalReportJsonSchema.parse(text)).toEqual({ ...unmeasured, meta: { ...unmeasured.meta, model: undefined } });
+  });
+
+  it.each([
+    ["recall", { recall: "high" }],
+    ["precision", { precision: null }],
+    ["cost_usd", { cost_usd: -1 }],
+    ["duration_ms", { duration_ms: "slow" }],
+    ["dataset", { dataset: 4 }],
+  ])("rejects a score whose %s is malformed", (_field, bad) => {
+    const wire = JSON.parse(JSON.stringify(EvalReportWireSchema.parse(report)));
+    wire.cases[0].score = { ...wire.cases[0].score, ...bad };
+
+    expect(() => EvalReportJsonSchema.parse(JSON.stringify(wire))).toThrow(ZodError);
+  });
+
   it("rejects text that is not JSON", () => {
     expect(() => EvalReportJsonSchema.parse("{nope")).toThrow(/not valid JSON/);
   });

@@ -34,6 +34,7 @@ describe("RecordingJudge", () => {
 
     expect(await judge.judge(issue, reviewFixtures.newFinding())).toEqual({ same: true, reason: "yes" });
     await judge.judge(issue, reviewFixtures.newFinding({ line: 9 }));
+    judge.commitCase();
 
     const lines = readFileSync(file, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
     const expected = {
@@ -63,8 +64,10 @@ describe("RecordingJudge", () => {
 
     judge.enterCase(origin);
     await judge.judge(issue, reviewFixtures.newFinding());
+    judge.commitCase();
     judge.enterCase({ dataset: "planted-bugs-v1", caseId: "case-b", run: 0 });
     await judge.judge(issue, reviewFixtures.newFinding());
+    judge.commitCase();
 
     const lines = readFileSync(file, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
     expect(lines.map((line) => [line.case_id, line.run])).toEqual([["case-a", 2], ["case-b", 0]]);
@@ -80,8 +83,23 @@ describe("RecordingJudge", () => {
     judge.enterCase(origin);
 
     await expect(judge.judge(issue, reviewFixtures.newFinding())).rejects.toThrow(JudgeFailedError);
+    judge.commitCase();
 
     expect(existsSync(file)).toBe(false);
+  });
+
+  it("drops the verdicts of a case that was never committed, as when a later judgement of the run failed", async () => {
+    const file = join(root, "invalidated", "judgements.jsonl");
+    const judge = new RecordingJudge({ judge: verdicts({ same: true, reason: "kept-out" }, { same: false, reason: "kept" }), file, ...provenance });
+
+    judge.enterCase(origin);
+    await judge.judge(issue, reviewFixtures.newFinding());
+    judge.enterCase({ dataset: "planted-bugs-v1", caseId: "case-b", run: 0 });
+    await judge.judge(issue, reviewFixtures.newFinding());
+    judge.commitCase();
+
+    const lines = readFileSync(file, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+    expect(lines.map((line) => [line.case_id, line.reason])).toEqual([["case-b", "kept"]]);
   });
 
   it("refuses to record a verdict before a case was entered", async () => {

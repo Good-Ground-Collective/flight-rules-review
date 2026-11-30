@@ -66,7 +66,7 @@ var EvalInputObjectSchema = external_exports.object({
   EVAL_SESSION_TIMEOUT_SECONDS: external_exports.coerce.number().int().positive().default(1800).describe("Wall-clock limit for one review session."),
   EVAL_CLAUDE_BIN: external_exports.string().min(1).default("claude").describe("The Claude Code executable."),
   EVAL_CONTEXT_PATH: external_exports.string().min(1).default("CODE-REVIEW.md").describe("The repository's own review rules file, read at each case's base."),
-  EVAL_MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4),
+  EVAL_MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4).describe("A case whose recorded change touches more lines is reported as an invalid run instead of being reviewed."),
   KIT_HOME: external_exports.string().min(1).default("dist").describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
   PATH: external_exports.string().optional().describe("Handed to the git commands the case builder runs so they find their helpers."),
   HOME: external_exports.string().optional().describe("Handed to the git commands the case builder runs so they find their configuration."),
@@ -593,7 +593,8 @@ var RejudgeResultWireSchema = external_exports.object({
 }));
 
 // src/eval/services/judge/claude-cli-judge.ts
-import { readFileSync as readFileSync2 } from "node:fs";
+import { mkdtempSync, readFileSync as readFileSync2, rmSync } from "node:fs";
+import { tmpdir as tmpdir2 } from "node:os";
 import { join as join2 } from "node:path";
 
 // src/eval/services/claude-process/claude-process.ts
@@ -614,10 +615,11 @@ var ClaudeRunRequestSchema = external_exports.object({
   args: external_exports.array(external_exports.string()),
   stdin: external_exports.string().describe("The prompt, sent on standard input so no variadic option can take it for a value."),
   cwd: external_exports.string().optional(),
-  timeoutMs: external_exports.number().int().positive().optional().describe("Wall-clock limit; the process is interrupted with SIGINT when it passes.")
+  timeoutMs: external_exports.number().int().positive().optional().describe("Wall-clock limit; the process is interrupted with SIGINT when it passes, and killed if it ignores that.")
 });
 var ExecFileClaudeProcessPropsSchema = external_exports.object({
-  claudeBin: external_exports.string().min(1).describe("The Claude Code executable, by name on PATH or by path.")
+  claudeBin: external_exports.string().min(1).describe("The Claude Code executable, by name on PATH or by path."),
+  killGraceMs: external_exports.number().int().positive().default(1e4).describe("How long an interrupted process may take to exit before it is killed with SIGKILL.")
 });
 var ExecFileClaudeProcess = class _ExecFileClaudeProcess {
   static maxBufferBytes = 512 * 1024 * 1024;
@@ -627,20 +629,26 @@ var ExecFileClaudeProcess = class _ExecFileClaudeProcess {
   }
   run(request) {
     const { args, stdin, cwd, timeoutMs } = ClaudeRunRequestSchema.parse(request);
-    const { claudeBin } = this.props;
+    const { claudeBin, killGraceMs } = this.props;
     return new Promise((resolve8, reject) => {
-      const child = execFile(
-        claudeBin,
-        args,
-        { cwd, timeout: timeoutMs, killSignal: "SIGINT", encoding: "utf8", maxBuffer: _ExecFileClaudeProcess.maxBufferBytes },
-        (error, stdout) => {
-          if (error !== null && error.code === "ENOENT") {
-            reject(new ClaudeBinaryUnavailableError({ claudeBin, detail: error.message }));
-            return;
-          }
-          resolve8({ stdout, timedOut: error !== null && error.killed === true && error.signal === "SIGINT" });
+      const timers = [];
+      let timedOut = false;
+      const child = execFile(claudeBin, args, { cwd, encoding: "utf8", maxBuffer: _ExecFileClaudeProcess.maxBufferBytes }, (error, stdout) => {
+        timers.forEach((timer) => clearTimeout(timer));
+        if (error !== null && error.code === "ENOENT") {
+          reject(new ClaudeBinaryUnavailableError({ claudeBin, detail: error.message }));
+          return;
         }
-      );
+        resolve8({ stdout, timedOut });
+      });
+      if (timeoutMs !== void 0) {
+        timers.push(
+          setTimeout(() => {
+            timedOut = child.kill("SIGINT");
+            timers.push(setTimeout(() => child.kill("SIGKILL"), killGraceMs));
+          }, timeoutMs)
+        );
+      }
       child.stdin?.on("error", () => void 0);
       child.stdin?.end(stdin);
     });
@@ -688,14 +696,19 @@ var REVIEWER_DISALLOWED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit", "WebFe
 
 // src/eval/services/judge/claude-cli-judge.ts
 var JudgeVerdictSchema = external_exports.object({ same: external_exports.boolean(), reason: external_exports.string() });
-var JudgeEnvelopeSchema = external_exports.string().transform((text, context) => {
+var JudgeResultSchema = external_exports.string().transform((text, context) => {
   try {
-    return external_exports.record(external_exports.string(), external_exports.unknown()).parse(JSON.parse(text));
+    return JSON.parse(text);
   } catch {
     context.issues.push({ code: "custom", message: "the judge printed no JSON result", input: text });
     return external_exports.NEVER;
   }
-});
+}).pipe(
+  external_exports.looseObject({
+    total_cost_usd: external_exports.number().nonnegative().optional().catch(void 0),
+    structured_output: JudgeVerdictSchema.optional().catch(void 0)
+  })
+).transform((message) => ({ message, costUsd: message.total_cost_usd, verdict: message.structured_output }));
 var ClaudeCliJudgePropsSchema = external_exports.object({
   claudeBin: external_exports.string().min(1),
   model: external_exports.string().min(1),
@@ -723,8 +736,8 @@ var ClaudeCliJudge = class _ClaudeCliJudge {
   }
   /** Judges a finding known only by what the judge reads, such as one restored from a labelled pair. */
   async judgeFinding(issue, finding) {
-    const { claudeBin, model, maxTurns, timeoutMs } = this.props;
-    const output = await new ExecFileClaudeProcess({ claudeBin }).run({
+    const { model, maxTurns, timeoutMs } = this.props;
+    const output = await this.runInEmptyDirectory({
       args: [
         "-p",
         "--output-format",
@@ -746,15 +759,21 @@ var ClaudeCliJudge = class _ClaudeCliJudge {
       timeoutMs
     });
     if (output.timedOut) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge call outlived its wall-clock limit" });
-    const envelope = JudgeEnvelopeSchema.safeParse(output.stdout);
-    if (!envelope.success) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge printed no JSON result" });
-    const cost = external_exports.number().nonnegative().safeParse(envelope.data.total_cost_usd);
-    if (cost.success) this.spent += cost.data;
-    const usageLimit = usageLimitDetector.detect([envelope.data]);
+    const result = JudgeResultSchema.safeParse(output.stdout);
+    if (!result.success) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge printed no JSON result" });
+    this.spent += result.data.costUsd ?? 0;
+    const usageLimit = usageLimitDetector.detect([result.data.message]);
     if (usageLimit !== void 0) throw new JudgeUsageLimitError({ issueId: issue.id, usageLimit });
-    const verdict = JudgeVerdictSchema.safeParse(envelope.data.structured_output);
-    if (!verdict.success) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge returned no {same, reason} output" });
-    return verdict.data;
+    if (result.data.verdict === void 0) throw new JudgeFailedError({ issueId: issue.id, detail: "the judge returned no {same, reason} output" });
+    return result.data.verdict;
+  }
+  async runInEmptyDirectory(request) {
+    const cwd = mkdtempSync(join2(tmpdir2(), "flight-rules-judge-"));
+    try {
+      return await new ExecFileClaudeProcess({ claudeBin: this.props.claudeBin }).run({ ...request, cwd });
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   }
   prompt(issue, finding) {
     const quotedIssue = { id: issue.id, path: issue.path, start_line: issue.start_line, line: issue.line, description: issue.description };
@@ -1082,7 +1101,19 @@ import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync4, rea
 import { basename, join as join4, resolve as resolve5 } from "node:path";
 
 // src/eval/reporting/schemas/eval-report-file/eval-report-file-schema.ts
-var CaseScoreSchema = external_exports.custom((value) => typeof value === "object" && value !== null);
+var CaseScoreFileSchema = external_exports.object({
+  dataset: external_exports.string(),
+  case_id: external_exports.string(),
+  exhaustive: external_exports.boolean(),
+  issue_count: external_exports.number().int().min(0),
+  matches: external_exports.array(external_exports.object({ issue_id: external_exports.string(), finding_index: external_exports.number().int().min(0), reason: external_exports.string() })),
+  missed_issue_ids: external_exports.array(external_exports.string()),
+  unmatched_finding_indexes: external_exports.array(external_exports.number().int().min(0)),
+  recall: external_exports.number().min(0).max(1).optional(),
+  precision: external_exports.number().min(0).max(1).optional(),
+  cost_usd: external_exports.number().nonnegative().optional().describe("Absent when the run's cost is unknown."),
+  duration_ms: external_exports.number().nonnegative().optional().describe("Absent when the run's duration is unknown.")
+});
 var AggregateReportSchema = external_exports.custom((value) => typeof value === "object" && value !== null);
 var UsageLimitFileSchema = external_exports.object({
   resets_at: external_exports.iso.datetime().optional(),
@@ -1102,7 +1133,7 @@ var CaseRunFileSchema = external_exports.object({
   problems: external_exports.array(external_exports.string()),
   usage_limit: UsageLimitFileSchema.optional(),
   proposed_outcome: external_exports.string().optional(),
-  score: CaseScoreSchema.optional()
+  score: CaseScoreFileSchema.optional()
 }).transform((run) => ({
   dataset: run.dataset,
   caseId: run.case_id,
@@ -1112,7 +1143,11 @@ var CaseRunFileSchema = external_exports.object({
   problems: run.problems,
   ...run.usage_limit === void 0 ? {} : { usageLimit: run.usage_limit },
   ...run.proposed_outcome === void 0 ? {} : { proposedOutcome: run.proposed_outcome },
-  ...run.score === void 0 ? {} : { score: run.score }
+  ...run.score === void 0 ? {} : {
+    score: { ...run.score, cost_usd: run.score.cost_usd ?? 0, duration_ms: run.score.duration_ms ?? 0 },
+    ...run.score.cost_usd === void 0 ? { costUnknown: true } : {},
+    ...run.score.duration_ms === void 0 ? { durationUnknown: true } : {}
+  }
 }));
 var NoiseFloorFileSchema = external_exports.object({
   dataset: external_exports.string(),
@@ -1127,17 +1162,17 @@ var NoiseFloorFileSchema = external_exports.object({
 }));
 var MetaFileSchema = external_exports.object({
   reviewer: external_exports.string(),
-  model: external_exports.string(),
+  model: external_exports.string().optional(),
   judge_model: external_exports.string(),
   judge_prompt_sha256: external_exports.string(),
   reviewer_prompt_sha256: external_exports.string(),
   claude_code_version: external_exports.string(),
   commit: external_exports.string(),
   truncated: external_exports.boolean(),
-  stop_reason: external_exports.enum(["cost-cap", "usage-limit", "missing-shards"]).optional()
+  stop_reason: external_exports.enum(["cost-cap", "usage-limit", "missing-shards", "interrupted"]).optional()
 }).transform((meta) => ({
   reviewer: meta.reviewer,
-  model: meta.model,
+  ...meta.model === void 0 ? {} : { model: meta.model },
   judgeModel: meta.judge_model,
   judgePromptSha256: meta.judge_prompt_sha256,
   reviewerPromptSha256: meta.reviewer_prompt_sha256,
@@ -1181,7 +1216,11 @@ var EvalReportWireSchema = external_exports.custom((value) => typeof value === "
     problems: run.problems,
     usage_limit: run.usageLimit === void 0 ? void 0 : { resets_at: run.usageLimit.resetsAt?.toISOString(), reset_text: run.usageLimit.resetText, limit_type: run.usageLimit.limitType },
     proposed_outcome: run.proposedOutcome,
-    score: run.score
+    score: run.score === void 0 ? void 0 : {
+      ...run.score,
+      cost_usd: run.costUnknown === true ? void 0 : run.score.cost_usd,
+      duration_ms: run.durationUnknown === true ? void 0 : run.score.duration_ms
+    }
   })),
   aggregate: report.aggregate,
   noise_floor: report.noiseFloor.map((floor) => ({
@@ -1705,11 +1744,11 @@ var ScorerReportAssembler = class {
   scorer = new ReviewEvalScorer({ judge: new UnavailableJudge() });
   assemble(request) {
     const cases = [...request.cases];
-    const scored = cases.flatMap((entry) => entry.valid && entry.score !== void 0 ? [entry.score] : []);
-    const datasets = [...new Set(scored.map((score) => score.dataset))].sort();
+    const scored = cases.filter((entry) => entry.valid && entry.score !== void 0);
+    const datasets = [...new Set(scored.map((entry) => entry.dataset))].sort();
     const aggregate = {};
-    for (const dataset of datasets) aggregate[dataset] = this.scorer.aggregate(scored.filter((score) => score.dataset === dataset));
-    const observations = cases.flatMap(
+    for (const dataset of datasets) aggregate[dataset] = this.aggregateDataset(scored.filter((entry) => entry.dataset === dataset));
+    const observations = this.completeRepeats(cases, request.stopReason !== void 0).flatMap(
       (entry) => entry.score?.recall === void 0 ? [] : [{ dataset: entry.dataset, caseId: entry.caseId, run: entry.run, recall: entry.score.recall }]
     );
     return {
@@ -1719,6 +1758,36 @@ var ScorerReportAssembler = class {
       invalidRuns: cases.filter((entry) => !entry.valid).length,
       meta: { ...request.meta, truncated: request.stopReason !== void 0, ...request.stopReason === void 0 ? {} : { stopReason: request.stopReason } }
     };
+  }
+  aggregateDataset(entries) {
+    const everything = this.scorer.aggregate(entries.flatMap((entry) => entry.score === void 0 ? [] : [entry.score]));
+    const costed = this.scorer.aggregate(entries.flatMap((entry) => entry.score === void 0 || entry.costUnknown === true ? [] : [entry.score]));
+    const timed = this.scorer.aggregate(entries.flatMap((entry) => entry.score === void 0 || entry.durationUnknown === true ? [] : [entry.score]));
+    return {
+      cases: everything.cases.map(
+        (aggregate) => this.withMeasurements(aggregate, costed.cases.find((other) => other.case_id === aggregate.case_id), timed.cases.find((other) => other.case_id === aggregate.case_id))
+      ),
+      overall: this.withMeasurements(everything.overall, costed.overall, timed.overall)
+    };
+  }
+  withMeasurements(aggregate, costed, timed) {
+    const measured = { ...aggregate, cost_usd: costed?.cost_usd, duration_ms: timed?.duration_ms };
+    if (measured.cost_usd === void 0) delete measured.cost_usd;
+    if (measured.duration_ms === void 0) delete measured.duration_ms;
+    return measured;
+  }
+  completeRepeats(cases, cutShort) {
+    if (!cutShort) return [...cases];
+    const sizes = /* @__PURE__ */ new Map();
+    for (const entry of cases) {
+      const repeats = sizes.get(entry.dataset) ?? /* @__PURE__ */ new Map();
+      repeats.set(entry.run, (repeats.get(entry.run) ?? 0) + 1);
+      sizes.set(entry.dataset, repeats);
+    }
+    return cases.filter((entry) => {
+      const repeats = sizes.get(entry.dataset) ?? /* @__PURE__ */ new Map();
+      return repeats.get(entry.run) === Math.max(...repeats.values());
+    });
   }
 };
 var reportAssembler = new ScorerReportAssembler();
@@ -1759,7 +1828,7 @@ var ConcatenatingShardReportMerger = class {
     const { reports, missingShards } = ShardMergeRequestSchema.parse(request);
     const meta = {
       reviewer: this.agreedValue(reports, "reviewer"),
-      model: this.agreedValue(reports, "model"),
+      model: this.agreedModel(reports),
       judgeModel: this.agreedValue(reports, "judgeModel"),
       judgePromptSha256: this.agreedValue(reports, "judgePromptSha256"),
       reviewerPromptSha256: this.agreedValue(reports, "reviewerPromptSha256"),
@@ -1772,6 +1841,11 @@ var ConcatenatingShardReportMerger = class {
     const values = [...new Set(reports.map((report) => report.meta[field]))];
     if (values.length > 1) throw new ShardConfigurationMismatchError({ field, values });
     return values[0] ?? "";
+  }
+  agreedModel(reports) {
+    const values = [...new Set(reports.map((report) => report.meta.model))];
+    if (values.length > 1) throw new ShardConfigurationMismatchError({ field: "model", values: values.map((value) => value ?? "not used") });
+    return values[0];
   }
   mergedCases(reports) {
     const seen = /* @__PURE__ */ new Set();
@@ -1787,6 +1861,7 @@ var ConcatenatingShardReportMerger = class {
     const reasons = reports.flatMap((report) => report.meta.stopReason === void 0 ? [] : [report.meta.stopReason]);
     if (reasons.includes("usage-limit")) return "usage-limit";
     if (reasons.includes("missing-shards") || missingShards > 0) return "missing-shards";
+    if (reasons.includes("interrupted")) return "interrupted";
     if (reasons.includes("cost-cap")) return "cost-cap";
     return void 0;
   }
@@ -1807,12 +1882,12 @@ var MarkdownSummaryRenderer = class {
       "| --- | --- | --- | --- | --- | --- | --- | --- |",
       ...rows,
       "",
-      "Cost is the sum of `cost_usd` over the valid runs and an estimate: sessions that reported no cost, and invalid runs, are not counted.",
+      "Cost is the sum of `cost_usd` over the valid runs and an estimate: runs that reported no cost, and invalid runs, are not counted.",
       "",
       "| Setting | Value |",
       "| --- | --- |",
       `| Reviewer | ${report.meta.reviewer} |`,
-      `| Model | ${report.meta.model} |`,
+      `| Model | ${report.meta.model ?? "not used"} |`,
       `| Judge model | ${report.meta.judgeModel} |`,
       `| Judge prompt sha256 | \`${report.meta.judgePromptSha256}\` |`,
       `| Reviewer prompt sha256 | \`${report.meta.reviewerPromptSha256}\` |`,
@@ -1830,7 +1905,7 @@ var MarkdownSummaryRenderer = class {
   }
   row(dataset, cases, aggregate, floor) {
     const overall = aggregate?.overall;
-    const cost = cases.reduce((sum, entry) => sum + (entry.valid ? entry.score?.cost_usd ?? 0 : 0), 0);
+    const cost = cases.reduce((sum, entry) => sum + (entry.valid && entry.costUnknown !== true ? entry.score?.cost_usd ?? 0 : 0), 0);
     const invalid = cases.filter((entry) => !entry.valid).length;
     const cells = [
       dataset,
@@ -1899,12 +1974,12 @@ var DirectoryAggregateEvalCommand = class {
 };
 
 // src/eval/services/eval-command/eval-command.ts
-import { mkdirSync as mkdirSync9, writeFileSync as writeFileSync7 } from "node:fs";
+import { mkdirSync as mkdirSync10 } from "node:fs";
 import { join as join11, resolve as resolve6 } from "node:path";
 
 // src/eval/services/case-builder/planted-case-builder.ts
 import { execFileSync } from "node:child_process";
-import { existsSync as existsSync4, mkdirSync as mkdirSync5, readFileSync as readFileSync6, rmSync } from "node:fs";
+import { existsSync as existsSync4, mkdirSync as mkdirSync5, readFileSync as readFileSync6, rmSync as rmSync2 } from "node:fs";
 import { join as join6 } from "node:path";
 
 // src/eval/services/case-builder/case-builder-errors.ts
@@ -2122,7 +2197,7 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
   }
   addWorktree(cache, caseId, sourceSha) {
     const workspace = join6(this.props.cacheDir, "workspaces", caseId);
-    rmSync(workspace, { recursive: true, force: true });
+    rmSync2(workspace, { recursive: true, force: true });
     mkdirSync5(join6(this.props.cacheDir, "workspaces"), { recursive: true });
     cache.run(["worktree", "prune"]);
     cache.run(["worktree", "add", "--detach", workspace, sourceSha]);
@@ -2540,6 +2615,8 @@ var ClaudeCliSession = class {
 };
 
 // src/eval/services/eval-runner/offline-eval-runner.ts
+import { mkdirSync as mkdirSync8, writeFileSync as writeFileSync7 } from "node:fs";
+import { dirname as dirname4 } from "node:path";
 var OfflineEvalRunnerPropsSchema = external_exports.object({
   store: external_exports.custom((value) => typeof value === "object" && value !== null).describe("The cases to review."),
   builder: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Rebuilds each case's head."),
@@ -2551,6 +2628,7 @@ var OfflineEvalRunnerPropsSchema = external_exports.object({
   caseIds: external_exports.array(external_exports.string().min(1)).min(1).optional().describe("Reviews exactly these cases, in this order, instead of every case in the store."),
   caseLimit: external_exports.number().int().positive().optional().describe("Reviews only the first N of the selected cases."),
   costCapUsd: external_exports.number().positive().optional().describe("No new review starts once the sessions and judge calls so far have cost this much. A session that timed out or ended with no result message reports no cost and is not counted."),
+  reportFile: external_exports.string().min(1).optional().describe("Where the report is saved after every case and again at the end, so a run that is cancelled or times out leaves a partial report marked interrupted."),
   meta: external_exports.custom((value) => typeof value === "object" && value !== null).describe("What the run was configured with.")
 });
 var OfflineEvalRunner = class {
@@ -2574,10 +2652,20 @@ var OfflineEvalRunner = class {
         cases.push(outcome.entry);
         costUsd += outcome.costUsd;
         if (outcome.entry.usageLimit !== void 0) stopReason = "usage-limit";
+        if (stopReason === void 0) this.save(reportAssembler.assemble({ cases, meta: this.props.meta, stopReason: "interrupted" }));
       }
       if (stopReason !== void 0) break;
     }
-    return reportAssembler.assemble({ cases, meta: this.props.meta, stopReason });
+    const report = reportAssembler.assemble({ cases, meta: this.props.meta, stopReason });
+    this.save(report);
+    return report;
+  }
+  save(report) {
+    const { reportFile } = this.props;
+    if (reportFile === void 0) return;
+    mkdirSync8(dirname4(reportFile), { recursive: true });
+    writeFileSync7(reportFile, `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
+`);
   }
   async review(caseId, run) {
     const plantedCase = this.props.store.load(caseId);
@@ -2590,13 +2678,20 @@ var OfflineEvalRunner = class {
     if (!attempt.valid) return { entry: this.invalid(base, attempt.problems, attempt.usageLimit), costUsd: attempt.costUsd ?? 0 };
     this.props.judge.enterCase({ dataset: base.dataset, caseId, run });
     try {
-      const score = await this.scorer.score(plantedCase.eval, attempt.review, { cost_usd: attempt.costUsd, duration_ms: attempt.durationMs });
-      return { entry: { ...base, valid: true, problems: [], proposedOutcome: attempt.review.outcome, score }, costUsd: attempt.costUsd };
+      const score = await this.scorer.score(plantedCase.eval, attempt.review, { cost_usd: attempt.costUsd ?? 0, duration_ms: attempt.durationMs ?? 0 });
+      this.props.judge.commitCase();
+      return { entry: { ...base, valid: true, problems: [], ...this.unknownFlags(attempt), proposedOutcome: attempt.review.outcome, score }, costUsd: attempt.costUsd ?? 0 };
     } catch (error) {
-      if (error instanceof JudgeUsageLimitError) return { entry: this.invalid(base, [error.message], error.usageLimit), costUsd: attempt.costUsd };
-      if (error instanceof JudgeFailedError) return { entry: this.invalid(base, [error.message], void 0), costUsd: attempt.costUsd };
+      if (error instanceof JudgeUsageLimitError) return { entry: this.invalid(base, [error.message], error.usageLimit), costUsd: attempt.costUsd ?? 0 };
+      if (error instanceof JudgeFailedError) return { entry: this.invalid(base, [error.message], void 0), costUsd: attempt.costUsd ?? 0 };
       throw error;
     }
+  }
+  unknownFlags(attempt) {
+    return {
+      ...attempt.costUsd === void 0 ? { costUnknown: true } : {},
+      ...attempt.durationMs === void 0 ? { durationUnknown: true } : {}
+    };
   }
   invalid(base, problems, usageLimit) {
     if (usageLimit === void 0) return { ...base, valid: false, problems };
@@ -2610,8 +2705,8 @@ var OfflineEvalRunner = class {
 };
 
 // src/eval/services/judge/recording-judge.ts
-import { appendFileSync as appendFileSync2, mkdirSync as mkdirSync8 } from "node:fs";
-import { dirname as dirname4 } from "node:path";
+import { appendFileSync as appendFileSync2, mkdirSync as mkdirSync9 } from "node:fs";
+import { dirname as dirname5 } from "node:path";
 
 // src/eval/schemas/judgement-line/judgement-line-schema.ts
 var JudgementLineWireSchema = external_exports.object({
@@ -2664,11 +2759,19 @@ var RecordingJudgePropsSchema = external_exports.object({
 var RecordingJudge = class {
   props;
   current;
+  pending = [];
   constructor(props) {
     this.props = RecordingJudgePropsSchema.parse(props);
   }
   enterCase(origin) {
     this.current = origin;
+    this.pending = [];
+  }
+  commitCase() {
+    if (this.pending.length === 0) return;
+    mkdirSync9(dirname5(this.props.file), { recursive: true });
+    appendFileSync2(this.props.file, this.pending.join(""));
+    this.pending = [];
   }
   spentUsd() {
     return this.props.judge.spentUsd();
@@ -2676,7 +2779,6 @@ var RecordingJudge = class {
   async judge(issue, finding) {
     if (this.current === void 0) throw new JudgementCaseMissingError({ issueId: issue.id });
     const verdict = await this.props.judge.judge(issue, finding);
-    mkdirSync8(dirname4(this.props.file), { recursive: true });
     const line = JudgementLineWireSchema.parse({
       ...this.current,
       issueId: issue.id,
@@ -2695,7 +2797,7 @@ var RecordingJudge = class {
       judgeModel: this.props.judgeModel,
       judgePromptSha256: this.props.judgePromptSha256
     });
-    appendFileSync2(this.props.file, `${JSON.stringify(line)}
+    this.pending.push(`${JSON.stringify(line)}
 `);
     return verdict;
   }
@@ -2730,7 +2832,7 @@ var ClaudeReviewSource = class {
     try {
       const validated = reviewValidator.validate({ output: execution.output, openFindingIds: [], tierA: gathered.tierA, charters: gathered.charters });
       if (validated.problems.length > 0) return { valid: false, problems: validated.problems, costUsd: execution.totalCostUsd };
-      return { valid: true, review: validated.review, costUsd: execution.totalCostUsd ?? 0, durationMs: execution.durationMs ?? 0 };
+      return { valid: true, review: validated.review, costUsd: execution.totalCostUsd, durationMs: execution.durationMs };
     } catch (error) {
       if (!(error instanceof ZodError)) throw error;
       return { valid: false, problems: [`the review result was rejected: ${error.message}`], costUsd: execution.totalCostUsd };
@@ -2810,7 +2912,8 @@ var EnvironmentEvalCommand = class {
     const outDir = resolve6(input.EVAL_OUT_DIR);
     const kitHome = resolve6(input.KIT_HOME);
     const claudeBin = input.EVAL_CLAUDE_BIN;
-    mkdirSync9(outDir, { recursive: true });
+    const reportFile = join11(outDir, "eval-report.json");
+    mkdirSync10(outDir, { recursive: true });
     const store = new DirectoryCaseStore({ directory: resolve6(input.EVAL_CASES_DIR) });
     const claudeVersion = (await new ExecFileClaudeProcess({ claudeBin }).run({ args: ["--version"], stdin: "", timeoutMs: 3e4 })).stdout.trim();
     const runner = new OfflineEvalRunner({
@@ -2829,9 +2932,10 @@ var EnvironmentEvalCommand = class {
       caseIds: input.EVAL_CASE_IDS,
       caseLimit: input.EVAL_CASE_LIMIT,
       costCapUsd: input.EVAL_COST_CAP_USD,
+      reportFile,
       meta: {
         reviewer: input.EVAL_REVIEWER,
-        model: input.EVAL_MODEL,
+        ...input.EVAL_REVIEWER === "claude" ? { model: input.EVAL_MODEL } : {},
         judgeModel: input.EVAL_JUDGE_MODEL,
         judgePromptSha256: promptDigest.sha256(join11(kitHome, "prompts", "judge.md")),
         reviewerPromptSha256: promptDigest.sha256(join11(kitHome, "prompts", "reviewer.md")),
@@ -2840,10 +2944,9 @@ var EnvironmentEvalCommand = class {
       }
     });
     const report = await runner.run();
-    writeFileSync7(join11(outDir, "eval-report.json"), `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
-`);
-    process.stdout.write(this.summary(report, join11(outDir, "eval-report.json")));
-    return report.meta.stopReason === "usage-limit" ? 1 : 0;
+    process.stdout.write(this.summary(report, reportFile));
+    const everyRunInvalid = report.cases.length > 0 && report.invalidRuns === report.cases.length;
+    return report.meta.stopReason === "usage-limit" || everyRunInvalid ? 1 : 0;
   }
   source(input, outDir) {
     if (input.EVAL_REVIEWER === "oracle") return new OracleReviewSource();
