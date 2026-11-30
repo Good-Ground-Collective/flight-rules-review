@@ -1,3 +1,4 @@
+import { SeveritySchema } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
 
 export const FailOnSchema = z.enum(["not-approved", "incomplete", "never"]);
@@ -38,6 +39,7 @@ export const PostInputSchema = BaseSchema.extend({
   REQUEST_CHANGES: BooleanFlagSchema,
   APPROVE: BooleanFlagSchema,
   FAIL_ON: FailOnSchema.default("not-approved"),
+  LATE_FINDING_THRESHOLD: SeveritySchema.default("critical"),
   EXECUTION_FILE: z.string().default(""),
   CLAUDE_OUTCOME: z.string().default(""),
   DRY_RUN: BooleanFlagSchema,

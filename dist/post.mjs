@@ -1,8 +1,11 @@
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
   EvidenceReviewPlanner,
+  FOLLOW_UP_MARKER,
   FetchGitHubClient,
   FlightRulesExtensionSchema,
+  FollowUpBundleSchema,
+  FollowUpBundles,
   GitHubError,
   GitHubHeadChecksSource,
   GitHubPullSnapshotSource,
@@ -10,15 +13,17 @@ import {
   GitHubStepOutput,
   JsonGatherStateFile,
   JsonReviewCodec,
+  LateFindingGate,
   ProcessActionEnvironment,
   SUMMARY_MARKER,
+  SeveritySchema,
   UnifiedDiffChanges,
   checksVerdict,
   decisionAuthority,
   external_exports,
   reviewContract,
   strictMode
-} from "./chunks/chunk-H4FDTUDP.mjs";
+} from "./chunks/chunk-FSODH6WQ.mjs";
 
 // src/action-steps/services/review-posting/review-poster.ts
 import { appendFileSync } from "node:fs";
@@ -265,18 +270,21 @@ var TranscriptReviewEvaluatorPropsSchema = external_exports.object({
   client: external_exports.custom((value) => typeof value === "object" && value !== null),
   repo: external_exports.string().describe("The repository as owner/name."),
   pulls: external_exports.custom((value) => typeof value === "object" && value !== null),
-  log: external_exports.custom((value) => typeof value === "function")
+  log: external_exports.custom((value) => typeof value === "function"),
+  lateFindings: external_exports.custom((value) => typeof value === "object" && value !== null),
+  lateFindingThreshold: SeveritySchema.describe("New findings on lines the PR already had are deferred when they rank below this severity.")
 });
 var TranscriptReviewEvaluator = class {
   props;
   constructor(props) {
     this.props = TranscriptReviewEvaluatorPropsSchema.parse(props);
   }
-  async evaluate(gathered, executionFile) {
+  async evaluate(gathered, executionFile, changes) {
     const evaluated = {
       review: void 0,
       records: gathered.recovered.records.map((entry) => entry.record),
       added: [],
+      deferred: [],
       outcome: "INCOMPLETE",
       usageLimit: void 0,
       problems: []
@@ -290,21 +298,23 @@ var TranscriptReviewEvaluator = class {
       evaluated.problems.push(execution.reason);
     } else {
       try {
-        await this.plan(gathered, execution.output, evaluated);
+        await this.plan(gathered, execution.output, changes, evaluated);
       } catch (error) {
         evaluated.problems.push(`the review result was rejected: ${error.message}`);
       }
     }
     return evaluated;
   }
-  async plan(gathered, output, evaluated) {
+  async plan(gathered, output, changes, evaluated) {
     const candidate = reviewContract.parse(output);
     const open = new Set(gathered.recovered.records.filter((entry) => entry.record.status === "open").map((entry) => entry.record.finding.id));
     for (const entry of candidate.prior_findings.filter((prior) => !open.has(prior.id)))
       evaluated.problems.push(`the reviewer returned an entry for unknown or closed finding ${entry.id}`);
-    const review = { ...candidate, prior_findings: candidate.prior_findings.filter((entry) => open.has(entry.id)) };
+    const validated = { ...candidate, prior_findings: candidate.prior_findings.filter((entry) => open.has(entry.id)) };
+    evaluated.problems.push(...strictMode.problems({ review: validated, tierA: gathered.tierA, charters: gathered.charters }));
+    const { review, deferred } = this.props.lateFindings.split({ review: validated, changes, threshold: this.props.lateFindingThreshold });
     evaluated.review = review;
-    evaluated.problems.push(...strictMode.problems({ review, tierA: gathered.tierA, charters: gathered.charters }));
+    evaluated.deferred = deferred;
     const planner = new EvidenceReviewPlanner({
       verifier: new ActionReviewVerifier({
         client: this.props.client,
@@ -345,6 +355,140 @@ var GitHubSummarySaver = class {
     } catch (error) {
       return { saved: false, problem: `could not save the summary and state: ${error.message}` };
     }
+  }
+};
+
+// src/review/publishing/schemas/follow-up-body/follow-up-body-schema.ts
+var FollowUpBodySchema = external_exports.string().transform((body, ctx) => {
+  const fenced = /^(`{3,})json\n([\s\S]*?)\n\1[ \t]*$/m.exec(body);
+  if (fenced === null) {
+    ctx.issues.push({ code: "custom", message: "it has no fenced json block", input: body });
+    return external_exports.NEVER;
+  }
+  try {
+    return JSON.parse(fenced[2]);
+  } catch (error) {
+    ctx.issues.push({ code: "custom", message: `its json block is not valid json (${error.message})`, input: body });
+    return external_exports.NEVER;
+  }
+}).pipe(FollowUpBundleSchema);
+
+// src/review/publishing/services/follow-up-comment/follow-up-renderer.ts
+var MarkdownFollowUpRenderer = class _MarkdownFollowUpRenderer {
+  static maxBodyLength = 6e4;
+  static separator = "\n\n";
+  static intro = "Potential follow-up issues: findings deferred from this pull request. The JSON block below is the machine-readable list.";
+  render(bundle) {
+    const separator = _MarkdownFollowUpRenderer.separator;
+    const head = [FOLLOW_UP_MARKER, _MarkdownFollowUpRenderer.intro];
+    const json = this.jsonBlock(bundle);
+    const fixed = [...head, json].join(separator);
+    const room = _MarkdownFollowUpRenderer.maxBodyLength - 1 - fixed.length - separator.length;
+    const list = this.list(bundle.entries, room);
+    return [...head, ...list === "" ? [] : [list], json].join(separator);
+  }
+  /** Returns the list at most `room` characters long, cut with a note when needed, or empty when not even the note fits. */
+  list(entries, room) {
+    const items = entries.map((entry) => this.item(entry));
+    const whole = items.join("\n");
+    if (whole.length <= room) return whole;
+    if (this.truncationNote(items.length).length > room) return "";
+    const kept = [];
+    let used = 0;
+    for (const item of items) {
+      const note = this.truncationNote(items.length - kept.length - 1);
+      if (used + item.length + 1 + note.length > room) break;
+      kept.push(item);
+      used += item.length + 1;
+    }
+    return [...kept, this.truncationNote(items.length - kept.length)].join("\n");
+  }
+  truncationNote(omitted) {
+    return `_The list is cut here: ${omitted} more entr${omitted === 1 ? "y is" : "ies are"} in the JSON block._`;
+  }
+  item(entry) {
+    const range = entry.start_line === void 0 || entry.start_line === entry.line ? `${entry.line}` : `${entry.start_line}-${entry.line}`;
+    const head = `- \`${this.prose(entry.path).replaceAll("`", "'")}:${range}\` ${entry.severity ?? "unrated"}: ${this.prose(entry.subject)}`;
+    if (entry.details === void 0 || entry.details.trim() === "") return head;
+    const details = this.escapeAngles(entry.details).split(/\r?\n/).map((line) => `  > ${line}`).join("\n");
+    return `${head}
+${details}`;
+  }
+  jsonBlock(bundle) {
+    const json = JSON.stringify(bundle, null, 2).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
+    const longestRun = Math.max(0, ...(json.match(/`+/g) ?? []).map((run) => run.length));
+    const fence = "`".repeat(Math.max(3, longestRun + 1));
+    return `${fence}json
+${json}
+${fence}`;
+  }
+  prose(text) {
+    return this.escapeAngles(text.replace(/\s+/g, " ").trim());
+  }
+  escapeAngles(text) {
+    return text.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  }
+};
+
+// src/review/publishing/services/follow-up-comment/follow-up-comment.ts
+var GitHubFollowUpCommentPropsSchema = external_exports.object({
+  client: external_exports.custom((value) => typeof value === "object" && value !== null),
+  repo: external_exports.string().describe("The repository as owner/name."),
+  botId: external_exports.number().describe("The App's own user id; only comments it wrote are trusted.")
+});
+var GitHubFollowUpComment = class _GitHubFollowUpComment {
+  static marker = FOLLOW_UP_MARKER;
+  props;
+  renderer = new MarkdownFollowUpRenderer();
+  bundles = new FollowUpBundles();
+  constructor(props) {
+    this.props = GitHubFollowUpCommentPropsSchema.parse(props);
+  }
+  render(bundle) {
+    return this.renderer.render(bundle);
+  }
+  read(snapshot) {
+    const own = snapshot.issueComments.filter((comment) => comment.user?.id === this.props.botId && (comment.body ?? "").trimStart().startsWith(_GitHubFollowUpComment.marker)).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    const latest = own[0];
+    if (latest === void 0) return { commentId: null, bundle: { version: 1, entries: [] }, unreadable: false, problems: [], notes: [] };
+    const notes = own.length > 1 ? [`found ${own.length} follow-up comments; using the most recently updated`] : [];
+    const parsed = FollowUpBodySchema.safeParse(latest.body ?? "");
+    if (!parsed.success) {
+      const reason = parsed.error.issues.map((issue) => issue.message).join("; ");
+      return {
+        commentId: latest.id,
+        bundle: { version: 1, entries: [] },
+        unreadable: true,
+        problems: [`follow-up comment ${latest.html_url} has an unreadable bundle (${reason}); repair or delete it`],
+        notes
+      };
+    }
+    return { commentId: latest.id, bundle: parsed.data, unreadable: false, problems: [], notes };
+  }
+  async save(prNumber, commentId, bundle) {
+    const { client, repo } = this.props;
+    const body = this.render(bundle);
+    if (body.length >= MarkdownFollowUpRenderer.maxBodyLength)
+      return {
+        saved: false,
+        problem: `the follow-up comment is ${body.length} characters for ${bundle.entries.length} entries, over the ${MarkdownFollowUpRenderer.maxBodyLength} limit; it was not written`
+      };
+    try {
+      if (commentId !== null) {
+        await client.write("PATCH", `/repos/${repo}/issues/comments/${commentId}`, { body });
+        return { saved: true, commentId };
+      }
+      const created = await client.write("POST", `/repos/${repo}/issues/${prNumber}/comments`, { body });
+      return { saved: true, commentId: created.id };
+    } catch (error) {
+      return { saved: false, problem: `could not save the follow-up comment: ${error.message}` };
+    }
+  }
+  async upsert(snapshot, incoming) {
+    const existing = this.read(snapshot);
+    if (existing.unreadable) return { saved: false, problem: existing.problems.join("; ") };
+    const merged = this.bundles.merge(existing.bundle, incoming);
+    return this.save(snapshot.pull.number, existing.commentId, merged);
   }
 };
 
@@ -995,6 +1139,41 @@ var OutcomeReviewGate = class {
 };
 var reviewGate = new OutcomeReviewGate();
 
+// src/review/result/services/late-findings/late-findings.ts
+import { isDeepStrictEqual } from "node:util";
+var GateLateFindings = class {
+  gate = new LateFindingGate();
+  bundles = new FollowUpBundles();
+  split(request) {
+    const { review, changes, threshold } = request;
+    const kept = [];
+    const deferred = [];
+    for (const finding of review.findings) {
+      if (this.gate.classify(finding, { changes, threshold }) === "defer") deferred.push(finding);
+      else kept.push(finding);
+    }
+    if (deferred.length === 0) return { review, deferred };
+    return { review: { ...review, findings: kept, outcome: this.claimAfterDeferral(review, kept, deferred) }, deferred };
+  }
+  merge(existing, deferred) {
+    const bundle = this.bundles.merge(existing, deferred.map((finding) => this.bundles.entry(finding)));
+    return {
+      bundle,
+      changed: !isDeepStrictEqual(bundle, existing),
+      fingerprints: deferred.map((finding) => this.bundles.fingerprint(finding))
+    };
+  }
+  claimAfterDeferral(review, kept, deferred) {
+    const claimsBlocked = review.outcome === "CHANGES_NEEDED" || review.outcome === "ESCALATE";
+    if (!claimsBlocked || !deferred.some((finding) => finding.blocking)) return review.outcome;
+    const survivingBlockers = kept.filter((finding) => finding.blocking);
+    if (survivingBlockers.length === 0) return "APPROVED";
+    if (review.outcome === "ESCALATE" && !survivingBlockers.some((finding) => "type" in finding && finding.type === "decide")) return "CHANGES_NEEDED";
+    return review.outcome;
+  }
+};
+var lateFindings = new GateLateFindings();
+
 // src/action-steps/services/review-posting/review-poster.ts
 var ActionReviewPosterPropsSchema = external_exports.object({
   environment: external_exports.custom((value) => typeof value === "object" && value !== null)
@@ -1028,7 +1207,14 @@ var ActionReviewPoster = class {
     }
     const problems = [...gathered.recovered.problems];
     if (gathered.incompleteReason !== "") problems.push(gathered.incompleteReason);
-    const evaluated = await new TranscriptReviewEvaluator({ client, repo, pulls, log }).evaluate(gathered, input.EXECUTION_FILE);
+    const evaluated = await new TranscriptReviewEvaluator({
+      client,
+      repo,
+      pulls,
+      log,
+      lateFindings,
+      lateFindingThreshold: input.LATE_FINDING_THRESHOLD
+    }).evaluate(gathered, input.EXECUTION_FILE, this.changesSinceReview(gathered));
     problems.push(...evaluated.problems);
     if (await this.headMoved(pulls, gathered, log)) return 0;
     const snapshot = await pulls.snapshot(gathered.prNumber);
@@ -1045,6 +1231,7 @@ var ActionReviewPoster = class {
       summaryUrl: gathered.summaryUrl
     });
     problems.push(...published.problems);
+    problems.push(...await this.saveFollowUps({ input, gathered, evaluated, snapshot, client, repo, log }));
     const saver = new GitHubSummarySaver({ client, repo, prNumber: gathered.prNumber, summaryCommentId: gathered.recovered.summaryCommentId });
     const run = { input, gathered, evaluated, published, problems, log, client, pulls, saver };
     const finalOutcome = problems.length > 0 || evaluated.usageLimit !== void 0 ? "INCOMPLETE" : evaluated.outcome;
@@ -1083,6 +1270,22 @@ var ActionReviewPoster = class {
     if (current.head.sha === gathered.headSha) return false;
     log(`::notice::PR head moved from ${gathered.headSha.slice(0, 7)} to ${current.head.sha.slice(0, 7)}; discarding this stale pass`);
     return true;
+  }
+  /** Merges the deferred findings into the follow-up comment, writing only when the merged bundle differs; problems are returned, not thrown. */
+  async saveFollowUps(run) {
+    const { input, gathered, evaluated, snapshot, log } = run;
+    if (evaluated.deferred.length === 0) return [];
+    const comment = new GitHubFollowUpComment({ client: run.client, repo: run.repo, botId: gathered.botId });
+    const existing = comment.read(snapshot);
+    if (existing.unreadable) return existing.problems;
+    const merge = lateFindings.merge(existing.bundle, evaluated.deferred);
+    if (!merge.changed) return [];
+    if (input.DRY_RUN) {
+      log(`::notice::dry run: would write the follow-up comment with ${evaluated.deferred.length} deferred finding(s): ${merge.fingerprints.join(", ")}`);
+      return [];
+    }
+    const saved = await comment.save(gathered.prNumber, existing.commentId, merge.bundle);
+    return saved.saved ? [] : [saved.problem];
   }
   async saveSummary(run, body) {
     const result = await run.saver.save(body);

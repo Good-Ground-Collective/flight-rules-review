@@ -59,6 +59,10 @@ inputs:
     description: 'When this step fails: `not-approved` (any outcome except APPROVED), `incomplete` (only when the review could not complete) or `never`.'
     required: false
     default: not-approved
+  late-finding-threshold:
+    description: 'On a later pass, new findings on lines the PR already had at the last reviewed head are posted only at or above this severity (`critical`, `major`, `minor` or `trivial`); lower ones go to the potential follow-up issue comment.'
+    required: false
+    default: critical
   skip-label:
     description: PRs with this label are not reviewed.
     required: false
@@ -174,6 +178,7 @@ runs:
         REQUEST_CHANGES: ${{ inputs.request-changes }}
         APPROVE: ${{ inputs.approve }}
         FAIL_ON: ${{ inputs.fail-on }}
+        LATE_FINDING_THRESHOLD: ${{ inputs.late-finding-threshold }}
         DRY_RUN: ${{ inputs.dry-run }}
         MODEL: ${{ inputs.model }}
         EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
