@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { FakeClient } from "#src/github/__tests__/fixtures/fake-client.js";
 import { GitHubError } from "#src/github/services/client/client-errors.js";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
+import type { RecordUpdateInput } from "#src/review/publishing/models/record-update/record-update.js";
 import { GitHubRecordUpdater } from "#src/review/publishing/services/record-updates/record-updater.js";
 
 const { BOT, HEAD } = reviewFixtures;
@@ -11,7 +12,7 @@ const codec = new JsonReviewCodec();
 
 describe("GitHubRecordUpdater", () => {
   const evidence = [{ kind: "commit" as const, sha: HEAD }];
-  type PriorEntries = Parameters<GitHubRecordUpdater["apply"]>[0]["priorEntries"];
+  type PriorEntries = RecordUpdateInput["priorEntries"];
   const emptyState = () => reviewFixtures.publishState();
 
   describe("GitHubRecordUpdater review-body records", () => {

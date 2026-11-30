@@ -14,7 +14,7 @@ import type { RecordLocation } from "#src/review/state/models/recovered-state/re
 
 /** Publishes findings that no earlier pass posted: file-level comments and the review that holds the rest. */
 export interface FindingPoster {
-  /** An `unknown` outcome must not be reposted. */
+  /** A `failed` outcome means the caller moves the finding to the review body. */
   postFileLevel(record: FindingRecord, path: string, target: PostTarget, state: PublishState): Promise<FileLevelOutcome>;
   /** Only a rejected first chunk (nothing posted, confirmed by a lookup) is retried, with inline findings demoted. */
   submitReview(submission: ReviewSubmission, state: PublishState): Promise<void>;

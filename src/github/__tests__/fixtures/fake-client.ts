@@ -28,7 +28,7 @@ interface PostedReview {
 }
 
 /** The App identity every wire comment and review in the fake is authored by. */
-export const FAKE_BOT: WireUser = { id: 900, login: "flight-rules-review[bot]", type: "Bot" };
+export const FAKE_BOT: Readonly<WireUser> = Object.freeze({ id: 900, login: "flight-rules-review[bot]", type: "Bot" });
 
 /** Records every write and answers with incrementing ids. */
 export class FakeClient implements GitHubClient {

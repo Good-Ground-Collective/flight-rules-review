@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { FlightRulesExtensions } from "@good-ground-collective/flight-rules/review";
 import type { StrictCheckInput } from "#src/review/result/models/strict-check-input/strict-check-input.js";
 
-/** Holds a review pass to strict mode and builds the schema and argument text the reviewer is given. */
+/** Holds a review pass to strict mode: checks its problems and builds the schema the reviewer is given. */
 export interface StrictMode {
   /** Problems that make a pass INCOMPLETE under strict mode. */
   problems(input: StrictCheckInput): string[];

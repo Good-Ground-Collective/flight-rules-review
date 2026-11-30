@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { actionEnvStub } from "#src/action-steps/__tests__/fixtures/action-env-stub.js";
+import { actionEnvStub } from "#src/config/__tests__/fixtures/action-env-stub.js";
 import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 
 const base = {
@@ -37,27 +37,17 @@ describe("ProcessActionEnvironment", () => {
   });
 
   it("rejects an environment missing a required variable, naming it", () => {
-    actionEnvStub.apply({ ...base });
-    vi.stubEnv("GH_TOKEN", undefined);
-    let error: unknown;
-    try {
-      new ProcessActionEnvironment().postInput();
-    } catch (caught) {
-      error = caught;
-    }
-    expect(error).toBeInstanceOf(z.ZodError);
-    expect((error as z.ZodError).issues.map((issue) => issue.path[0])).toContain("GH_TOKEN");
+    const { GH_TOKEN: _omitted, ...withoutToken } = base;
+    actionEnvStub.apply(withoutToken);
+
+    expect(() => new ProcessActionEnvironment().postInput()).toThrow(z.ZodError);
+    expect(() => new ProcessActionEnvironment().postInput()).toThrow(/"GH_TOKEN"/);
   });
 
   it("rejects an invalid variable value, naming it", () => {
     actionEnvStub.apply({ ...base, GITHUB_REPOSITORY: "bad" });
-    let error: unknown;
-    try {
-      new ProcessActionEnvironment().postInput();
-    } catch (caught) {
-      error = caught;
-    }
-    expect(error).toBeInstanceOf(z.ZodError);
-    expect((error as z.ZodError).issues.map((issue) => issue.path[0])).toContain("GITHUB_REPOSITORY");
+
+    expect(() => new ProcessActionEnvironment().postInput()).toThrow(z.ZodError);
+    expect(() => new ProcessActionEnvironment().postInput()).toThrow(/"GITHUB_REPOSITORY"/);
   });
 });

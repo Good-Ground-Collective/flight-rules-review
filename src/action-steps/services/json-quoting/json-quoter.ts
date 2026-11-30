@@ -1,6 +1,6 @@
 /** Serialises JSON for the action's `schema` output, which the workflow passes inside a single-quoted shell argument. */
 export interface JsonQuoter {
-  /** Apostrophes become `'` JSON escapes so the text cannot end the quoted argument early. */
+  /** Apostrophes become `\u0027` JSON escapes so the text cannot end the quoted argument early. */
   quote(value: unknown): string;
 }
 

@@ -24,14 +24,8 @@ describe("decision owner parser", () => {
     expect(() => decisionOwnerParser.parse('{"x":[]}')).toThrow(z.ZodError);
   });
 
-  it("reports malformed JSON as a validation error naming the decision-owners input", () => {
-    let error: unknown;
-    try {
-      decisionOwnerParser.parse("{not json");
-    } catch (caught) {
-      error = caught;
-    }
-    expect(error).toBeInstanceOf(z.ZodError);
-    expect((error as z.ZodError).message).toContain("decision-owners");
+  it("reports malformed JSON as a validation error carrying the parser's own message", () => {
+    expect(() => decisionOwnerParser.parse("{not json")).toThrow(z.ZodError);
+    expect(() => decisionOwnerParser.parse("{not json")).toThrow(/The decision-owners input is not valid JSON/);
   });
 });

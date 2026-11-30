@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FollowUpBundles, type NewFinding, type Review } from "@good-ground-collective/flight-rules/review";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { actionEnvStub } from "#src/action-steps/__tests__/fixtures/action-env-stub.js";
 import { FakeGitHubApi } from "#src/action-steps/__tests__/fixtures/fake-github-api.js";
 import { gatherStates } from "#src/action-steps/__tests__/fixtures/gather-state-builder.js";
 import { JsonGatherStateFile } from "#src/action-steps/services/gather-state/gather-state-file.js";
 import { ActionReviewPoster } from "#src/action-steps/services/review-posting/review-poster.js";
 import { FakeClient } from "#src/github/__tests__/fixtures/fake-client.js";
 import { GitHubFollowUpComment } from "#src/review/publishing/services/follow-up-comment/follow-up-comment.js";
+import { actionEnvStub } from "#src/config/__tests__/fixtures/action-env-stub.js";
 import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
 
