@@ -30,6 +30,6 @@
   },
   "pull": {
     "title": "fix(mission-control): allow PUT, PATCH and DELETE in CORS preflights",
-    "body": "`@fastify/cors` allows only `GET`, `HEAD` and `POST` by default. The browser's preflight therefore blocked every cross-origin `PUT`, `PATCH` and `DELETE` from dash.doublel.studio to api.dash.doublel.studio. In prod, saving the personal Projects token (`PUT /api/connections/:id/projects-token`) failed with \"Method PUT is not allowed by Access-Control-Allow-Methods\".\n\nThis change sets `methods` explicitly, and a new test checks the preflight allows `PUT`, `PATCH` and `DELETE` from an allowlisted origin. Origins and credentials are unchanged."
+    "body": "`@fastify/cors` allows only `GET`, `HEAD` and `POST` by default. The browser's preflight therefore blocked every cross-origin `PUT`, `PATCH` and `DELETE` from dash.doublel.studio to api.dash.doublel.studio. In prod, saving the personal Projects token (`PUT /api/connections/:id/projects-token`) failed with \"Method PUT is not allowed by Access-Control-Allow-Methods\".\n\nThis change sets `methods` explicitly, and a new test checks the preflight allows `PUT`, `PATCH` and `DELETE` from an allowlisted origin. Origins and credentials are unchanged.\n"
   }
 }
