@@ -265,6 +265,28 @@ var MarkdownUsageLimitNotice = class _MarkdownUsageLimitNotice {
 };
 var usageLimitNotice = new MarkdownUsageLimitNotice();
 
+// src/review/result/services/validation/review-validator.ts
+var ReviewValidationRequestSchema = external_exports.object({
+  output: external_exports.unknown().describe("The reviewer's structured output, not yet parsed."),
+  openFindingIds: external_exports.array(external_exports.string()).describe("IDs of the earlier findings the reviewer may still answer."),
+  tierA: external_exports.array(external_exports.string()),
+  charters: external_exports.array(external_exports.string())
+});
+var StrictReviewValidator = class {
+  validate(request) {
+    const { output, openFindingIds, tierA, charters } = ReviewValidationRequestSchema.parse(request);
+    const candidate = reviewContract.parse(output);
+    const open = new Set(openFindingIds);
+    const problems = [];
+    for (const entry of candidate.prior_findings.filter((prior) => !open.has(prior.id)))
+      problems.push(`the reviewer returned an entry for unknown or closed finding ${entry.id}`);
+    const review = { ...candidate, prior_findings: candidate.prior_findings.filter((entry) => open.has(entry.id)) };
+    problems.push(...strictMode.problems({ review, tierA, charters }));
+    return { review, problems };
+  }
+};
+var reviewValidator = new StrictReviewValidator();
+
 // src/action-steps/services/review-evaluation/review-evaluator.ts
 var TranscriptReviewEvaluatorPropsSchema = external_exports.object({
   client: external_exports.custom((value) => typeof value === "object" && value !== null),
@@ -306,13 +328,10 @@ var TranscriptReviewEvaluator = class {
     return evaluated;
   }
   async plan(gathered, output, changes, evaluated) {
-    const candidate = reviewContract.parse(output);
-    const open = new Set(gathered.recovered.records.filter((entry) => entry.record.status === "open").map((entry) => entry.record.finding.id));
-    for (const entry of candidate.prior_findings.filter((prior) => !open.has(prior.id)))
-      evaluated.problems.push(`the reviewer returned an entry for unknown or closed finding ${entry.id}`);
-    const validated = { ...candidate, prior_findings: candidate.prior_findings.filter((entry) => open.has(entry.id)) };
-    evaluated.problems.push(...strictMode.problems({ review: validated, tierA: gathered.tierA, charters: gathered.charters }));
-    const { review, deferred } = this.props.lateFindings.split({ review: validated, changes, threshold: this.props.lateFindingThreshold });
+    const open = gathered.recovered.records.filter((entry) => entry.record.status === "open").map((entry) => entry.record.finding.id);
+    const validated = reviewValidator.validate({ output, openFindingIds: open, tierA: gathered.tierA, charters: gathered.charters });
+    evaluated.problems.push(...validated.problems);
+    const { review, deferred } = this.props.lateFindings.split({ review: validated.review, changes, threshold: this.props.lateFindingThreshold });
     evaluated.review = review;
     evaluated.deferred = deferred;
     const planner = new EvidenceReviewPlanner({

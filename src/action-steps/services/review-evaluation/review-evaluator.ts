@@ -1,5 +1,5 @@
-import { EvidenceReviewPlanner, SeveritySchema, reviewContract } from "@good-ground-collective/flight-rules/review";
-import type { Review, UnifiedDiffChanges } from "@good-ground-collective/flight-rules/review";
+import { EvidenceReviewPlanner, SeveritySchema } from "@good-ground-collective/flight-rules/review";
+import type { UnifiedDiffChanges } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
 import type { EvaluatedReview } from "#src/action-steps/models/evaluated-review/evaluated-review.js";
 import type { GatherState } from "#src/action-steps/models/gather-state/gather-state.js";
@@ -7,9 +7,9 @@ import { ActionReviewVerifier } from "#src/authority/services/review-verifier/re
 import type { GitHubClient } from "#src/github/services/client/client.js";
 import type { PullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import type { LateFindings } from "#src/review/result/services/late-findings/late-findings.js";
-import { strictMode } from "#src/review/result/services/strict-mode/strict-mode.js";
 import { transcriptReader } from "#src/review/result/services/transcript/transcript-reader.js";
 import { usageLimitNotice } from "#src/review/result/services/usage-limit/usage-limit-notice.js";
+import { reviewValidator } from "#src/review/result/services/validation/review-validator.js";
 
 /** Turns the reviewer's session into an evidence-checked plan. */
 export interface ReviewEvaluator {
@@ -68,14 +68,11 @@ export class TranscriptReviewEvaluator implements ReviewEvaluator {
   }
 
   private async plan(gathered: GatherState, output: unknown, changes: UnifiedDiffChanges | undefined, evaluated: EvaluatedReview): Promise<void> {
-    const candidate = reviewContract.parse(output);
-    const open = new Set(gathered.recovered.records.filter((entry) => entry.record.status === "open").map((entry) => entry.record.finding.id));
-    for (const entry of candidate.prior_findings.filter((prior) => !open.has(prior.id)))
-      evaluated.problems.push(`the reviewer returned an entry for unknown or closed finding ${entry.id}`);
-    const validated: Review = { ...candidate, prior_findings: candidate.prior_findings.filter((entry) => open.has(entry.id)) };
-    evaluated.problems.push(...strictMode.problems({ review: validated, tierA: gathered.tierA, charters: gathered.charters }));
+    const open = gathered.recovered.records.filter((entry) => entry.record.status === "open").map((entry) => entry.record.finding.id);
+    const validated = reviewValidator.validate({ output, openFindingIds: open, tierA: gathered.tierA, charters: gathered.charters });
+    evaluated.problems.push(...validated.problems);
 
-    const { review, deferred } = this.props.lateFindings.split({ review: validated, changes, threshold: this.props.lateFindingThreshold });
+    const { review, deferred } = this.props.lateFindings.split({ review: validated.review, changes, threshold: this.props.lateFindingThreshold });
     evaluated.review = review;
     evaluated.deferred = deferred;
 

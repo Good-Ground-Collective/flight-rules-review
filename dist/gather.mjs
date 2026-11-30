@@ -16,8 +16,8 @@ import {
 } from "./chunks/chunk-W3FZEZ5W.mjs";
 
 // src/action-steps/services/context-gathering/review-context-gatherer.ts
-import { mkdirSync, readFileSync } from "node:fs";
-import { join as join2 } from "node:path";
+import { mkdirSync } from "node:fs";
+import { join as join3 } from "node:path";
 
 // src/action-steps/services/context-gathering/change-history.ts
 var GitChangeHistoryPropsSchema = external_exports.object({
@@ -375,6 +375,25 @@ var ShellJsonQuoter = class {
 };
 var jsonQuoter = new ShellJsonQuoter();
 
+// src/action-steps/services/prompt-rendering/reviewer-prompt.ts
+import { readFileSync } from "node:fs";
+import { join as join2 } from "node:path";
+var ReviewerPromptRequestSchema = external_exports.object({
+  kitHome: external_exports.string().describe("The directory holding `prompts/reviewer.md`."),
+  prNumber: external_exports.number(),
+  repository: external_exports.string().describe("The repository as owner/name."),
+  contextDir: external_exports.string().describe("The directory the reviewer reads."),
+  trustedRef: external_exports.string(),
+  headSha: external_exports.string()
+});
+var TemplateReviewerPrompt = class {
+  render(request) {
+    const { kitHome, prNumber, repository, contextDir, trustedRef, headSha } = ReviewerPromptRequestSchema.parse(request);
+    return readFileSync(join2(kitHome, "prompts", "reviewer.md"), "utf8").replaceAll("{{PR_NUMBER}}", String(prNumber)).replaceAll("{{REPOSITORY}}", repository).replaceAll("{{CONTEXT_DIR}}", contextDir).replaceAll("{{TRUSTED_REF}}", trustedRef).replaceAll("{{HEAD_SHA}}", headSha);
+  }
+};
+var reviewerPrompt = new TemplateReviewerPrompt();
+
 // src/authority/services/commenter-authority-resolver/commenter-authority-resolver.ts
 var GitHubCommenterAuthorityResolverPropsSchema = external_exports.object({
   client: external_exports.custom((value) => typeof value === "object" && value !== null),
@@ -691,7 +710,7 @@ var ActionReviewContextGatherer = class {
   async gather(input) {
     const repo = input.GITHUB_REPOSITORY;
     const client = new FetchGitHubClient({ token: input.GH_TOKEN, apiUrl: input.GITHUB_API_URL, graphqlUrl: input.GITHUB_GRAPHQL_URL });
-    const contextDir = join2(input.OUT_DIR, "context");
+    const contextDir = join3(input.OUT_DIR, "context");
     mkdirSync(contextDir, { recursive: true });
     await this.requireWriteAccessForManualReview(client, input);
     const bot = await client.get(`/users/${encodeURIComponent(`${input.APP_SLUG}[bot]`)}`);
@@ -838,7 +857,7 @@ var ActionReviewContextGatherer = class {
   }
   writeReviewPolicy(run, defaultBranch) {
     const { input, state, snapshot, files } = run;
-    const policy = new FileReviewPolicy({ home: join2(input.KIT_HOME, "flight-rules") });
+    const policy = new FileReviewPolicy({ home: join3(input.KIT_HOME, "flight-rules") });
     const loaded = policy.load({ paths: snapshot.files.map((file) => file.filename) });
     state.charters = loaded.charters.map((charter) => charter.id);
     state.tierA = loaded.tierA;
@@ -857,7 +876,14 @@ var ActionReviewContextGatherer = class {
   }
   publishPrompt(run) {
     const { input, state, snapshot } = run;
-    const prompt = readFileSync(join2(input.KIT_HOME, "prompts", "reviewer.md"), "utf8").replaceAll("{{PR_NUMBER}}", String(snapshot.pull.number)).replaceAll("{{REPOSITORY}}", input.GITHUB_REPOSITORY).replaceAll("{{CONTEXT_DIR}}", run.contextDir).replaceAll("{{TRUSTED_REF}}", state.trustedRef).replaceAll("{{HEAD_SHA}}", snapshot.pull.head.sha);
+    const prompt = reviewerPrompt.render({
+      kitHome: input.KIT_HOME,
+      prNumber: snapshot.pull.number,
+      repository: input.GITHUB_REPOSITORY,
+      contextDir: run.contextDir,
+      trustedRef: state.trustedRef,
+      headSha: snapshot.pull.head.sha
+    });
     state.run = true;
     run.output.set("prompt", prompt);
     run.output.set("schema", jsonQuoter.quote(strictMode.reviewerSchema(input.KIT_HOME)));

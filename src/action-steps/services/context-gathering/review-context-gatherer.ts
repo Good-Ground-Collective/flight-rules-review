@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { FileReviewPolicy } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
@@ -13,6 +13,7 @@ import { skipReasons } from "#src/action-steps/services/context-gathering/skip-r
 import { LocalWorkspaceGit, type WorkspaceGit } from "#src/action-steps/services/context-gathering/workspace-git.js";
 import { JsonGatherStateFile, type GatherStateFile } from "#src/action-steps/services/gather-state/gather-state-file.js";
 import { jsonQuoter } from "#src/action-steps/services/json-quoting/json-quoter.js";
+import { reviewerPrompt } from "#src/action-steps/services/prompt-rendering/reviewer-prompt.js";
 import { GitHubStepOutput, type StepOutput } from "#src/action-steps/services/step-output/step-output.js";
 import type { AuthorityPolicy } from "#src/authority/models/policy/authority-policy.js";
 import { GitHubCommenterAuthorityResolver } from "#src/authority/services/commenter-authority-resolver/commenter-authority-resolver.js";
@@ -265,12 +266,14 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
 
   private publishPrompt(run: GatherRun): void {
     const { input, state, snapshot } = run;
-    const prompt = readFileSync(join(input.KIT_HOME, "prompts", "reviewer.md"), "utf8")
-      .replaceAll("{{PR_NUMBER}}", String(snapshot.pull.number))
-      .replaceAll("{{REPOSITORY}}", input.GITHUB_REPOSITORY)
-      .replaceAll("{{CONTEXT_DIR}}", run.contextDir)
-      .replaceAll("{{TRUSTED_REF}}", state.trustedRef)
-      .replaceAll("{{HEAD_SHA}}", snapshot.pull.head.sha);
+    const prompt = reviewerPrompt.render({
+      kitHome: input.KIT_HOME,
+      prNumber: snapshot.pull.number,
+      repository: input.GITHUB_REPOSITORY,
+      contextDir: run.contextDir,
+      trustedRef: state.trustedRef,
+      headSha: snapshot.pull.head.sha,
+    });
     state.run = true;
     run.output.set("prompt", prompt);
     run.output.set("schema", jsonQuoter.quote(strictMode.reviewerSchema(input.KIT_HOME)));
