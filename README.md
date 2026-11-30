@@ -107,6 +107,44 @@ npm run check   # typecheck, tests, build, and verify dist/ is committed
 
 `dist/` is committed because composite actions run it directly. Rebuild after every source change.
 
+## Evaluation
+
+`dist/eval.mjs` measures how much a review pass misses. It rebuilds each planted-bug case in `eval/datasets/planted-bugs/cases` at its recorded head, gathers the same context the action gathers (from git, with no GitHub client), runs `claude -p` with the action's model, turn budget, schema and Read, Glob and Grep tools, validates the result the way `post` does, and scores it against the planted issues with a Claude judge. Nothing is posted.
+
+```bash
+claude --version                 # the Claude Code version the action pins, for comparable numbers
+export CLAUDE_CODE_OAUTH_TOKEN=… # or be signed in to Claude Code
+npm run build
+EVAL_CASE_LIMIT=2 node dist/eval.mjs
+```
+
+It writes `eval-report.json`, `judgements.jsonl` (every judge verdict) and, per run, the context directory and `execution.json` transcript under `eval/out/` (ignored by git). The report holds each run's score, an aggregate and a recall noise floor per dataset, the count of invalid runs, and the model, judge model, prompt hashes, Claude Code version and commit the run used.
+
+- **Invalid runs.** A result that does not parse, fails strict mode, is missing, or was refused for usage is reported as invalid, counted and left out of every aggregate. It is never scored as an empty review.
+- **Noise floor.** Recall is taken once per repeat and summarised as mean, sd, min and max, with the mean per-case sd. Run with `EVAL_REPEATS=3` or more, and adopt a change only when it beats that spread. Compare only reports with the same judge model and judge prompt hash.
+- **Reference reviewers.** `EVAL_REVIEWER=oracle` reports every planted issue and `EVAL_REVIEWER=empty` reports nothing. They need no review session and bound the scores a real review can get. The oracle still calls the judge.
+- **Cost.** `EVAL_COST_CAP_USD` stops the run once the sessions and judge calls so far have cost that much, and marks the report truncated. The total adds the `total_cost_usd` of every session that reached a result message, valid or not, and of every judge call. A session or judge call that timed out or ended with no result message reports no cost, so it is not counted and the true total can be higher. A Claude usage limit also stops the run, and `dist/eval.mjs` then exits 1 after writing the report.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `EVAL_REVIEWER` | `claude` | `claude`, `oracle` or `empty` |
+| `EVAL_CASES_DIR` | `eval/datasets/planted-bugs/cases` | Folder with one subfolder per case |
+| `EVAL_CASE_LIMIT` | all | Review only the first N cases by id (at most 500) |
+| `EVAL_REPEATS` | `1` | Reviews per case (at most 10) |
+| `EVAL_REPEAT_INDEX` | unset | Run only this zero-based repeat, for matrix jobs |
+| `EVAL_MODEL` | `claude-opus-5-5` | Reviewer model |
+| `EVAL_MAX_TURNS` | `100` | Reviewer turn budget |
+| `EVAL_JUDGE_MODEL` | `claude-sonnet-5-5` | Judge model |
+| `EVAL_LINE_WINDOW` | `3` | How far from an issue a finding may anchor and still be judged |
+| `EVAL_SESSION_TIMEOUT_SECONDS` | `1800` | Wall-clock limit per review; the session is interrupted with SIGINT |
+| `EVAL_COST_CAP_USD` | none | Cumulative cost cap (sessions that report no cost are not counted) |
+| `EVAL_OUT_DIR` | `eval/out` | Where output is written |
+| `EVAL_CACHE_DIR` | `<tmp>/flight-rules-review-eval` | Cloned source repositories and case worktrees |
+| `EVAL_CLAUDE_BIN` | `claude` | The Claude Code executable |
+| `KIT_HOME` | `dist` | Folder holding `prompts/` and `flight-rules/` |
+
+The runner uses the CLI rather than `claude-code-action`'s Agent SDK, so its numbers approximate CI and are not byte-identical to it. Only project and local Claude settings are read, so your own settings and memory do not leak in.
+
 ## License
 
 MIT

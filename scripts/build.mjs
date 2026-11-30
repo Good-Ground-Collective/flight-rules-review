@@ -8,7 +8,7 @@ const flightRules = dirname(require.resolve("@good-ground-collective/flight-rule
 
 rmSync("dist", { recursive: true, force: true });
 await build({
-  entryPoints: { gather: "src/gather.ts", post: "src/post.ts" },
+  entryPoints: { gather: "src/gather.ts", post: "src/post.ts", eval: "src/eval.ts" },
   outdir: "dist",
   outExtension: { ".js": ".mjs" },
   bundle: true,
