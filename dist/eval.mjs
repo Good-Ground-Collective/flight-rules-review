@@ -1042,6 +1042,8 @@ var JudgementSampleEvalCommand = class {
     const labelsPath = resolve4(input.EVAL_LABELS_PATH);
     if (existsSync2(labelsPath)) throw new LabelsAlreadyExistError({ path: labelsPath });
     const records = jsonlFile.read(resolve4(input.EVAL_JUDGEMENTS_PATH), JudgementRecordSchema);
+    const judges = [...new Set(records.map((record) => `${record.judgeModel} (prompt sha256 ${record.judgePromptSha256})`))];
+    if (judges.length > 1) throw new MixedJudgesError({ judges });
     const sample = new SeededPairSampler({ seed: input.EVAL_SAMPLE_SEED, size: input.EVAL_SAMPLE_SIZE, minHardPairs: input.EVAL_MIN_HARD_PAIRS, lineWindow: input.EVAL_LINE_WINDOW }).sample(records);
     jsonlFile.write(resolve4(input.EVAL_VERDICTS_PATH), sample.map((pair) => this.verdict(pair)));
     jsonlFile.write(labelsPath, sample.map((pair) => this.label(pair)));

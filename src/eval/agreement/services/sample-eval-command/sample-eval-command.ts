@@ -6,6 +6,7 @@ import type { SampledPair } from "#src/eval/agreement/models/sampled-pair/sample
 import { PairVerdictWireSchema } from "#src/eval/agreement/schemas/judge-verdict/judge-verdict-schema.js";
 import { JudgementRecordSchema } from "#src/eval/agreement/schemas/judgement-record/judgement-record-schema.js";
 import { LabelPairWireSchema } from "#src/eval/agreement/schemas/label-pair/label-pair-schema.js";
+import { MixedJudgesError } from "#src/eval/agreement/services/agree-eval-command/agree-eval-command-errors.js";
 import { jsonlFile } from "#src/eval/agreement/services/jsonl-file/jsonl-file.js";
 import { SeededPairSampler } from "#src/eval/agreement/services/pair-sampler/pair-sampler.js";
 import { LabelsAlreadyExistError } from "#src/eval/agreement/services/sample-eval-command/sample-eval-command-errors.js";
@@ -18,7 +19,7 @@ export type JudgementSampleEvalCommandProps = z.input<typeof JudgementSampleEval
 
 /**
  * The `sample` mode: draws the pairs to label from `judgements.jsonl`. The labels file gets the pairs with no verdict, so a
- * human labels blind, and the judge's verdicts go to the sidecar file. It never overwrites an existing labels file.
+ * human labels blind, and the judge's verdicts go to the sidecar file. It never overwrites an existing labels file, and throws `MixedJudgesError` before writing anything when the judgements come from more than one judge model or prompt, which a changed `EVAL_JUDGE_MODEL` or `prompts/judge.md` leaves in an appended file.
  */
 export class JudgementSampleEvalCommand implements EvalCommand {
   private readonly props: z.output<typeof JudgementSampleEvalCommandPropsSchema>;
@@ -33,6 +34,9 @@ export class JudgementSampleEvalCommand implements EvalCommand {
     if (existsSync(labelsPath)) throw new LabelsAlreadyExistError({ path: labelsPath });
 
     const records = jsonlFile.read(resolve(input.EVAL_JUDGEMENTS_PATH), JudgementRecordSchema);
+    const judges = [...new Set(records.map((record) => `${record.judgeModel} (prompt sha256 ${record.judgePromptSha256})`))];
+    if (judges.length > 1) throw new MixedJudgesError({ judges });
+
     const sample = new SeededPairSampler({ seed: input.EVAL_SAMPLE_SEED, size: input.EVAL_SAMPLE_SIZE, minHardPairs: input.EVAL_MIN_HARD_PAIRS, lineWindow: input.EVAL_LINE_WINDOW }).sample(records);
 
     jsonlFile.write(resolve(input.EVAL_VERDICTS_PATH), sample.map((pair) => this.verdict(pair)));

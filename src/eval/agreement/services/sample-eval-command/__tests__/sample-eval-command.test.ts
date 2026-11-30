@@ -1,9 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EvalInputSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import { agreementFixtures } from "#src/eval/agreement/__tests__/fixtures/agreement-fixtures.js";
+import { MixedJudgesError } from "#src/eval/agreement/services/agree-eval-command/agree-eval-command-errors.js";
 import { jsonlFile } from "#src/eval/agreement/services/jsonl-file/jsonl-file.js";
 import { NotEnoughPairsError } from "#src/eval/agreement/services/pair-sampler/pair-sampler-errors.js";
 import { JudgementSampleEvalCommand } from "#src/eval/agreement/services/sample-eval-command/sample-eval-command.js";
@@ -89,5 +90,18 @@ describe("JudgementSampleEvalCommand", () => {
 
   it("raises the sampler's error when the judgements hold too few pairs", async () => {
     await expect(command({ EVAL_SAMPLE_SIZE: "400" }).run()).rejects.toThrow(NotEnoughPairsError);
+  });
+
+  it("throws before writing any file when the judgements come from more than one judge", async () => {
+    jsonlFile.write(
+      join(root, "judgements.jsonl"),
+      [...agreementFixtures.corpus(30), ...agreementFixtures.corpus(1).map((record) => ({ ...record, judgeModel: "newer-model" }))].map((record) => JudgementLineWireSchema.parse(record)),
+    );
+
+    await expect(command().run()).rejects.toThrow(MixedJudgesError);
+    await expect(command().run()).rejects.toThrow(/judge-model \(prompt sha256 a{64}\); newer-model/);
+
+    expect(existsSync(join(root, "labels", "pairs.jsonl"))).toBe(false);
+    expect(existsSync(join(root, "labels", "verdicts.jsonl"))).toBe(false);
   });
 });
