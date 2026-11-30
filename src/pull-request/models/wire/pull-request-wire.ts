@@ -34,12 +34,6 @@ export interface Review {
   commit_id: string | null;
   submitted_at?: string;
 }
-export interface ReviewThread {
-  id: string;
-  isResolved: boolean;
-  resolvedBy: { login: string; databaseId: number | null; type: string } | null;
-  rootCommentId: number | null;
-}
 export interface PullRequest {
   number: number;
   title: string;
@@ -54,12 +48,4 @@ export interface PullRequest {
   additions: number;
   deletions: number;
   changed_files: number;
-}
-export interface PullSnapshot {
-  pull: PullRequest;
-  files: PullFile[];
-  issueComments: IssueComment[];
-  reviewComments: ReviewComment[];
-  reviews: Review[];
-  threads: ReviewThread[];
 }

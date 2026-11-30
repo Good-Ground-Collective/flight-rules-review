@@ -1,30 +1,8 @@
 import { z } from "zod";
 import type { GitHubClient } from "#src/github/services/client/client.js";
-import type {
-  IssueComment,
-  PullFile,
-  PullRequest,
-  PullSnapshot,
-  Review,
-  ReviewComment,
-  ReviewThread,
-} from "#src/pull-request/models/wire/pull-request-wire.js";
-
-interface ThreadsPage {
-  repository: {
-    pullRequest: {
-      reviewThreads: {
-        pageInfo: { hasNextPage: boolean; endCursor: string | null };
-        nodes: {
-          id: string;
-          isResolved: boolean;
-          resolvedBy: { login: string; databaseId: number | null; __typename: string } | null;
-          comments: { nodes: { databaseId: number | null }[] };
-        }[];
-      };
-    };
-  };
-}
+import type { IssueComment, PullFile, PullRequest, Review, ReviewComment } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { ThreadsPage } from "#src/pull-request/models/wire/threads-page.js";
+import type { PullSnapshot, ReviewThread } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 
 /** Reads a pull request and everything reviewers and bots have said on it. */
 export interface PullSnapshotSource {
@@ -80,6 +58,7 @@ export class GitHubPullSnapshotSource implements PullSnapshotSource {
     const { client, repo } = this.props;
     const threads: ReviewThread[] = [];
     let cursor: string | null = null;
+
     do {
       const page: ThreadsPage = await client.graphql<ThreadsPage>(GitHubPullSnapshotSource.threadsQuery, {
         owner: repo.owner,
@@ -88,6 +67,7 @@ export class GitHubPullSnapshotSource implements PullSnapshotSource {
         cursor,
       });
       const connection = page.repository.pullRequest.reviewThreads;
+
       for (const node of connection.nodes)
         threads.push({
           id: node.id,
@@ -99,8 +79,10 @@ export class GitHubPullSnapshotSource implements PullSnapshotSource {
           },
           rootCommentId: node.comments.nodes[0]?.databaseId ?? null,
         });
+
       cursor = connection.pageInfo.hasNextPage ? connection.pageInfo.endCursor : null;
     } while (cursor !== null);
+
     return threads;
   }
 }

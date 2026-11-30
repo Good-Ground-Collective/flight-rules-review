@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AuthorityPolicy, CommenterAuthority } from "#src/authority/models/policy/authority-policy.js";
 import type { GitHubClient } from "#src/github/services/client/client.js";
 import type { GitHubUser } from "#src/pull-request/models/wire/pull-request-wire.js";
-import { userKind } from "#src/pull-request/services/user-kind/user-kind.js";
+import { accountClassifier } from "#src/pull-request/services/account-classifier/account-classifier.js";
 
 /** Resolves who among the PR's commenters can answer a decision, for the reviewer's context. */
 export interface CommenterAuthorityResolver {
@@ -33,7 +33,7 @@ export class GitHubCommenterAuthorityResolver implements CommenterAuthorityResol
   }
 
   private async resolveOne(user: GitHubUser, prAuthorId: number, mapped: Set<string>): Promise<CommenterAuthority> {
-    const human = userKind.isHuman(user);
+    const human = accountClassifier.isHuman(user);
     const base = { login: user.login, id: user.id, human };
     if (!human) return { ...base, decides: false, basis: "bot or app account" };
     if (mapped.has(user.login.toLowerCase()))

@@ -1,4 +1,4 @@
-import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 
 export interface SkipReasonInput {
   snapshot: PullSnapshot;

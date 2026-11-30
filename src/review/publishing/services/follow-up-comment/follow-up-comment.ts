@@ -2,7 +2,7 @@ import { FollowUpBundles } from "@good-ground-collective/flight-rules/review";
 import type { FollowUpBundle, FollowUpEntry } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
 import type { GitHubClient } from "#src/github/services/client/client.js";
-import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 import { FOLLOW_UP_MARKER } from "#src/review/publishing/models/follow-up-marker/follow-up-marker.js";
 import type { FollowUpRead, FollowUpSaveResult } from "#src/review/publishing/models/follow-up-read/follow-up-read.js";
 import { FollowUpBodySchema } from "#src/review/publishing/schemas/follow-up-body/follow-up-body-schema.js";

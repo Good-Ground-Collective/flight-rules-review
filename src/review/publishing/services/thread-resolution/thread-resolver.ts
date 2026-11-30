@@ -1,6 +1,6 @@
 import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import type { GitHubClient } from "#src/github/services/client/client.js";
-import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 import type { PublishedRecord } from "#src/review/publishing/models/summary-input/summary-input.js";
 import type { RecordLocation } from "#src/review/state/models/recovered-state/recovered-state.js";
 

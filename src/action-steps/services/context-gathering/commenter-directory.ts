@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { CommenterAuthority } from "#src/authority/models/policy/authority-policy.js";
 import type { GitHubUser } from "#src/pull-request/models/wire/pull-request-wire.js";
-import { userKind } from "#src/pull-request/services/user-kind/user-kind.js";
+import { accountClassifier } from "#src/pull-request/services/account-classifier/account-classifier.js";
 
 /** Who each person on the pull request is, and whether they may answer a decision. */
 export interface CommenterDirectory {
@@ -25,6 +25,6 @@ export class AuthorityCommenterDirectory implements CommenterDirectory {
 
   person(user: GitHubUser | null): CommenterAuthority | null {
     if (user === null) return null;
-    return this.byId.get(user.id) ?? { login: user.login, id: user.id, human: userKind.isHuman(user), decides: false, basis: "unknown" };
+    return this.byId.get(user.id) ?? { login: user.login, id: user.id, human: accountClassifier.isHuman(user), decides: false, basis: "unknown" };
   }
 }

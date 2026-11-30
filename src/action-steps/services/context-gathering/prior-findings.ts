@@ -1,7 +1,7 @@
 import type { PriorFindingsFileInput } from "#src/action-steps/schemas/context-files/context-file-schemas.js";
 import type { CommenterDirectory } from "#src/action-steps/services/context-gathering/commenter-directory.js";
 import type { CommitsSinceReview } from "#src/action-steps/services/context-gathering/commits-since.js";
-import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 import type { RecoveredState } from "#src/review/state/models/recovered-state/recovered-state.js";
 
 export interface PriorFindingsRequest {

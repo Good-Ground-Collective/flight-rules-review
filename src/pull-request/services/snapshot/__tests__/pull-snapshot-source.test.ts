@@ -1,3 +1,4 @@
+import { ZodError } from "zod";
 import { describe, expect, it } from "vitest";
 import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import { threadPageBuilder } from "#src/pull-request/services/snapshot/__tests__/fixtures/thread-page-builder.js";
@@ -14,7 +15,7 @@ describe("GitHubPullSnapshotSource", () => {
   });
 
   it("rejects a repository that is not owner/name", () => {
-    expect(() => new GitHubPullSnapshotSource({ client: new FakeSnapshotClient(), repo: "nope" })).toThrow();
+    expect(() => new GitHubPullSnapshotSource({ client: new FakeSnapshotClient(), repo: "nope" })).toThrow(ZodError);
   });
 
   it("gathers files, comments and reviews, and follows review thread pages across two queries", async () => {
@@ -41,6 +42,9 @@ describe("GitHubPullSnapshotSource", () => {
       { id: "T1", isResolved: true, resolvedBy: { login: "alice", databaseId: 11, type: "User" }, rootCommentId: 101 },
       { id: "T2", isResolved: false, resolvedBy: null, rootCommentId: null },
     ]);
+    expect(client.paginated.sort()).toEqual(Object.keys(client.lists).sort());
+    expect(client.gets).toEqual(["/repos/o/r/pulls/7"]);
+    expect(snapshot.pull).toEqual({ number: 7 });
     expect(client.graphqlVariables).toEqual([
       { owner: "o", name: "r", number: 7, cursor: null },
       { owner: "o", name: "r", number: 7, cursor: "cursor-1" },
