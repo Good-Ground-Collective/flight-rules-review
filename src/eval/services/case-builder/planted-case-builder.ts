@@ -32,8 +32,7 @@ const CachedClonePlantedCaseBuilderPropsSchema = z.object({
   remoteBaseUrl: z.string().min(1).default("https://github.com/").describe("Prefix of the source repository's clone URL, ending in a slash."),
   gitPassthrough: z
     .object({ PATH: z.string().optional(), HOME: z.string().optional() })
-    .default({})
-    .describe("The only inherited environment `commit-tree` sees; the rest is fixed so the head is reproducible."),
+    .describe("The only inherited environment `commit-tree` sees; it fixes the rest so the head is reproducible."),
 });
 export type CachedClonePlantedCaseBuilderProps = z.input<typeof CachedClonePlantedCaseBuilderPropsSchema>;
 
@@ -134,7 +133,7 @@ export class CachedClonePlantedCaseBuilder implements PlantedCaseBuilder {
 
     return execFileSync(
       "git",
-      ["-C", workspace, "-c", "commit.gpgSign=false", "commit-tree", "--no-gpg-sign", git.run(["write-tree"]), "-p", baseSha, "-F", "-"],
+      ["-C", workspace, "-c", "commit.gpgSign=false", "-c", "i18n.commitEncoding=UTF-8", "commit-tree", "--no-gpg-sign", git.run(["write-tree"]), "-p", baseSha, "-F", "-"],
       {
         encoding: "utf8",
         input: `${cache.run(["log", "-1", "--format=%B", sourceSha])}\n`,

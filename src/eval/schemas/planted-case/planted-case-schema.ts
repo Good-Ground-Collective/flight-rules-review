@@ -14,8 +14,8 @@ const PlantedSourceSchema = z
 const PlantSchema = z.strictObject({
   patch: z
     .string()
-    .regex(/^[^/\\]+$/)
-    .refine((name) => name !== "." && name !== "..")
+    .regex(/^[^/\\]+$/, { message: "must be a bare file name in the case directory" })
+    .refine((name) => name !== "." && name !== "..", { message: "must be a bare file name in the case directory" })
     .describe("The name of the patch file beside case.json; a bare file name, so it cannot leave the case directory."),
   classes: z.array(z.string().min(1)).min(1).describe("The bug classes the patch plants, such as `swallowed-error`."),
 });

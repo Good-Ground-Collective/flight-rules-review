@@ -68,8 +68,8 @@ var EvalInputObjectSchema = external_exports.object({
   EVAL_CONTEXT_PATH: external_exports.string().min(1).default("CODE-REVIEW.md").describe("The repository's own review rules file, read at each case's base."),
   EVAL_MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4).describe("A case whose recorded change touches more lines is reported as an invalid run instead of being reviewed."),
   KIT_HOME: external_exports.string().min(1).default("dist").describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
-  PATH: external_exports.string().optional().describe("Handed to the git commands the case builder runs so they find their helpers."),
-  HOME: external_exports.string().optional().describe("Handed to the git commands the case builder runs so they find their configuration."),
+  PATH: external_exports.string().optional().describe("Handed to the case builder's `commit-tree` only, so it finds its helpers."),
+  HOME: external_exports.string().optional().describe("Handed to the case builder's `commit-tree` only, so it finds its configuration."),
   GITHUB_OUTPUT: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The file a `plan` run appends its step outputs to; they go to standard output when unset."),
   GITHUB_STEP_SUMMARY: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The file an `aggregate` run appends its markdown summary to, besides writing it to the output folder.")
 });
@@ -2150,7 +2150,7 @@ var CachedClonePlantedCaseBuilderPropsSchema = external_exports.object({
   store: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where the cases are read from."),
   cacheDir: external_exports.string().min(1).describe("Holds one blobless clone per source repository and one worktree per case."),
   remoteBaseUrl: external_exports.string().min(1).default("https://github.com/").describe("Prefix of the source repository's clone URL, ending in a slash."),
-  gitPassthrough: external_exports.object({ PATH: external_exports.string().optional(), HOME: external_exports.string().optional() }).default({}).describe("The only inherited environment `commit-tree` sees; the rest is fixed so the head is reproducible.")
+  gitPassthrough: external_exports.object({ PATH: external_exports.string().optional(), HOME: external_exports.string().optional() }).describe("The only inherited environment `commit-tree` sees; it fixes the rest so the head is reproducible.")
 });
 var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
   static evalIdentity = { name: "flight-rules-review eval", email: "eval@flight-rules-review.invalid" };
@@ -2232,7 +2232,7 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
     const inherited = { ...PATH === void 0 ? {} : { PATH }, ...HOME === void 0 ? {} : { HOME } };
     return execFileSync(
       "git",
-      ["-C", workspace, "-c", "commit.gpgSign=false", "commit-tree", "--no-gpg-sign", git.run(["write-tree"]), "-p", baseSha, "-F", "-"],
+      ["-C", workspace, "-c", "commit.gpgSign=false", "-c", "i18n.commitEncoding=UTF-8", "commit-tree", "--no-gpg-sign", git.run(["write-tree"]), "-p", baseSha, "-F", "-"],
       {
         encoding: "utf8",
         input: `${cache.run(["log", "-1", "--format=%B", sourceSha])}
@@ -2464,7 +2464,7 @@ var PlantedSourceSchema = external_exports.strictObject({
   license: external_exports.string().min(1).describe("The SPDX identifier of the source repository's license as of C.")
 }).transform(({ commit_sha, pull_number, license }) => ({ commitSha: commit_sha, pullNumber: pull_number, license }));
 var PlantSchema = external_exports.strictObject({
-  patch: external_exports.string().regex(/^[^/\\]+$/).refine((name) => name !== "." && name !== "..").describe("The name of the patch file beside case.json; a bare file name, so it cannot leave the case directory."),
+  patch: external_exports.string().regex(/^[^/\\]+$/, { message: "must be a bare file name in the case directory" }).refine((name) => name !== "." && name !== "..", { message: "must be a bare file name in the case directory" }).describe("The name of the patch file beside case.json; a bare file name, so it cannot leave the case directory."),
   classes: external_exports.array(external_exports.string().min(1)).min(1).describe("The bug classes the patch plants, such as `swallowed-error`.")
 });
 var PullSchema = external_exports.strictObject({
@@ -2933,7 +2933,7 @@ var EnvironmentEvalCommand = class {
     const claudeVersion = (await new ExecFileClaudeProcess({ claudeBin }).run({ args: ["--version"], stdin: "", timeoutMs: 3e4 })).stdout.trim();
     const runner = new OfflineEvalRunner({
       store,
-      builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve6(input.EVAL_CACHE_DIR) }),
+      builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve6(input.EVAL_CACHE_DIR), gitPassthrough: { PATH: input.PATH, HOME: input.HOME } }),
       gatherer: new GitCaseContextGatherer({ kitHome, outDir, contextPath: input.EVAL_CONTEXT_PATH, maxChangedLines: input.EVAL_MAX_CHANGED_LINES }),
       source: this.source(input, outDir),
       judge: new RecordingJudge({

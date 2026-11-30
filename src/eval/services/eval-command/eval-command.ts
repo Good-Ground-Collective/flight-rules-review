@@ -56,7 +56,7 @@ export class EnvironmentEvalCommand implements EvalCommand {
     const claudeVersion = (await new ExecFileClaudeProcess({ claudeBin }).run({ args: ["--version"], stdin: "", timeoutMs: 30_000 })).stdout.trim();
     const runner = new OfflineEvalRunner({
       store,
-      builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve(input.EVAL_CACHE_DIR) }),
+      builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve(input.EVAL_CACHE_DIR), gitPassthrough: { PATH: input.PATH, HOME: input.HOME } }),
       gatherer: new GitCaseContextGatherer({ kitHome, outDir, contextPath: input.EVAL_CONTEXT_PATH, maxChangedLines: input.EVAL_MAX_CHANGED_LINES }),
       source: this.source(input, outDir),
       judge: new RecordingJudge({
