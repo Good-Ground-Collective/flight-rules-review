@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
+import { ProcessEvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
+import { CaseBuildRequestSchema } from "#src/eval/schemas/case-build-request/case-build-request-schema.js";
 import { CaseBuildUsageError } from "#src/eval/services/case-build-command/case-build-command-errors.js";
 import { CachedClonePlantedCaseBuilder } from "#src/eval/services/case-builder/planted-case-builder.js";
 import { DirectoryCaseStore } from "#src/eval/services/case-store/case-store.js";
@@ -11,13 +12,8 @@ export interface CaseBuildCommand {
   run(argv: string[]): void;
 }
 
-const CaseBuildRequestSchema = z
-  .object({ all: z.boolean().default(false), record: z.boolean().default(false), caseIds: z.array(z.string().min(1)) })
-  .refine((request) => request.all !== request.caseIds.length > 0, { message: "name at least one case id or pass --all, not both" });
-
 const PlantedCaseBuildCommandPropsSchema = z.object({
   casesDirectory: z.string().min(1).describe("The folder holding one subfolder per planted case."),
-  environment: z.custom<EvalEnvironment>((value) => typeof value === "object" && value !== null).describe("Where the cache directory and git passthrough come from."),
   report: z.custom<(line: string) => void>((value) => typeof value === "function").describe("Receives one line per built case."),
 });
 export type PlantedCaseBuildCommandProps = z.input<typeof PlantedCaseBuildCommandPropsSchema>;
@@ -33,7 +29,7 @@ export class PlantedCaseBuildCommand implements CaseBuildCommand {
   run(argv: string[]): void {
     const { all, record, caseIds } = this.parse(argv);
     const store = new DirectoryCaseStore({ directory: this.props.casesDirectory });
-    const { EVAL_CACHE_DIR, PATH, HOME } = this.props.environment.evalInput();
+    const { EVAL_CACHE_DIR, PATH, HOME } = new ProcessEvalEnvironment().evalInput();
     const builder = new CachedClonePlantedCaseBuilder({
       store,
       cacheDir: EVAL_CACHE_DIR,

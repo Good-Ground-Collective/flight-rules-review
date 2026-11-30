@@ -2,8 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ProcessEvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CaseBuildUsageError } from "#src/eval/services/case-build-command/case-build-command-errors.js";
 import { PlantedCaseBuildCommand } from "#src/eval/services/case-build-command/case-build-command.js";
 import { LocalOriginRepository } from "#src/eval/services/case-builder/__tests__/fixtures/local-origin-repository.js";
@@ -16,9 +15,6 @@ describe("PlantedCaseBuildCommand", () => {
   const command = () =>
     new PlantedCaseBuildCommand({
       casesDirectory: origin.casesDir,
-      environment: {
-        evalInput: () => ({ ...new ProcessEvalEnvironment().evalInput(), EVAL_CACHE_DIR: origin.cacheDir }),
-      },
       report: (line) => lines.push(line),
     });
 
@@ -28,10 +24,12 @@ describe("PlantedCaseBuildCommand", () => {
     origin.writeCase({ caseId: "quota" }, origin.create());
     mkdirSync(join(origin.cacheDir, "clones"), { recursive: true });
     execFileSync("git", ["clone", "-q", "--no-checkout", join(root, "remote", LocalOriginRepository.repo), join(origin.cacheDir, "clones", "acme__widgets")]);
+    vi.stubEnv("EVAL_CACHE_DIR", origin.cacheDir);
     lines = [];
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
   });
 

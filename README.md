@@ -162,6 +162,8 @@ It writes `eval-report.json` (saved after every case and marked truncated with t
 | `EVAL_CONTEXT_PATH` | `CODE-REVIEW.md` | The repository's own review rules file, read at each case's base |
 | `EVAL_MAX_CHANGED_LINES` | `20000` | A case whose recorded change touches more lines is reported as an invalid run instead of being reviewed |
 | `KIT_HOME` | `dist` | Folder holding `prompts/` and `flight-rules/` |
+| `PATH` | inherited | Passed only to the `commit-tree` that rebuilds each case's head, so it finds its helpers; the rest of its environment is fixed |
+| `HOME` | inherited | Passed only to the `commit-tree` that rebuilds each case's head, so it finds its configuration; the commit encoding is pinned so it cannot change a head |
 
 ### Running it in GitHub Actions
 
