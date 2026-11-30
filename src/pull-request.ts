@@ -1,4 +1,4 @@
-import type { GitHubClient } from "./github.js";
+import type { GitHubClient } from "#src/github/services/client/client.js";
 
 export interface GitHubUser {
   id: number;

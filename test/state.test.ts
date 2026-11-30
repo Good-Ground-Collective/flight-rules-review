@@ -1,10 +1,12 @@
 import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import { describe, expect, it } from "vitest";
-import { GitHubError, type GitHubClient } from "../src/github.js";
+import { GitHubError } from "#src/github/services/client/client-errors.js";
+import type { GitHubClient } from "#src/github/services/client/client.js";
 import { activeChangesRequested, chunkBodies, publish } from "../src/publish.js";
 import { recoverState, SUMMARY_MARKER } from "../src/recover.js";
 import { renderSummary, stateIndex, SUMMARY_BUDGET } from "../src/summary.js";
-import { AUTHOR, BOT, FakeClient, findingComment, HEAD, record, snapshot } from "./fixtures.js";
+import { AUTHOR, BOT, findingComment, HEAD, record, snapshot } from "./fixtures.js";
+import { FakeClient } from "#src/github/__tests__/fixtures/fake-client.js";
 
 const codec = new JsonReviewCodec();
 
@@ -191,7 +193,7 @@ describe("publish", () => {
 
   it("keeps the confirmed record when the marker edit fails", async () => {
     const client = new FakeClient();
-    client.failOn = (method, path) => (method === "PATCH" ? new GitHubError(500, method, path, "boom") : undefined);
+    client.failOn = (method, path) => (method === "PATCH" ? new GitHubError({ status: 500, method, path, detail: "boom" }) : undefined);
     const prior = record();
     const resolved = { ...prior, status: "resolved" as const, evidence: [{ kind: "commit" as const, sha: HEAD }] };
     const result = await publish(
@@ -244,7 +246,7 @@ describe("publish", () => {
     client.landThenFail = (method, path) => {
       if (failed || !path.endsWith("/reviews")) return undefined;
       failed = true;
-      return new GitHubError(422, method, path, "An internal error occurred, please try again.");
+      return new GitHubError({ status: 422, method, path, detail: "An internal error occurred, please try again." });
     };
     const result = await publish(base(client, { planned: [record()], outcome: "CHANGES_NEEDED" }));
     expect(result.problems).toEqual([]);
@@ -256,7 +258,7 @@ describe("publish", () => {
   it("never reposts when it cannot tell whether a failed review was created", async () => {
     const client = new FakeClient();
     client.listingFails = true;
-    client.landThenFail = (method, path) => (path.endsWith("/reviews") ? new GitHubError(422, method, path, "internal error") : undefined);
+    client.landThenFail = (method, path) => (path.endsWith("/reviews") ? new GitHubError({ status: 422, method, path, detail: "internal error" }) : undefined);
     const result = await publish(base(client, { planned: [record()], outcome: "CHANGES_NEEDED" }));
     expect(client.writes).toHaveLength(1);
     expect(result.problems).toEqual([
@@ -268,7 +270,7 @@ describe("publish", () => {
   it("neither moves nor reposts a failed file-level comment it cannot check", async () => {
     const client = new FakeClient();
     client.listingFails = true;
-    client.failOn = (method, path) => (path.endsWith("/pulls/7/comments") ? new GitHubError(502, method, path, "bad gateway") : undefined);
+    client.failOn = (method, path) => (path.endsWith("/pulls/7/comments") ? new GitHubError({ status: 502, method, path, detail: "bad gateway" }) : undefined);
     const result = await publish(base(client, { planned: [record({ line: 40 })], requestChanges: false }));
     expect(client.writes).toEqual([]);
     expect(result.records).toEqual([]);
@@ -277,7 +279,7 @@ describe("publish", () => {
 
   it("keeps a file-level comment GitHub created despite reporting an error", async () => {
     const client = new FakeClient();
-    client.landThenFail = (method, path) => (path.endsWith("/pulls/7/comments") ? new GitHubError(502, method, path, "bad gateway") : undefined);
+    client.landThenFail = (method, path) => (path.endsWith("/pulls/7/comments") ? new GitHubError({ status: 502, method, path, detail: "bad gateway" }) : undefined);
     const outside = record({ line: 40 });
     const result = await publish(base(client, { planned: [outside], requestChanges: false }));
     expect(result.problems).toEqual([]);
@@ -289,7 +291,7 @@ describe("publish", () => {
     const client = new FakeClient();
     let reviews = 0;
     client.failOn = (method, path) => {
-      if (path.endsWith("/reviews") && ++reviews === 2) return new GitHubError(422, method, path, "rejected");
+      if (path.endsWith("/reviews") && ++reviews === 2) return new GitHubError({ status: 422, method, path, detail: "rejected" });
       return undefined;
     };
     const big = (n: number) => record({ id: `f-${String(n).padStart(10, "0")}`, path: "", line: 0, details: "d".repeat(15_000), discussion: "x".repeat(15_000) });
@@ -306,7 +308,7 @@ describe("publish", () => {
     client.failOn = (method, path, body) => {
       if (!rejected && path.endsWith("/reviews") && ((body as { comments: unknown[] }).comments ?? []).length > 0) {
         rejected = true;
-        return new GitHubError(422, method, path, "line could not be resolved");
+        return new GitHubError({ status: 422, method, path, detail: "line could not be resolved" });
       }
       return undefined;
     };

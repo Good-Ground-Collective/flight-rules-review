@@ -5,7 +5,7 @@ import type {
   ReviewEvidence,
   ReviewVerifier,
 } from "@good-ground-collective/flight-rules/review";
-import type { GitHubClient } from "./github.js";
+import type { GitHubClient } from "#src/github/services/client/client.js";
 import type { GitHubUser } from "./pull-request.js";
 
 export interface AuthorityPolicy {

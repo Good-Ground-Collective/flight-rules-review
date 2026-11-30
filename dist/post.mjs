@@ -2,8 +2,8 @@ import { createRequire as __cr } from 'node:module'; const require = __cr(import
 import {
   ActionReviewVerifier,
   EvidenceReviewPlanner,
+  FetchGitHubClient,
   FlightRulesExtensionSchema,
-  GitHubClient,
   GitHubError,
   GitHubHeadChecks,
   JsonReviewCodec,
@@ -14,7 +14,7 @@ import {
   loadSnapshot,
   reviewContract,
   strictProblems
-} from "./chunks/chunk-SEDYG53G.mjs";
+} from "./chunks/chunk-DBLQDLWE.mjs";
 
 // src/post.ts
 import { appendFileSync, readFileSync as readFileSync2 } from "node:fs";
@@ -555,7 +555,7 @@ async function main() {
   const input = PostInputSchema.parse(process.env);
   const repo = input.GITHUB_REPOSITORY;
   const log = (line2) => console.log(line2);
-  const client = new GitHubClient({
+  const client = new FetchGitHubClient({
     token: input.GH_TOKEN,
     apiUrl: input.GITHUB_API_URL,
     graphqlUrl: input.GITHUB_GRAPHQL_URL,

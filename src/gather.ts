@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { FileReviewPolicy } from "@good-ground-collective/flight-rules/review";
 import { commenterAuthority, describePolicy, type AuthorityPolicy } from "./authority.js";
 import { checksFile, GitHubHeadChecks, type HeadChecks } from "./checks.js";
-import { GitHubClient } from "./github.js";
+import { FetchGitHubClient } from "#src/github/services/client/client.js";
 import { GatherInputSchema, parseDecisionOwners } from "./inputs.js";
 import { isHuman, loadSnapshot, type GitHubUser, type PullSnapshot } from "./pull-request.js";
 import { recoverState, type RecoveredState } from "./recover.js";
@@ -59,7 +59,7 @@ function skipReason(snapshot: PullSnapshot, repo: string, skipLabel: string, exp
 async function main(): Promise<void> {
   const input = GatherInputSchema.parse(process.env);
   const repo = input.GITHUB_REPOSITORY;
-  const client = new GitHubClient({ token: input.GH_TOKEN, apiUrl: input.GITHUB_API_URL, graphqlUrl: input.GITHUB_GRAPHQL_URL });
+  const client = new FetchGitHubClient({ token: input.GH_TOKEN, apiUrl: input.GITHUB_API_URL, graphqlUrl: input.GITHUB_GRAPHQL_URL });
   const contextDir = join(input.OUT_DIR, "context");
   mkdirSync(contextDir, { recursive: true });
 

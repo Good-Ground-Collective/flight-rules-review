@@ -1,8 +1,8 @@
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
+  FetchGitHubClient,
   FileReviewPolicy,
   GatherInputSchema,
-  GitHubClient,
   GitHubHeadChecks,
   checksFile,
   commenterAuthority,
@@ -13,7 +13,7 @@ import {
   quotableJson,
   recoverState,
   reviewerSchema
-} from "./chunks/chunk-SEDYG53G.mjs";
+} from "./chunks/chunk-DBLQDLWE.mjs";
 
 // src/gather.ts
 import { execFileSync } from "node:child_process";
@@ -51,7 +51,7 @@ function skipReason(snapshot, repo, skipLabel, expectedHead) {
 async function main() {
   const input = GatherInputSchema.parse(process.env);
   const repo = input.GITHUB_REPOSITORY;
-  const client = new GitHubClient({ token: input.GH_TOKEN, apiUrl: input.GITHUB_API_URL, graphqlUrl: input.GITHUB_GRAPHQL_URL });
+  const client = new FetchGitHubClient({ token: input.GH_TOKEN, apiUrl: input.GITHUB_API_URL, graphqlUrl: input.GITHUB_GRAPHQL_URL });
   const contextDir = join(input.OUT_DIR, "context");
   mkdirSync(contextDir, { recursive: true });
   if (input.EVENT_NAME === "issue_comment") {

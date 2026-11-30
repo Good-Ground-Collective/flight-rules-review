@@ -1,34 +1,41 @@
-/** Minimal GitHub REST/GraphQL client; every write goes through `write` so dry runs can log instead. */
-export class GitHubError extends Error {
-  constructor(
-    readonly status: number,
-    readonly method: string,
-    readonly path: string,
-    readonly detail: string,
-  ) {
-    super(`GitHub ${method} ${path} failed with ${status}: ${detail}`);
-    this.name = "GitHubError";
-  }
+import { z } from "zod";
+import { GitHubError } from "#src/github/services/client/client-errors.js";
+
+/** Minimal GitHub REST/GraphQL access; every write goes through `write` or `writeGraphql` so dry runs can log instead. */
+export interface GitHubClient {
+  readonly dryRun: boolean;
+  get<T = unknown>(path: string, accept?: string): Promise<T>;
+  /** Follows `Link: rel="next"` until exhausted. */
+  paginate<T>(path: string): Promise<T[]>;
+  graphql<T = unknown>(query: string, variables: Record<string, unknown>): Promise<T>;
+  /** A mutating call. In dry-run mode it is logged and answered with a synthetic id. */
+  write<T = unknown>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T>;
+  writeGraphql<T = unknown>(query: string, variables: Record<string, unknown>): Promise<T | undefined>;
 }
 
-export interface GitHubClientProps {
-  token: string;
-  apiUrl: string;
-  graphqlUrl: string;
-  dryRun?: boolean;
-  log?: (line: string) => void;
-}
+const FetchGitHubClientPropsSchema = z.object({
+  token: z.string(),
+  apiUrl: z.string(),
+  graphqlUrl: z.string(),
+  dryRun: z.boolean().default(false),
+  log: z
+    .custom<(line: string) => void>((value) => typeof value === "function")
+    .optional()
+    .describe("Receives one line per write that dry-run mode skipped."),
+});
+export type FetchGitHubClientProps = z.input<typeof FetchGitHubClientPropsSchema>;
 
-export class GitHubClient {
-  private readonly props: GitHubClientProps;
+/** The GitHub client backed by `fetch`. */
+export class FetchGitHubClient implements GitHubClient {
+  private readonly props: z.output<typeof FetchGitHubClientPropsSchema>;
   private dryRunId = 9_000_000_000;
 
-  constructor(props: GitHubClientProps) {
-    this.props = props;
+  constructor(props: FetchGitHubClientProps) {
+    this.props = FetchGitHubClientPropsSchema.parse(props);
   }
 
   get dryRun(): boolean {
-    return this.props.dryRun ?? false;
+    return this.props.dryRun;
   }
 
   async get<T = unknown>(path: string, accept = "application/vnd.github+json"): Promise<T> {
@@ -36,7 +43,6 @@ export class GitHubClient {
     return (accept.includes("json") ? await response.json() : await response.text()) as T;
   }
 
-  /** Follows `Link: rel="next"` until exhausted. */
   async paginate<T>(path: string): Promise<T[]> {
     const items: T[] = [];
     let next: string | null = `${path}${path.includes("?") ? "&" : "?"}per_page=100`;
@@ -56,16 +62,15 @@ export class GitHubClient {
     });
     const payload = (await response.json()) as { data?: T; errors?: { message: string }[] };
     if (!response.ok || payload.errors?.length)
-      throw new GitHubError(
-        response.status,
-        "POST",
-        "graphql",
-        payload.errors?.map((error) => error.message).join("; ") ?? response.statusText,
-      );
+      throw new GitHubError({
+        status: response.status,
+        method: "POST",
+        path: "graphql",
+        detail: payload.errors?.map((error) => error.message).join("; ") ?? response.statusText,
+      });
     return payload.data as T;
   }
 
-  /** A mutating call. In dry-run mode it is logged and answered with a synthetic id. */
   async write<T = unknown>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
     if (this.dryRun) {
       this.props.log?.(`[dry-run] ${method} ${path} ${JSON.stringify(body ?? {}).slice(0, 400)}`);
@@ -83,6 +88,10 @@ export class GitHubClient {
     return this.graphql<T>(query, variables);
   }
 
+  /**
+   * Retries a 429 and, except for POST, a 5xx. A POST that got a 5xx may have been applied anyway, and
+   * re-sending it could publish a duplicate.
+   */
   private async request(method: string, path: string, body?: unknown, accept?: string): Promise<Response> {
     const url = path.startsWith("http") ? path : `${this.props.apiUrl}${path}`;
     for (let attempt = 0; ; attempt++) {
@@ -92,13 +101,13 @@ export class GitHubClient {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       if (response.ok) return response;
-      // A POST that got a 5xx may have been applied anyway; re-sending it could publish a duplicate.
+
       const retryable = response.status === 429 || (response.status >= 500 && method !== "POST");
       if (retryable && attempt < 2) {
         await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
         continue;
       }
-      throw new GitHubError(response.status, method, path, (await response.text()).slice(0, 2000));
+      throw new GitHubError({ status: response.status, method, path, detail: (await response.text()).slice(0, 2000) });
     }
   }
 

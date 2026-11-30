@@ -28429,35 +28429,50 @@ function checksFile(checks, sha, fetchedAt) {
   });
 }
 
-// src/github.ts
+// src/github/services/client/client-errors.ts
+var GitHubErrorPropsSchema = external_exports.object({
+  status: external_exports.number(),
+  method: external_exports.string(),
+  path: external_exports.string(),
+  detail: external_exports.string()
+});
 var GitHubError = class extends Error {
-  constructor(status, method, path, detail) {
-    super(`GitHub ${method} ${path} failed with ${status}: ${detail}`);
-    this.status = status;
-    this.method = method;
-    this.path = path;
-    this.detail = detail;
-    this.name = "GitHubError";
-  }
   status;
   method;
   path;
   detail;
+  constructor(props) {
+    const { status, method, path, detail } = GitHubErrorPropsSchema.parse(props);
+    super(`GitHub ${method} ${path} failed with ${status}: ${detail}`);
+    this.name = "GitHubError";
+    this.status = status;
+    this.method = method;
+    this.path = path;
+    this.detail = detail;
+  }
 };
-var GitHubClient = class {
+
+// src/github/services/client/client.ts
+var FetchGitHubClientPropsSchema = external_exports.object({
+  token: external_exports.string(),
+  apiUrl: external_exports.string(),
+  graphqlUrl: external_exports.string(),
+  dryRun: external_exports.boolean().default(false),
+  log: external_exports.custom((value) => typeof value === "function").optional().describe("Receives one line per write that dry-run mode skipped.")
+});
+var FetchGitHubClient = class {
   props;
   dryRunId = 9e9;
   constructor(props) {
-    this.props = props;
+    this.props = FetchGitHubClientPropsSchema.parse(props);
   }
   get dryRun() {
-    return this.props.dryRun ?? false;
+    return this.props.dryRun;
   }
   async get(path, accept = "application/vnd.github+json") {
     const response = await this.request("GET", path, void 0, accept);
     return accept.includes("json") ? await response.json() : await response.text();
   }
-  /** Follows `Link: rel="next"` until exhausted. */
   async paginate(path) {
     const items = [];
     let next = `${path}${path.includes("?") ? "&" : "?"}per_page=100`;
@@ -28476,15 +28491,14 @@ var GitHubClient = class {
     });
     const payload = await response.json();
     if (!response.ok || payload.errors?.length)
-      throw new GitHubError(
-        response.status,
-        "POST",
-        "graphql",
-        payload.errors?.map((error62) => error62.message).join("; ") ?? response.statusText
-      );
+      throw new GitHubError({
+        status: response.status,
+        method: "POST",
+        path: "graphql",
+        detail: payload.errors?.map((error62) => error62.message).join("; ") ?? response.statusText
+      });
     return payload.data;
   }
-  /** A mutating call. In dry-run mode it is logged and answered with a synthetic id. */
   async write(method, path, body) {
     if (this.dryRun) {
       this.props.log?.(`[dry-run] ${method} ${path} ${JSON.stringify(body ?? {}).slice(0, 400)}`);
@@ -28500,6 +28514,10 @@ var GitHubClient = class {
     }
     return this.graphql(query, variables);
   }
+  /**
+   * Retries a 429 and, except for POST, a 5xx. A POST that got a 5xx may have been applied anyway, and
+   * re-sending it could publish a duplicate.
+   */
   async request(method, path, body, accept) {
     const url2 = path.startsWith("http") ? path : `${this.props.apiUrl}${path}`;
     for (let attempt = 0; ; attempt++) {
@@ -28514,7 +28532,7 @@ var GitHubClient = class {
         await new Promise((resolve2) => setTimeout(resolve2, 1e3 * 2 ** attempt));
         continue;
       }
-      throw new GitHubError(response.status, method, path, (await response.text()).slice(0, 2e3));
+      throw new GitHubError({ status: response.status, method, path, detail: (await response.text()).slice(0, 2e3) });
     }
   }
   headers(accept = "application/vnd.github+json") {
@@ -28727,7 +28745,7 @@ export {
   checksGreen,
   checksFile,
   GitHubError,
-  GitHubClient,
+  FetchGitHubClient,
   parseDecisionOwners,
   GatherInputSchema,
   PostInputSchema,
