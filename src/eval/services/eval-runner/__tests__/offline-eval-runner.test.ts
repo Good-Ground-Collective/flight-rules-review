@@ -8,8 +8,8 @@ import type { PlantedCaseBuilder } from "#src/eval/services/case-builder/planted
 import type { CaseContextGatherer } from "#src/eval/services/case-gathering/case-context-gatherer.js";
 import type { CaseStore } from "#src/eval/services/case-store/case-store.js";
 import { OfflineEvalRunner } from "#src/eval/services/eval-runner/offline-eval-runner.js";
+import type { CaseFilingJudge } from "#src/eval/services/judge/case-filing-judge.js";
 import { JudgeFailedError, JudgeUsageLimitError } from "#src/eval/services/judge/judge-errors.js";
-import type { RecordedJudge } from "#src/eval/services/judge/recorded-judge.js";
 import type { ReviewSource } from "#src/eval/services/review-sources/review-source.js";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
 
@@ -41,7 +41,7 @@ describe("OfflineEvalRunner", () => {
     const obtain = vi.fn(async (): Promise<ReviewAttempt> => attempts.shift() ?? hit);
     const source: ReviewSource = { reviewer: "fake", obtain };
     let judgeSpent = 0;
-    const judge: RecordedJudge = {
+    const judge: CaseFilingJudge = {
       enterCase: vi.fn(),
       commitCase: vi.fn(),
       judge: vi.fn(async () => {

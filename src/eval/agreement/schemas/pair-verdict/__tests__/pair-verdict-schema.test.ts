@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PairVerdictSchema, PairVerdictWireSchema } from "#src/eval/agreement/schemas/judge-verdict/judge-verdict-schema.js";
+import { PairVerdictSchema, PairVerdictWireSchema } from "#src/eval/agreement/schemas/pair-verdict/pair-verdict-schema.js";
 
 describe("pair verdict schemas", () => {
   const verdict = { pairId: "p-1", judgeSame: false, judgeReason: "different defects", judgeModel: "jm", judgePromptSha256: "abc" };

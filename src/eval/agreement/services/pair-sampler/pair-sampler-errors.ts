@@ -35,3 +35,15 @@ export class SampleTooSmallError extends Error {
     this.name = "SampleTooSmallError";
   }
 }
+
+const HardPairsCrowdOutCasesErrorPropsSchema = z.object({ hardPairs: z.number().int(), uncoveredCases: z.number().int(), size: z.number().int() });
+export type HardPairsCrowdOutCasesErrorProps = z.input<typeof HardPairsCrowdOutCasesErrorPropsSchema>;
+
+/** The hard pairs sit in so few cases that they leave no room for one pair from each other case. */
+export class HardPairsCrowdOutCasesError extends Error {
+  constructor(props: HardPairsCrowdOutCasesErrorProps) {
+    const { hardPairs, uncoveredCases, size } = HardPairsCrowdOutCasesErrorPropsSchema.parse(props);
+    super(`${hardPairs} hard pairs and one pair from each of ${uncoveredCases} other cases need more than the ${size} pairs of the sample`);
+    this.name = "HardPairsCrowdOutCasesError";
+  }
+}

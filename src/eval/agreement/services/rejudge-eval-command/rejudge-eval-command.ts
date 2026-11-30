@@ -1,12 +1,10 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
 import type { LabelledPair } from "#src/eval/agreement/models/labelled-pair/labelled-pair.js";
-import type { Disagreement } from "#src/eval/agreement/schemas/agreement-result/agreement-result-schema.js";
+import type { Disagreement } from "#src/eval/agreement/schemas/disagreement/disagreement-schema.js";
 import { RejudgeResultWireSchema } from "#src/eval/agreement/schemas/rejudge-result/rejudge-result-schema.js";
-import { agreementReport } from "#src/eval/agreement/services/agreement-report/agreement-report.js";
-import { judgeAgreement } from "#src/eval/agreement/services/judge-agreement/judge-agreement.js";
+import { agreementPublisher } from "#src/eval/agreement/services/judge-agreement/agreement-publisher.js";
 import { labelledPairs } from "#src/eval/agreement/services/labelled-pairs/labelled-pairs.js";
 import type { EvalCommand } from "#src/eval/services/eval-command/eval-command.js";
 import { ClaudeCliJudge } from "#src/eval/services/judge/claude-cli-judge.js";
@@ -59,20 +57,20 @@ export class ClaudeRejudgeEvalCommand implements EvalCommand {
       rejudged.push({ pair, verdicts, firstReason });
     }
 
-    const measure = judgeAgreement.measure(rejudged.map(({ pair, verdicts }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdicts[0] ?? false })));
-    const disagreements = rejudged.filter(({ pair, verdicts }) => pair.humanSame !== verdicts[0]).map((entry) => this.disagreement(entry));
     const flippedPairIds = rejudged.filter(({ verdicts }) => new Set(verdicts).size > 1).map(({ pair }) => pair.pairId);
     const selfFlipRate = flippedPairIds.length / rejudged.length;
-    const threshold = input.EVAL_AGREEMENT_THRESHOLD;
+    const notes = [`Self-flip rate ${selfFlipRate.toFixed(3)}: ${flippedPairIds.length} of ${rejudged.length} pairs got different verdicts across ${input.EVAL_REJUDGE_REPEATS} repeats`, `Judge cost ${judge.spentUsd().toFixed(4)} USD as reported`];
 
-    const { pairs, agreed, rawAgreement, kappa, confusion } = measure;
-    const result = RejudgeResultWireSchema.parse({ ...judgeIdentity, pairs, repeats: input.EVAL_REJUDGE_REPEATS, agreed, rawAgreement, kappa, threshold, passed: rawAgreement >= threshold, confusion, disagreements, flippedPairIds, selfFlipRate });
-    mkdirSync(dirname(resultPath), { recursive: true });
-    writeFileSync(resultPath, `${JSON.stringify(result, null, 2)}\n`);
-
-    const notes = [`Self-flip rate ${selfFlipRate.toFixed(3)}: ${flippedPairIds.length} of ${pairs} pairs got different verdicts across ${input.EVAL_REJUDGE_REPEATS} repeats`, `Judge cost ${judge.spentUsd().toFixed(4)} USD as reported`];
-    process.stdout.write(agreementReport.render({ ...judgeIdentity, measure, threshold, disagreements, notes, resultPath }));
-    return rawAgreement >= threshold ? 0 : 1;
+    return agreementPublisher.publish({
+      ...judgeIdentity,
+      ratings: rejudged.map(({ pair, verdicts }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdicts[0] ?? false })),
+      disagreements: rejudged.filter(({ pair, verdicts }) => pair.humanSame !== verdicts[0]).map((entry) => this.disagreement(entry)),
+      threshold: input.EVAL_AGREEMENT_THRESHOLD,
+      resultPath,
+      resultSchema: RejudgeResultWireSchema,
+      extraFields: { repeats: input.EVAL_REJUDGE_REPEATS, flippedPairIds, selfFlipRate },
+      notes,
+    });
   }
 
   private disagreement({ pair, firstReason }: Rejudged): Disagreement {

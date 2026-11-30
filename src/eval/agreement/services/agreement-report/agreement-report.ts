@@ -1,5 +1,5 @@
 import type { AgreementMeasure } from "#src/eval/agreement/models/agreement-measure/agreement-measure.js";
-import type { Disagreement } from "#src/eval/agreement/schemas/agreement-result/agreement-result-schema.js";
+import type { Disagreement } from "#src/eval/agreement/schemas/disagreement/disagreement-schema.js";
 
 /** What a person reads after the judge's verdicts were compared with the human labels. */
 export interface AgreementReportDetails {
