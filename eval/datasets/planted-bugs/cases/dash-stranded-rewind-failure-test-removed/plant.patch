@@ -1,0 +1,34 @@
+diff --git a/apps/mission-control/src/platform/services/workflows/__tests__/stranded-workflow-recovery.test.ts b/apps/mission-control/src/platform/services/workflows/__tests__/stranded-workflow-recovery.test.ts
+index 329f5c8..98e415d 100644
+--- a/apps/mission-control/src/platform/services/workflows/__tests__/stranded-workflow-recovery.test.ts
++++ b/apps/mission-control/src/platform/services/workflows/__tests__/stranded-workflow-recovery.test.ts
+@@ -184,29 +184,6 @@ describe('DbosStrandedWorkflowRecovery re-reading a workflow before moving it',
+   });
+ });
+ 
+-describe('DbosStrandedWorkflowRecovery when the rewind fails after the cancel', () => {
+-  it('does not count it, warns that it was left cancelled, and carries on', async () => {
+-    const recovery = new DbosStrandedWorkflowRecovery();
+-    spies.list.mockResolvedValue([
+-      Queued.workflow({ workflowID: 'half' }),
+-      Queued.workflow({ workflowID: 'fine' }),
+-    ]);
+-    spies.rewind.mockRejectedValueOnce(new RangeError('rewind refused'));
+-    Sweep.openGate();
+-
+-    const moved = await recovery.recover();
+-
+-    expect(moved).toBe(1);
+-    expect(spies.rewind).toHaveBeenCalledTimes(2);
+-    const warning = spies.warn.mock.calls
+-      .map(([message]) => String(message))
+-      .find((message) => message.includes('left cancelled'));
+-    expect(warning).toContain('half');
+-    expect(warning).toContain('RangeError');
+-    expect(warning).toContain('manual re-run');
+-  });
+-});
+-
+ describe('DbosStrandedWorkflowRecovery work this version has no workflow for', () => {
+   it('warns about a workflow this version has no function for, leaves it alone, and does not count it', async () => {
+     const recovery = new DbosStrandedWorkflowRecovery();

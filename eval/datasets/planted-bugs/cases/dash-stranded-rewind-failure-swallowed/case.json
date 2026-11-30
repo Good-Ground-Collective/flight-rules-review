@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-stranded-rewind-failure-swallowed",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "6785eb3bc89a9b41843309f6e1754cd967c10922",
+    "head_sha": "ac970f18bdb4728ac7f929f957fc4a47ee3e8310",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "rewind-failure-dropped-silently",
+        "path": "apps/mission-control/src/platform/services/workflows/stranded-workflow-recovery.ts",
+        "line": 141,
+        "category": "correctness",
+        "severity": "major",
+        "description": "When rewindWorkflow fails after cancelWorkflow succeeded, the catch now discards the error without logging or reporting it. The workflow is left cancelled and never re-run, and nothing tells an operator: the warning that named the workflow and said it needs a manual re-run is gone. The failure must be logged (with the workflow id and error name) or rethrown."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "89a0e09d58c06fe8ef0abe34aceed1cb185df3b1",
+    "pull_number": 249,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "swallowed-error"
+    ]
+  },
+  "pull": {
+    "title": "fix(mission-control): name the row in stranded lookup errors",
+    "body": "## What Was Changed\n\n- When the DBOS registration lookup fails for a free-function workflow row, recovery throws `StrandedWorkflowLookupError`. It names the row's workflow id and function name and keeps the DBOS error as `cause`.\n- The constructor's `findRegistration` schema rejects anything that is not a function. The check is `value instanceof Function`, not `typeof`, because the repo's `preflight/no-runtime-typeof` lint rule forbids runtime `typeof`.\n- The startup sweep's warning adds the workflow id and function name for a `StrandedWorkflowLookupError`. Other errors still log only their name, never the message.\n- Tests in `stranded-workflow-recovery.test.ts` cover the wrapped error's id, name, and cause, and the constructor rejecting a `findRegistration` that is not a function. A test in `workflow-runtime.test.ts` covers the sweep warning.\n\n## Why Was It Changed\n\nWhen recovery can't look up a stranded workflow, the error should say which workflow row failed. PR #243 (#239) rethrows the failed lookup, but as the raw DBOS error. Neither the startup sweep's warning nor the failed scheduled step identified the row.\n\nThis PR fixes two problems left over from that review:\n\n- The rethrown error carries the workflow id and function name. The original DBOS error stays attached as `cause`. The sweep, which logs only an error's name, now also logs the row for this error.\n- `findRegistration` was declared with `z.custom` and no check function, so the constructor's Zod parse accepted any value. It now accepts only a function.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: backend error-handling change in Mission Control with no UI surface.\n\nVerification:\n\n- The new test \"names the workflow row and keeps the lookup error as the cause\" expects a `StrandedWorkflowLookupError` with `workflowId: 'wf-1'`, `workflowName: 'githubReconcileConnection'`, the original lookup error as `cause`, and a message containing `wf-1`.\n- The new test \"rejects a findRegistration that is not a function\" passes `Object.create(null)` and expects the constructor to throw.\n- The new sweep test rejects `recover()` with a `StrandedWorkflowLookupError` and expects the warning to contain the workflow id and function name but not the cause's message.\n- Mission Control lint, typecheck, and `format:check` are clean. The full Postgres-backed test suite passed: 108 files and 781 tests, none skipped.\n\n</details>\n\n## Ticket Link\n\n- [244](https://github.com/Good-Ground-Collective/dash/issues/244)\n"
+  }
+}

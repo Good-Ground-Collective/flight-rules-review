@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "flight-rules-preflight-git-push-capability-unchecked",
+    "repo": "Good-Ground-Collective/flight-rules",
+    "base_sha": "2d9fa4c5f77253d6e36033cff3cc9d9145ff5c76",
+    "head_sha": "7b2fb19dc951b58754cee772cc9d134c4f8f9162",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "git-push-capability-no-longer-required",
+        "path": "src/tasks/readiness/workflow-preflight.ts",
+        "line": 89,
+        "category": "security",
+        "severity": "major",
+        "description": "The host capabilities a code workflow must have observed are now edit and git.write only: git.push was dropped from the list. execute-work and execute-wave push branches, so preflight reports the workflow ready when the caller has no effective push permission (or never observed one), and the run fails only after the work is done. git.push must stay in the required capabilities for code workflows."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "7a19feb1ee27b746e3b058f8f7574edbdace75a6",
+    "pull_number": 308,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-scope-check"
+    ]
+  },
+  "pull": {
+    "title": "fix(307): add remediate-review preflight workflow",
+    "body": "## What Was Changed\n\n- Adds a `remediate-review` workflow to `flight-rules check --workflow`. It requires config, tracker credentials, tracker reachability, `gh`, and `gh auth`, and starts no worker agents.\n- Reports `tools:gh-push`, `tools:playwright-cli`, and `tools:ffmpeg` for this workflow without requiring them, so a failure in any of the three no longer stops the run.\n- Switches both `--workflow` mentions in `skills/remediate-review/SKILL.md` to `remediate-review` and documents the workflow in `docs/workflow-preflight.md`. Other workflows are unchanged.\n\n## Why Was It Changed\n\nBefore this change, remediate-review could not run in CI as a GitHub App. Its first CI consumer, hestia run 41581512301, stopped every run at preflight.\n\nThe skill used execute-work's preflight, and execute-work requires two kinds of check that don't apply to remediate-review:\n\n- `tools:gh-push` never passes for a GitHub App, because GitHub omits `.permissions.push` for App installation tokens. The skill already reconciles the branch head and handles a failed push itself.\n- `tools:playwright-cli` and `tools:ffmpeg` serve execute-work's QA lane. remediate-review never captures evidence.\n\nWith its own workflow, remediate-review requires only what it uses. Tracker credentials and tracker reachability stay required, so a misconfigured tracker still stops the run before any work starts. This PR doesn't fix the `tools:gh-push` probe for installation tokens.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: CLI/preflight-only change with no UI surface.\n\nVerifier results (all 5 criteria pass):\n\n- `npm test` passes: 133 files, 2035 tests. Typecheck and build pass.\n- `readiness.test.ts` (+41 lines) covers these cases for the `remediate-review` workflow:\n  - Preflight returns `ok: true` while `tools:gh-push`, `tools:playwright-cli`, and `tools:ffmpeg` fail, and reports each of the three as `required: false`.\n  - Preflight returns `ok: false` when tracker credentials are missing or the tracker ping fails.\n  - Every other workflow keeps the same required checks.\n- The repo has no lint script. `fmt:check` already failed across the repo before this change.\n\n</details>\n\n## Ticket Link\n\n- [307](https://github.com/Good-Ground-Collective/flight-rules/issues/307)"
+  }
+}

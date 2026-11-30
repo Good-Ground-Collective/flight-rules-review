@@ -1,0 +1,13 @@
+diff --git a/apps/mission-control/src/push/services/needs-you-notifications/needs-you-notifications.ts b/apps/mission-control/src/push/services/needs-you-notifications/needs-you-notifications.ts
+index 1e4ef65..a02a43f 100644
+--- a/apps/mission-control/src/push/services/needs-you-notifications/needs-you-notifications.ts
++++ b/apps/mission-control/src/push/services/needs-you-notifications/needs-you-notifications.ts
+@@ -78,7 +78,7 @@ export class NeedsYouNotifications {
+       return collapsed;
+     }
+     return `${characters
+-      .slice(0, props.limit - ellipsis.length)
++      .slice(0, props.limit)
+       .join('')
+       .trimEnd()}${ellipsis}`;
+   }

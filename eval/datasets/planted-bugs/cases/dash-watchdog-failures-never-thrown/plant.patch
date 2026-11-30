@@ -1,0 +1,17 @@
+diff --git a/apps/mission-control/src/agents/services/agent-session-watchdog/agent-session-watchdog.ts b/apps/mission-control/src/agents/services/agent-session-watchdog/agent-session-watchdog.ts
+index 824e34b..3086762 100644
+--- a/apps/mission-control/src/agents/services/agent-session-watchdog/agent-session-watchdog.ts
++++ b/apps/mission-control/src/agents/services/agent-session-watchdog/agent-session-watchdog.ts
+@@ -82,12 +82,6 @@ export class PublishingAgentSessionWatchdog implements AgentSessionWatchdog {
+         }
+       }
+     }
+-    if (failures.length > 0) {
+-      throw new AggregateError(
+-        failures,
+-        `${failures.length} silent agent session changes could not be completed`,
+-      );
+-    }
+     return marked.length;
+   }
+ 

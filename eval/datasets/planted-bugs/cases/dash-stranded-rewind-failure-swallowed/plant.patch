@@ -1,0 +1,17 @@
+diff --git a/apps/mission-control/src/platform/services/workflows/stranded-workflow-recovery.ts b/apps/mission-control/src/platform/services/workflows/stranded-workflow-recovery.ts
+index dc6bf9e..b7f0a52 100644
+--- a/apps/mission-control/src/platform/services/workflows/stranded-workflow-recovery.ts
++++ b/apps/mission-control/src/platform/services/workflows/stranded-workflow-recovery.ts
+@@ -138,10 +138,8 @@ export class DbosStrandedWorkflowRecovery implements StrandedWorkflowRecovery {
+           queueName: workflow.queueName,
+         });
+         moved += 1;
+-      } catch (error) {
+-        DBOS.logger.warn(
+-          `Stranded workflow ${workflow.workflowID} was cancelled but could not be rewound (${error instanceof Error ? error.name : 'non-error thrown'}); it was left cancelled and needs a manual re-run`,
+-        );
++      } catch {
++        continue;
+       }
+     }
+     return moved;

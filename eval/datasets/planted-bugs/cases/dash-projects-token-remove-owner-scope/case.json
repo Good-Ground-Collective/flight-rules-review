@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-projects-token-remove-owner-scope",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "cff7c90a21dbeadd0d61c3d66e8fc506e93bd837",
+    "head_sha": "e1acd768b0780e548040966b1795a0e1182af4c2",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "remove-skips-ownership-check",
+        "path": "apps/mission-control/src/connections/services/projects-tokens/projects-tokens.ts",
+        "line": 115,
+        "category": "security",
+        "severity": "major",
+        "description": "remove() no longer calls this.owned(props), so DELETE /api/connections/:id/projects-token discards the stored Projects token of any connection id for any signed-in person, whoever connected it. status() and save() still verify ownership; remove() must too, before it throttles or discards."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "1cd00373e74508aa7a849b93dfbec3b5d8ab4b15",
+    "pull_number": 324,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-owner-scope-check"
+    ]
+  },
+  "pull": {
+    "title": "refactor(mission-control): drop the legacy webhook-dispatch queue",
+    "body": "## What Was Changed\n\n- Removes the `legacyQueueName` export and its `DBOS.registerQueue` call from `webhook-dispatch.ts`. Mission-control registers only `webhook-dispatch-by-installation`, and the doc comment names only that queue.\n- Deletes the integration test that dispatched a delivery enqueued without a partition key on the old `webhook-dispatch` queue, along with its `DBOSClient` and `legacyQueueName` imports.\n\n## Why Was It Changed\n\n#289 moved webhook dispatch to the partitioned queue `webhook-dispatch-by-installation`. It kept the old `webhook-dispatch` queue registered so that deliveries enqueued before that deploy could still drain. Several production deploys have shipped since, so nothing should still be waiting on the old queue. This PR removes that leftover registration and the test that existed only to cover it.\n\n**Do not merge until the production check passes.** Nobody has run it: the agent that made this change has no production access. After this change, mission-control stops draining `webhook-dispatch`, so any workflow still queued there does not run.\n\nSeth, before merging, run this against the production DBOS system database:\n\n```sql\nSELECT status, count(*)\nFROM dbos.workflow_status\nWHERE queue_name = 'webhook-dispatch'\n  AND status IN ('PENDING', 'ENQUEUED', 'DELAYED')\nGROUP BY status;\n```\n\nThe status list matches `strandableStatuses` in stranded-workflow recovery, so it covers every row that could still be dequeued or rewound onto the old queue. No rows means the count is 0 and the PR is safe to merge. If any rows come back, hold the PR until those workflows drain.\n\nCloses #323\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: backend-only change to a DBOS queue registration, with no UI consequence.\n\nVerification:\n\n- Vitest on `src/connections/services/webhook-dispatch` against a real Postgres 18 instance: 1 file, 2 tests passed (the 'Webhook redispatch limits on DBOS' tests), none skipped.\n- Lint and typecheck are clean.\n- A whole-word grep over `apps/mission-control` finds only the partitioned queue name and directory-path imports.\n\n</details>\n\n## Ticket Link\n\n- [323](https://github.com/Good-Ground-Collective/dash/issues/323)\n"
+  }
+}

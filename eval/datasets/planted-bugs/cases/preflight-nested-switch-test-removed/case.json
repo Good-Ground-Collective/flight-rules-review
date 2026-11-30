@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "preflight-nested-switch-test-removed",
+    "repo": "Good-Ground-Collective/preflight",
+    "base_sha": "c70e5b97de13756f1fbe663b87da41cb19d3c593",
+    "head_sha": "cd22230d1bd724d235926bcd4a6ef74a671abd24",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "inner-switch-discriminant-untested",
+        "path": "tests/rules/no-switch-with-nested-if.test.ts",
+        "line": 161,
+        "category": "testing",
+        "severity": "major",
+        "description": "The invalid case for a switch nested inside another switch's case was deleted. It was the only test that an if inside an inner switch is reported exactly once and names the inner discriminant, which depends on report() climbing from the if to its nearest SwitchStatement in src/rules/no-switch-with-nested-if.ts. With the case gone, changing that climb to the outermost switch or double-reporting would pass the suite. The case should be restored."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "17a05b6aadc08bee738c319cf3afe8839d371a32",
+    "pull_number": 20,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-test"
+    ]
+  },
+  "pull": {
+    "title": "feat(no-planning-identifiers): add prefixes option for ticket prefixes",
+    "body": "Closes #14. Purely additive — no change to existing behavior.\n\n```js\n'preflight/no-planning-identifiers': ['error', {\n  prefixes: ['ACME', 'GH'],   // sugar → catches ACME-42, GH-7\n  patterns: ['sprint \\\\d+'],  // full regex escape hatch, unchanged\n}],\n```\n\nEach prefix compiles to `\\b<prefix>-\\d+\\b` and is concatenated with `defaultPatterns` + `options.patterns`. Everything stays additive; the built-ins remain active regardless of configuration.\n\n## The design decision the issue asked to settle\n\nThe issue offered two separator semantics. This takes the **stricter** one — `\\b<prefix>-\\d+\\b`, hyphen required — rather than the permissive `[-\\s]?` variant that would also match `GH 7` and `GH7`.\n\nReason: with a short prefix, the permissive form matches ordinary prose. `{ prefixes: ['T'] }` under `\\bT[-\\s]?\\d+\\b` would flag \"T 5\" in a sentence, and this rule sits in the blocking `go-no-go` gate where a misfire must never block a merge. The hyphen requirement keeps it deterministic. `patterns` remains available for teams that genuinely want the looser shape.\n\nThe prefix is **regex-escaped**, so metacharacters match themselves: `{ prefixes: ['A.C'] }` catches `A.C-1` and not `AXC-1`.\n\n## Where it earns its keep\n\nAs the issue notes, the default `[A-Z]{3,}-\\d\\d` already catches `ACME-42` today. `prefixes` covers the shapes it cannot:\n\n| Prefix | Catches | Why the default misses it |\n| --- | --- | --- |\n| `GH` | `GH-7` | fewer than three letters, one digit |\n| `T` | `T-1234` | one letter |\n| `gh` | `gh-7` | not uppercase |\n\n## Tests\n\n10 new cases covering every point the issue asked for — prefix hit, short/lowercase prefixes the default misses, multi-digit IDs, `prefixes` + `patterns` together, defaults still firing when `prefixes` is set, and regex-special characters treated literally. Negative cases pin that the ticket shape is required: `ACME` in prose, `GH-` with no digits, and whole-word matching all stay clean.\n\n## Docs\n\n`docs/rules/no-planning-identifiers.md` gains an options section for both, and the README rule entry now shows `patterns` — which the issue correctly flagged as under-advertised.\n\n## Verification\n\n- `vitest run` — 200 passed (was 190)\n- `tsc --noEmit`, `eslint .` — clean\n\nThe repo's own `no-planning-identifiers` rule flagged my first draft of the schema description, which used a ticket-shaped example. Reworded rather than suppressed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+  }
+}

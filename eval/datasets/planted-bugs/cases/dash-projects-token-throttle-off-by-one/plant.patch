@@ -1,0 +1,13 @@
+diff --git a/apps/mission-control/src/connections/services/projects-token-throttle/projects-token-throttle.ts b/apps/mission-control/src/connections/services/projects-token-throttle/projects-token-throttle.ts
+index a616f82..fcf0264 100644
+--- a/apps/mission-control/src/connections/services/projects-token-throttle/projects-token-throttle.ts
++++ b/apps/mission-control/src/connections/services/projects-token-throttle/projects-token-throttle.ts
+@@ -53,7 +53,7 @@ export class WindowProjectsTokenThrottle implements ProjectsTokenThrottle {
+       this.windows.set(props.userId, { startedAt: now, count: 1 });
+       return;
+     }
+-    if (window.count >= this.settings.perPerson) {
++    if (window.count > this.settings.perPerson) {
+       throw new ProjectsTokenRateLimitedError({
+         retryAfterSeconds: Math.max(
+           1,

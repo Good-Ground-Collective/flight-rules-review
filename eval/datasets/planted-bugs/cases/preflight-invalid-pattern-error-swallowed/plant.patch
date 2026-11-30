@@ -1,0 +1,17 @@
+diff --git a/src/rules/no-planning-identifiers.ts b/src/rules/no-planning-identifiers.ts
+index 794e64a..f108a28 100644
+--- a/src/rules/no-planning-identifiers.ts
++++ b/src/rules/no-planning-identifiers.ts
+@@ -76,10 +76,8 @@ export const rule = createRule<Options, MessageIds>({
+     ].map((pattern) => {
+       try {
+         return new RegExp(pattern, 'g');
+-      } catch (error) {
+-        throw new Error(
+-          `no-planning-identifiers: invalid pattern ${JSON.stringify(pattern)}: ${String(error)}`,
+-        );
++      } catch {
++        return /(?!)/g;
+       }
+     });
+ 

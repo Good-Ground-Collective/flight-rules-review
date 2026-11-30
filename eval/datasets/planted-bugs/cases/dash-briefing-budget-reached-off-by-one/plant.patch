@@ -1,0 +1,13 @@
+diff --git a/apps/mission-control/src/briefing/exposures/briefing-routes/briefing-routes.ts b/apps/mission-control/src/briefing/exposures/briefing-routes/briefing-routes.ts
+index bd570ef..c429c72 100644
+--- a/apps/mission-control/src/briefing/exposures/briefing-routes/briefing-routes.ts
++++ b/apps/mission-control/src/briefing/exposures/briefing-routes/briefing-routes.ts
+@@ -140,7 +140,7 @@ export class BriefingRoutes {
+         spentUsd,
+         capUsd,
+         runs,
+-        reached: spentUsd >= capUsd,
++        reached: spentUsd > capUsd,
+       },
+       running,
+     };

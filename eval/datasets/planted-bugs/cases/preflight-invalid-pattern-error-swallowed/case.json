@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "preflight-invalid-pattern-error-swallowed",
+    "repo": "Good-Ground-Collective/preflight",
+    "base_sha": "17a05b6aadc08bee738c319cf3afe8839d371a32",
+    "head_sha": "d99c1f1bf09352e579bb7ca96504c302df640155",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "invalid-user-pattern-silently-ignored",
+        "path": "src/rules/no-planning-identifiers.ts",
+        "line": 79,
+        "category": "correctness",
+        "severity": "major",
+        "description": "A user-supplied pattern that is not a valid regular expression used to throw an error naming the rule and the pattern. The catch now swallows the SyntaxError and substitutes /(?!)/g, which never matches, so a mistyped entry in the patterns option silently stops flagging anything and lint passes. The rule must keep failing loudly on an invalid pattern, with the pattern and the original error in the message."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "28f49759162db8a67b8b1af11c3ee417e3a1deec",
+    "pull_number": 19,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "swallowed-error"
+    ]
+  },
+  "pull": {
+    "title": "fix(naming-convention): scope casing to names we choose",
+    "body": "Closes #15.\n\nThe rule now draws one line: **names you choose** are enforced, **names a third party chose** are not. That means relaxing object keys *and* tightening class properties, which were unenforced.\n\n## Evidence\n\nI measured every non-camelCase bare object key across the adopting codebase. **92 hits, 92 external contracts, zero domain objects with sloppy casing:**\n\n| Count | Keys | Source |\n| --- | --- | --- |\n| 55 | `issue_number` ×35, `updated_at`, `issue_id`, `sub_issue_id`, `per_page`, `pull_number`, `milestone_number`, `full_name`, `html_url` | Octokit method signatures |\n| 13 | `JIRA_HOST`, `JIRA_TOKEN`, `GITHUB_TOKEN`, `JIRA_API_TOKEN`, … | env-var maps |\n| 4 | `Authorization`, `Accept` | HTTP headers |\n| 11 | `JiraClient`, `Octokit`, `ConfluenceClient` | `vi.mock()` factory returns — keys are the mocked module's exported names |\n| 2 | `_links`, `Solution` | Jira response field; heading lookup table |\n\nThe clearest case for why `requiresQuotes` was the wrong line:\n\n```ts\nconst HEADING_KEYS: Record<string, SectionKey> = {\n  'Problem Statement': 'problemStatement',   // exempt — TS forces quotes\n  Solution: 'solution',                      // ERROR — identifier-safe\n  'Acceptance Criteria': 'acceptanceCriteria', // exempt\n};\n```\n\nSame table, same contract, opposite verdicts, decided by identifier-safety rather than by who authored the name.\n\n## What changed\n\n| Selector | Before | After |\n| --- | --- | --- |\n| `objectLiteralProperty` | `camelCase` | `camelCase`, `PascalCase`, `snake_case`, `UPPER_CASE` |\n| `classProperty` (instance) | **unenforced** | `camelCase` (leading `_` allowed) |\n| `parameterProperty` | **unenforced** | `camelCase` (leading `_` allowed) |\n| `variable` const `*Schema`/`*Validator` | `camelCase` | `camelCase` or `PascalCase` |\n| `classProperty` static | `UPPER_CASE` | unchanged |\n\n**The tightening matters as much as the relaxation.** Today `class A { my_prop = 1 }` and `constructor(private readonly my_dep: string)` both pass — there was no instance `classProperty` entry, only the `static` one. Widening object keys does not touch them: `class A { issue_number = 1 }` is still an error.\n\nThe `Schema`/`Validator` allowance is built from the **same constant** that drives `no-loose-functions`' allowlist (new `src/conventions.ts`), so `export const UserSchema = z.object({})` satisfies both rules and the two cannot drift apart. A test pins that coupling.\n\n## Verification\n\n- `vitest run` — 218 passed (was 190; +28 from `tests/configs/naming-convention.test.ts`)\n- `tsc --noEmit`, `eslint .` — clean\n- **Against the reporting codebase: naming-convention errors fall from 34 to 2.**\n\n## Out of scope, surfaced by that run\n\nThe 2 survivors are a different category — module-level `UPPER_CASE` lookup tables:\n\n```\nbody-sections.ts:7        Variable name `HEADING_KEYS` must match camelCase\nticket/command.ts:6       Variable name `SECTION_FIELDS` must match camelCase\n```\n\nThese are `variableLike`, not object keys. The config deliberately restricts `UPPER_CASE` variables to the `NULL_`/`UNKNOWN_` null-object convention, so allowing constant tables would be a real charter decision rather than a bug fix. Left alone; worth its own issue if you want module-level constants to take `UPPER_CASE`.\n\nMembers of `interface`/`type` declarations remain unchecked, for the same reason object keys are relaxed — they routinely mirror API response shapes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-briefing-model-set-not-null-migration",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "c19ebf9602e192837d3f106c017d68dbe4b721d6",
+    "head_sha": "1cd14f2e8154989b6482feae965745d187ea8de0",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "set-not-null-on-column-with-nulls",
+        "path": "apps/mission-control/drizzle/0031_briefing_model_required.sql",
+        "line": 1,
+        "category": "data",
+        "severity": "major",
+        "description": "The migration makes briefing.model NOT NULL with no backfill. The column is nullable on purpose: a run skipped over budget never calls a model and stores model as NULL (BriefingRun.model is string | null), and a failure can also carry no model. Postgres rejects SET NOT NULL while such rows exist, so the migration fails on any database that has one, and the table schema in the code still allows NULL. It needs a backfill and a matching schema change, or the column should stay nullable."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "d4546e8f94e3a1b4620dad7c7cf43df3d216bf96",
+    "pull_number": 299,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "unsafe-migration"
+    ]
+  },
+  "pull": {
+    "title": "fix(mission-control): drop briefing truncation warning and duplicate freshness",
+    "body": "## What Was Changed\n\n- Removed `truncated` from the briefing snapshot's connection data in mission-control, so the model never sees the designed activity cap. The GitHub page connection status is unchanged and still shows truncation.\n- The briefing instructions tell the model to mention a source only when it is stale or erroring, using a computed `stale` flag on each connection (never synced, or last sync more than three hours before the snapshot) and `lastError`. Healthy sources go unmentioned.\n- The card header shows only \"Generated X ago\". The \"Data from Y ago\" line is gone. The \"· stale\" suffix and its getter are removed. The card keeps Home's ticking `now`, so the age keeps updating on an open tab.\n- Tests check that `truncated` is absent from the snapshot, check the new instruction wording, and check the header never shows a data age. The ready-briefing e2e test expects \"Generated 20 minutes ago\" and no \"data from\".\n\n## Why Was It Changed\n\nAlmost every Home briefing carried the same warning: \"The GitHub connection for SethAngell is marked truncated, so the activity picture may be partial.\" The warning fired whenever the activity read hit its designed cap of 30 candidate repositories. A personal account with many repositories hits that cap on every read, so the warning was permanent and told the reader nothing.\n\nThe card header had a smaller version of the same problem. It showed \"Generated 40 minutes ago\" next to \"Data from 40 minutes ago\", and the two times were nearly always the same.\n\nWith this change, the briefing raises a source only when the reader should act on it, because the source is stale or erroring. The header shows only when the briefing was generated.\n\nCloses #297\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\n![Briefing header, desktop, light](https://github.com/user-attachments/assets/4bd09054-e59e-4484-90e4-92cbf7f0705f)\n\n![Briefing header, desktop, dark](https://github.com/user-attachments/assets/fca998b9-28bf-41c8-8383-329cfc66d5ac)\n\n![Briefing header, 390 px, light](https://github.com/user-attachments/assets/7324990d-768a-4af0-8ae5-8b58dd4ac5cb)\n\n![Briefing header, 390 px, dark](https://github.com/user-attachments/assets/c6b0ec23-5774-4e95-82df-978b7c17c828)\n\nAt 390 px the header fits without horizontal page scroll.\n\nVerification: unit tests cover the snapshot contract, the instruction wording, and the single header line. The Playwright e2e test was not run locally. CI runs it.\n\n</details>\n\n## Ticket Link\n\n- [297](https://github.com/Good-Ground-Collective/dash/issues/297)\n\n"
+  }
+}

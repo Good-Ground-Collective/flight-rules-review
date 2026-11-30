@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-watchdog-failures-never-thrown",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "f6fed4d026f92b3e4d13df5d4985b0dad3b6a5e5",
+    "head_sha": "fd17d09d61f19229c2dedd2fe68c65b8b1eaf55e",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "collected-failures-dropped",
+        "path": "apps/mission-control/src/agents/services/agent-session-watchdog/agent-session-watchdog.ts",
+        "line": 85,
+        "category": "correctness",
+        "severity": "major",
+        "description": "sweep() still collects every row failure (whenFailed) and every announceSessionLost error into failures, but no longer throws them: the AggregateError after the loop is gone, so a sweep in which rows were rolled back or announcements failed returns normally and its caller sees success. The class doc promises both kinds of failure are thrown together once the sweep finishes. The failures must be thrown when failures is not empty."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "408ad6f4431e0ae523024dd338233e1640c64f89",
+    "pull_number": 272,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "swallowed-error"
+    ]
+  },
+  "pull": {
+    "title": "test(mission-control): move announcement failure tests beside services",
+    "body": "## What Was Changed\n\n- Moves the watchdog announcement failure test out of `needs-you-triage.test.ts` into the `PublishingAgentSessionWatchdog failures` describe in `agent-session-watchdog.test.ts`, beside the existing rollback test. Both failure tests now build on `WatchdogScenario`, which accepts an optional Needs you repository.\n- Moves the heartbeat announcement failure test into a new `agent-heartbeats.test.ts`, which now also asserts that the rejecting owner lookup ran for the reporting principal and that the `needs_input` item opened.\n- The watchdog assertions are unchanged, and `needs-you-triage.test.ts` keeps only the `Needs you owner lookup` test.\n- Rewrites the doc comments on `announce`, `announceSessionLost`, and the watchdog class so each one names the no-change, missing-owner, and post-commit failure cases separately.\n\n## Why Was It Changed\n\nAfter the live-event change in #191, the watchdog and heartbeat announcement tests stayed in the triage unit suite. Someone changing the watchdog or heartbeat service had no reason to look there. Two service comments also described the owner lookup and the sweep retries imprecisely. Three review findings on PR #255 raised these points, and this PR resolves them.\n\nThe comments now state each case directly:\n\n- `announce` and `announceSessionLost` look nobody up when nothing changed, and publish nothing when the owner account no longer exists.\n- When a watchdog sweep fails on a row, that row is rolled back and the next sweep retries it.\n- A committed row whose Needs you events cannot be announced is not retried. The sweep throws both kinds of failure together once it finishes.\n\nNotes for review:\n\n- The review suggested a single `needs-you-announcements.test.ts`. The repo `preflight/test-file-naming` lint rejects that name, so each test sits beside its own service. The ticket allows this.\n- To keep `agent-session-watchdog.test.ts` within the 300-line `max-lines` limit, both watchdog failure tests build on `WatchdogScenario` (with a new `hearSessions` method) instead of building the watchdog by hand. The announcement-failure test also asserts that both committed rows stay `lost` with their `stopped_responding` items and that a following sweep changes nothing.\n- The optional warn-spy assertion on `DBOS.logger` was not added. Outside a launched DBOS runtime, `DBOS.logger` returns a fresh object on every access, so the spy never fires.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: test relocation and doc-comment change with no UI consequence.\n\nVerifier results:\n\n- The three affected tests pass: 3 of 3, 0 skipped. These are `Needs you owner lookup` and the two moved announcement tests.\n- `vitest run src/agents --maxWorkers=1`: 10 files passed, 4 database-dependent files skipped, 78 tests passed.\n- The `announce` and `announceSessionLost` docs read: \"Looks nobody up when nothing changed, and publishes nothing when that account no longer exists.\"\n- The watchdog class doc says a failed row is rolled back and the next sweep retries it. It says a committed row whose Needs you events cannot be announced is not retried, and that both kinds are thrown together after the sweep.\n\n</details>\n\n## Ticket Link\n\n- [262](https://github.com/Good-Ground-Collective/dash/issues/262)\n"
+  }
+}

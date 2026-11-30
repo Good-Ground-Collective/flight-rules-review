@@ -1,0 +1,18 @@
+diff --git a/apps/mission-control/src/github-feed/repositories/watched-checks/watched-checks-repository.ts b/apps/mission-control/src/github-feed/repositories/watched-checks/watched-checks-repository.ts
+index 1714636..15c99b7 100644
+--- a/apps/mission-control/src/github-feed/repositories/watched-checks/watched-checks-repository.ts
++++ b/apps/mission-control/src/github-feed/repositories/watched-checks/watched-checks-repository.ts
+@@ -99,12 +99,7 @@ export class DrizzleWatchedChecksRepository implements WatchedChecksRepository {
+   async removeRule(props: { userId: string; id: string }): Promise<boolean> {
+     const removed = await this.database.orm
+       .delete(githubWatchRuleTable)
+-      .where(
+-        and(
+-          eq(githubWatchRuleTable.userId, props.userId),
+-          eq(githubWatchRuleTable.id, props.id),
+-        ),
+-      )
++      .where(eq(githubWatchRuleTable.id, props.id))
+       .returning({ id: githubWatchRuleTable.id });
+     return removed.length > 0;
+   }
