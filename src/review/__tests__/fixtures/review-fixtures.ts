@@ -1,5 +1,5 @@
 import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
-import type { FindingRecord } from "@good-ground-collective/flight-rules/review";
+import type { FindingRecord, FollowUpBundle, FollowUpEntry } from "@good-ground-collective/flight-rules/review";
 import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
 
 /** Builds the pull request snapshots, finding records and comments that review tests read from. */
@@ -70,6 +70,30 @@ export class ReviewFixtures {
       line: rec.finding.line,
       pull_request_review_id: 1,
     };
+  }
+
+  followUpEntry(overrides: Partial<FollowUpEntry> = {}): FollowUpEntry {
+    return {
+      fingerprint: "0123456789abcdef",
+      path: "src/a.ts",
+      line: 3,
+      severity: "minor",
+      subject: "Extract the retry policy",
+      details: "Move the retry loop out of src/a.ts into its own class.",
+      ...overrides,
+    };
+  }
+
+  followUpBundle(...entries: FollowUpEntry[]): FollowUpBundle {
+    return { version: 1, entries };
+  }
+
+  followUpJson(body: string): string {
+    return /^(`{3,})json\n([\s\S]*?)\n\1$/m.exec(body)![2]!;
+  }
+
+  followUpComment(id: number, body: string, user = this.BOT, updatedAt = "2026-01-01T00:00:00Z") {
+    return { id, body, user, html_url: `https://github.com/o/r/pull/7#issuecomment-${id}`, created_at: "2026-01-01T00:00:00Z", updated_at: updatedAt };
   }
 
   summaryComment(body: string, user = this.BOT) {
