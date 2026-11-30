@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-overlay-drop-manual-progress-migration",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "f967c32e77cb6ed03fa3be58c5b7a49508503b08",
+    "head_sha": "aa78ef7c9bd0127ca08e3b3547be8f29b4152d38",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "drop-column-still-in-use",
+        "path": "apps/mission-control/drizzle/0032_objective_overlay_drop_manual_progress.sql",
+        "line": 1,
+        "category": "data",
+        "severity": "major",
+        "description": "The migration drops objective_overlay.manual_progress while objectiveOverlayTable, the overlay repository and the objectives contracts still read and write it. The manual progress values people set are destroyed with no copy, and once the column is gone every overlay select and upsert that names it fails at runtime. A column in use must first stop being read and written (a separate release), and its data must be kept or migrated before it is dropped."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "f8ecff07dfc7d7bf349f434ed0dd61ea80b09bb7",
+    "pull_number": 312,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "unsafe-migration"
+    ]
+  },
+  "pull": {
+    "title": "fix(web): keep objectives and drop stale menu errors",
+    "body": "Closes #130\n\nTwo follow-ups from the #129 review.\n\n**Loader.** When the filtered objectives list is empty, home asks Mission Control once more for every status, to tell \"none yet\" from \"all hidden\". That second read shared the main `try`, so if only it failed the panel said \"Objectives didn't load\" although the objectives had loaded. `anyHidden` now catches its own error, logs a warning and answers `false` (\"none yet\").\n\n**Overlay menu.** After a refused save (a field GitHub took over, a 409), closing and reopening the same row's menu still showed the old error, because it is read from `page.form`, which outlives the popover. The menu now records the `page.form` value current when it opens and hides an error that belongs to it. A refusal while the menu is open still shows, because it arrives as a new `page.form`. The recorded value is `$state.raw`: plain `$state` deep-proxies the object, which breaks the identity check.\n\n## Tests\n\n- New loader unit test: the empty filtered read succeeds, the every-status read returns 503, and the result is `loaded` with `anyInitiative: false`.\n- The existing \"tracker took over\" e2e test now reopens the menu after the refusal and expects no alert. It failed before the `$state.raw` fix, so it does catch the stale error. The reload assertion moved to a `data-objective` locator to stay within the file's 300-line lint limit.\n- `apps/web`: vitest (96 files, 704 tests), svelte-check, eslint + stylelint, Playwright `objectives` project (14 passed); root `pnpm format:check`.\n\n## Screenshots\n\nReopening \"Docs refresh\" after a refused priority save. Only the error's visibility changes; nothing about appearance, so there is no dark-mode pair.\n\n| | Before | After |\n| --- | --- | --- |\n| Desktop | ![Before: the reopened menu still shows the refusal](https://github.com/user-attachments/assets/11337c2d-b9fb-4dce-b880-4c6482663088) | ![After: the reopened menu shows no error](https://github.com/user-attachments/assets/6d8681a8-acc9-43c0-a238-58372e42ffb6) |\n| 390 px | ![Before at 390 px](https://github.com/user-attachments/assets/955b50d3-1402-4d5c-a0cc-bb7c963e8971) | ![After at 390 px](https://github.com/user-attachments/assets/7ca4e1ae-e7d3-42d1-ae22-c8c7e3374f56) |\n"
+  }
+}

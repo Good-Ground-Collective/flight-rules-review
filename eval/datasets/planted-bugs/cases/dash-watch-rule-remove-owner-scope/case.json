@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-watch-rule-remove-owner-scope",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "979c57d00cc2c2e50fed082bc12d595af1f5ef35",
+    "head_sha": "abe4e3fb6c6dd8295c4a67a80f1f483b3948d774",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "remove-rule-ignores-owner",
+        "path": "apps/mission-control/src/github-feed/repositories/watched-checks/watched-checks-repository.ts",
+        "line": 102,
+        "category": "security",
+        "severity": "major",
+        "description": "removeRule deletes the watch rule by id alone and no longer filters on props.userId, so DELETE on a watch-rule id removes another person's rule (and answers 200 as if it were the caller's). The delete must be scoped to both userId and id, as rulesFor, addRule and clearOverride are."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "55e57c9a9db58133ea0ca946a8172ec4db35c355",
+    "pull_number": 314,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-owner-scope-check"
+    ]
+  },
+  "pull": {
+    "title": "feat(github): keep reading failing and watched repos",
+    "body": "## What Was Changed\n\n- Every GitHub activity read includes repos the connecting user watches in the connection's account and repos whose default branch was failing at the last read, whatever their activity.\n- `GithubBranchCandidates.from` orders watched repos first, then failing, then activity-ranked. It de-dupes names case-insensitively, caps the list at 100 and marks the read truncated past that.\n- `activityQuerySchema` gains required `watchedRepositories` and `failingRepositories` arrays. `DrizzleGithubRecordReader.syncTargets` and `OwnedGithubSource` fill them from stored rows and watch overrides. No new tables or migrations.\n\n## Why Was It Changed\n\nA repo with a failing default branch stays on the CI tab even when nobody pushes to it.\n\nSince #301 (PR #304), the activity feed reads only repos pushed in the last 30 days, plus repos that PR or issue searches touch. The record writer removes rows that a read doesn't return. A dormant repo with a failing nightly scheduled workflow therefore drops off the CI tab with no warning. A quiet repo with a failing branch is the case the CI tab most needs to show.\n\nEvery read includes two kinds of repo, whatever their activity:\n\n- **Watched repos.** The connecting user has at least one `watch` override on the repo, and the repo's owner is the connection's account.\n- **Failing repos.** The repo's default branch was failing at the last read. Each sync recomputes this set from stored rows. A repo leaves the set once its default branch is no longer failing, and stays in the read only if activity keeps it there.\n\nThese repos take their slots ahead of activity-ranked repos. The combined read stays within the existing 100-repo cap.\n\nThe ticket says \"watch override,\" and the codebase has one per-repo watch concept: the existing `github_watch_override` table. Each row records a user, a repository, a check name and a mode of `watch` or `ignore`. The read doesn't add repos for `ignore` overrides, global watch rules or repos in other accounts. Global watch rules match patterns, so they don't name a single repo. Both halves of the ticket are implemented.\n\nCloses #311\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: backend change to which repositories the sync reads; the CI tab renders unchanged.\n\nThe verifier checked each acceptance criterion against these tests, and all passed:\n\n- **Failing dormant repo is read on the next sync.** Feed test `reads a dormant repository whose default branch was failing at the last read`. An owned-source test confirms failing repos pass through. A database-backed reader test covers `syncTargets` returning failing repos.\n- **Watched repo is read whatever its activity.** Feed test `reads a watched repository whatever its activity`. Owned-source test `asks for the repositories the connecting person watches in the account, and no others`.\n- **Dormant repo drops out once its default branch is no longer failing.** Feed test `stops reading a dormant repository once its default branch is no longer failing`.\n- **Ordering, de-duplication and the 100-repo cap.** Covered in `github-branch-candidates.test.ts`.\n\n`integrations/github`: 215 tests pass. `mission-control`: 1081 tests pass. Lint, typecheck and format are clean.\n\nGap: no single end-to-end test runs from a stored row through a sync to the CI tab. Each link has its own test.\n\n</details>\n\n## Ticket Link\n\n- [311](https://github.com/Good-Ground-Collective/dash/issues/311)"
+  }
+}

@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/lib/github-feed/relative-time.ts b/apps/web/src/lib/github-feed/relative-time.ts
+index 85aeb51..4a5b9d4 100644
+--- a/apps/web/src/lib/github-feed/relative-time.ts
++++ b/apps/web/src/lib/github-feed/relative-time.ts
+@@ -22,6 +22,6 @@ export class RelativeTime {
+ 
+   /** Strict: exactly `minutes` ago is not older. */
+   static olderThan(props: { when: Date; minutes: number }): boolean {
+-    return Date.now() - props.when.getTime() > props.minutes * 60 * 1000;
++    return Date.now() - props.when.getTime() >= props.minutes * 60 * 1000;
+   }
+ }

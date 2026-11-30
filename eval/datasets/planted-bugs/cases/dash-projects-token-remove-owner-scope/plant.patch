@@ -1,0 +1,12 @@
+diff --git a/apps/mission-control/src/connections/services/projects-tokens/projects-tokens.ts b/apps/mission-control/src/connections/services/projects-tokens/projects-tokens.ts
+index d4704f0..22bcbe6 100644
+--- a/apps/mission-control/src/connections/services/projects-tokens/projects-tokens.ts
++++ b/apps/mission-control/src/connections/services/projects-tokens/projects-tokens.ts
+@@ -112,7 +112,6 @@ export class VaultedProjectsTokens implements ProjectsTokens {
+     userId: string;
+     connectionId: string;
+   }): Promise<ProjectsTokenStatus> {
+-    await this.owned(props);
+     this.throttle.attempt({ userId: props.userId });
+     await this.vault.discard({ connectionId: props.connectionId });
+     return noToken;

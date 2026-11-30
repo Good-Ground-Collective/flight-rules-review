@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "flight-rules-ensemble-blocking-lost-in-merge",
+    "repo": "Good-Ground-Collective/flight-rules",
+    "base_sha": "21431783573d6011d202a7d971894f13d717879c",
+    "head_sha": "c27e872773b43127ee884c4bd3d6f128de12c101",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "merged-finding-blocks-only-if-every-lens-does",
+        "path": "src/code-review/review-ensemble.ts",
+        "line": 277,
+        "category": "correctness",
+        "severity": "major",
+        "description": "combine() sets blocking on a merged finding with actions.every, so a finding that one lens raised as blocking and another raised as non-blocking is merged into a non-blocking finding. A blocker is lost whenever any lens in the group did not mark it blocking, and the outcome can flip from CHANGES_NEEDED to APPROVED. The merged finding is blocking when any member is, so this must be actions.some."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "22dfc9e3959284659dd94cdd61e17ffefc67e9a6",
+    "pull_number": 364,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "incorrect-merge-logic"
+    ]
+  },
+  "pull": {
+    "title": "fix(351): tighten ensemble merge and its tests",
+    "body": "## What Was Changed\n\n- The planner test merges two lenses that share a finding, checks that the trace entry lists both lens indexes, then plans the merged review and asserts it reports no problems.\n- When a `decide` beats a `fix`, the merged finding takes the decide's `details` and `resolved_when` as well as its `decision_owner` and `decision_options`. A test checks all four, and the contract's Conflicts rule matches.\n- Contract §1.1 requires the primary lens to carry `extensions.flight_rules`. Without it, the merge keeps the primary's extensions unchanged and drops the other lenses' coverage. A test covers this case.\n\n## Why Was It Changed\n\nPR #350 added `ReviewEnsemble` and merged once its blocking findings were fixed. This PR fixes the three non-blocking findings deferred from that review.\n\n- **The planner test missed the case it exists for.** It never ran a real multi-lens merge. So a merge the planner rejects could still pass CI. The test now merges two lenses that share a finding.\n- **A merged decision kept the wrong brief.** When a `decide` won over a `fix`, the merged finding named a decision owner and options but kept the fix's `details` and `resolved_when`. The person asked to decide read a description of a fix. The decide's text now wins with it.\n- **Lens coverage disappeared without a rule saying so.** If the primary lens has no `flight_rules` extension, the merge has no charters, lint status or counts to combine other lenses into. The PR states this requirement in the contract rather than inventing a combination. The behavior is the same, but it is written down and tested.\n\n`contract_version` and `schema_revision` are unchanged.\n\nCloses #351\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: library change with no UI.\n\nVerifier results:\n\n- `vitest` in `src/code-review`: 92 of 92 tests pass.\n- Typecheck and `eslint` both exit 0.\n- The merged-review test plans the merge output with `records: []` and asserts `plan.problems` is `[]`.\n- `contract_version` and `schema_revision` are unchanged.\n\n</details>\n\n## Ticket Link\n\n- [351](https://github.com/Good-Ground-Collective/flight-rules/issues/351)"
+  }
+}

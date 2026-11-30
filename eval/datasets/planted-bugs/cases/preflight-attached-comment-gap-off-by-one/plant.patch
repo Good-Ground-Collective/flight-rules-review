@@ -1,0 +1,13 @@
+diff --git a/src/rules/no-paragraph-comments.ts b/src/rules/no-paragraph-comments.ts
+index 0750c48..a6a3964 100644
+--- a/src/rules/no-paragraph-comments.ts
++++ b/src/rules/no-paragraph-comments.ts
+@@ -162,7 +162,7 @@ export const rule = createRule({
+ 
+           const statement = enclosingStatement(next.range[0]);
+           const attached =
+-            next.loc.start.line - last.loc.end.line <= 1 &&
++            next.loc.start.line - last.loc.end.line <= 2 &&
+             statement !== null &&
+             declarationTypes.has(statement.type);
+           if (!attached) {

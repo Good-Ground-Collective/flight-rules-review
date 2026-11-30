@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-find-owned-connection-owner-scope",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "3b96f07adc544bf9afbbe51987c5ee411cc07761",
+    "head_sha": "c424f427a160a5e188d24d6754120bdcbeff6d65",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "find-owned-by-ignores-connecting-person",
+        "path": "apps/mission-control/src/connections/repositories/connections/connection-repository.ts",
+        "line": 243,
+        "category": "security",
+        "severity": "major",
+        "description": "findOwnedBy no longer filters on connectedBy = props.userId, so it returns any owned connection by id although its contract says it returns null when someone else made it. Callers such as the Projects token routes rely on it to prove ownership, so any signed-in person can read or change the token status of another person's connection. The userId condition must stay in the where clause."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "cff7c90a21dbeadd0d61c3d66e8fc506e93bd837",
+    "pull_number": 325,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-owner-scope-check"
+    ]
+  },
+  "pull": {
+    "title": "feat(standards): pin telemetry to semantic-conventions-genai",
+    "body": "## What Was Changed\n\n- Pins the telemetry standard to semantic-conventions-genai v0.1.0: `genAiSemconvVersion` goes from `1.45.0` to `0.1.0`, and `semconv-genai-v0.1.0.json` replaces `semconv-v1.45.0.json` (85 `gen_ai.*` names, up from 50).\n- Renames the export `genAiAttributes.usageCacheCreationInputTokens` to `usageCacheWriteInputTokens`, valued `gen_ai.usage.cache_write.input_tokens`, and renames the matching `telemetryAttributesSchema` key.\n- Updates the README to link the genai v0.1.0 registry, name the new pin file, explain the rename, and show `cache_write` in the mapping table.\n\n## Why Was It Changed\n\nOpenTelemetry semantic conventions v1.45.0 marks every `gen_ai.*` attribute as moved to a separate repository, `open-telemetry/semantic-conventions-genai`. That repository's first release, v0.1.0 (2026-11-21), builds on 1.45.0 and keeps the attributes in development status. It renames one of them: `gen_ai.usage.cache_creation.input_tokens` becomes `gen_ai.usage.cache_write.input_tokens`.\n\n#133 kept the pin at 1.45.0 because the names were unchanged there. Per #83, moving the pin is its own change, and this PR is that change. The package's pinned names come from the registry that owns them, including the rename.\n\nBefore you merge, check two things:\n\n- **This renames a public export and a schema key.** `genAiAttributes.usageCacheCreationInputTokens` and its `telemetryAttributesSchema` key are gone. Only the standards package itself uses them; no other code in the repo does. The commit is typed `feat(standards)`, a minor bump. That follows the package README rule that the package's major version moves only when a message's major moves. Decide whether this should be `feat!` instead.\n- **`genAiSemconvVersion` holds a semantic-conventions-genai version (`0.1.0`), not a core semantic conventions version.** The README states this.\n\nCloses #134\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: library constants, data file and README only; no UI.\n\nVerifier results against the #134 criteria:\n\n- **Version pin:** `attributes.ts` exports `'0.1.0'`. The JSON file records `semconvVersion` `0.1.0` and names the genai v0.1.0 tag as its source.\n- **Regenerated name list:** The verifier fetched `model/gen-ai/registry.yaml` at v0.1.0 separately (85 keys) and diffed it against the JSON (85 names). No names are missing or extra. The registry has no deprecated entries.\n- **Rename:** The constant and the schema both use `gen_ai.usage.cache_write.input_tokens`. The only remaining `cache_creation` text is README prose that describes the rename.\n- **README mapping table:** updated.\n\nChecks: vitest in `packages/standards` passed 13 files and 124 tests. Lint, typecheck, and `pnpm format:check` are clean. `pnpm generate` produced no changes to checked-in files.\n\n</details>\n\n## Ticket Link\n\n- [134](https://github.com/Good-Ground-Collective/dash/issues/134)"
+  }
+}

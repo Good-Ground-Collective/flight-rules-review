@@ -1,0 +1,12 @@
+diff --git a/apps/mission-control/src/connections/repositories/connections/connection-repository.ts b/apps/mission-control/src/connections/repositories/connections/connection-repository.ts
+index 1f02e32..aff4f8b 100644
+--- a/apps/mission-control/src/connections/repositories/connections/connection-repository.ts
++++ b/apps/mission-control/src/connections/repositories/connections/connection-repository.ts
+@@ -241,7 +241,6 @@ export class DrizzleConnectionRepository implements ConnectionRepository {
+         and(
+           eq(connectionTable.id, props.connectionId),
+           eq(connectionTable.kind, 'owned'),
+-          eq(connectionTable.connectedBy, props.userId),
+         ),
+       );
+     if (row === undefined) {

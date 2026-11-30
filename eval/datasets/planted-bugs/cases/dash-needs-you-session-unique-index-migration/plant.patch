@@ -1,0 +1,38 @@
+diff --git a/apps/mission-control/drizzle/0029_needs_you_item_session_unique.sql b/apps/mission-control/drizzle/0029_needs_you_item_session_unique.sql
+new file mode 100644
+index 0000000..a7cf2ab
+--- /dev/null
++++ b/apps/mission-control/drizzle/0029_needs_you_item_session_unique.sql
+@@ -0,0 +1 @@
++CREATE UNIQUE INDEX "needs_you_item_session_id_idx" ON "needs_you_item" USING btree ("session_id");
+\ No newline at end of file
+diff --git a/apps/mission-control/drizzle/meta/_journal.json b/apps/mission-control/drizzle/meta/_journal.json
+index 060b00e..890d88a 100644
+--- a/apps/mission-control/drizzle/meta/_journal.json
++++ b/apps/mission-control/drizzle/meta/_journal.json
+@@ -204,6 +204,13 @@
+       "when": 1795921698854,
+       "tag": "0028_release_created_at",
+       "breakpoints": true
++    },
++    {
++      "idx": 29,
++      "version": "7",
++      "when": 1796008098854,
++      "tag": "0029_needs_you_item_session_unique",
++      "breakpoints": true
+     }
+   ]
+ }
+\ No newline at end of file
+diff --git a/apps/mission-control/src/agents/repositories/needs-you-items/needs-you-items-table.ts b/apps/mission-control/src/agents/repositories/needs-you-items/needs-you-items-table.ts
+index efeceda..76707a8 100644
+--- a/apps/mission-control/src/agents/repositories/needs-you-items/needs-you-items-table.ts
++++ b/apps/mission-control/src/agents/repositories/needs-you-items/needs-you-items-table.ts
+@@ -33,5 +33,6 @@ export const needsYouItemTable = pgTable(
+     uniqueIndex('needs_you_item_open_idx')
+       .on(table.reportedBy, table.sessionId, table.agentId)
+       .where(sql`${table.resolvedAt} is null`),
++    uniqueIndex('needs_you_item_session_id_idx').on(table.sessionId),
+   ],
+ );

@@ -1,0 +1,13 @@
+diff --git a/src/code-review/review-ensemble.ts b/src/code-review/review-ensemble.ts
+index 0dacfac..0e4747e 100644
+--- a/src/code-review/review-ensemble.ts
++++ b/src/code-review/review-ensemble.ts
+@@ -274,7 +274,7 @@ export class ReviewEnsemble {
+       ...survivor,
+       type: winner,
+       severity,
+-      blocking: actions.some((action) => action.blocking),
++      blocking: actions.every((action) => action.blocking),
+     };
+     if (winner !== "decide" || survivor.type === "decide")
+       return NewFindingSchema.parse(merged);

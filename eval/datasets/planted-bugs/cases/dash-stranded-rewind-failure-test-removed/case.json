@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-stranded-rewind-failure-test-removed",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "a61760b1d904463b4875420ba855c3585a32c1ee",
+    "head_sha": "23babc4afc6950d5897fe75940f5039a545976b4",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "rewind-after-cancel-failure-untested",
+        "path": "apps/mission-control/src/platform/services/workflows/__tests__/stranded-workflow-recovery.test.ts",
+        "line": 187,
+        "category": "testing",
+        "severity": "major",
+        "description": "The test that pinned the recovery behaviour when rewindWorkflow fails after cancelWorkflow succeeded was deleted. recover() must not count that workflow as moved, must warn that it was left cancelled and needs a manual re-run, and must carry on with the remaining workflows, and nothing else in the suite covers that path any more. The test should be restored, or replaced by one that asserts the same count, warning and continuation."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "0883e8b3ecfa92c5a9cb0391968e7903478baf8a",
+    "pull_number": 243,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-test"
+    ]
+  },
+  "pull": {
+    "title": "fix(mission-control): narrow stranded recovery lookup catch",
+    "body": "## What Was Changed\n\n- `isRegisteredHere` counts a failed DBOS registration lookup as \"not registered\" only when the workflow has a class name. When the class name is empty (a free-function workflow), it rethrows the error.\n- Adds an optional `findRegistration` constructor prop that defaults to DBOS `getFunctionRegistrationByName`. It is a test seam, because `preflight/no-module-mocking` bans mocking the DBOS internal module. Production behaviour is unchanged.\n- Adds two tests. One checks that the real DBOS lookup throws for a removed class. The other checks that `count()` rejects when the lookup throws for a free-function workflow.\n\n## Why Was It Changed\n\nStranded-work recovery re-runs queued workflows that a deploy left behind. To decide which ones this version can run, it asks DBOS whether a workflow function is registered. Any error from that lookup counted as \"not registered\", and recovery left the workflow alone.\n\nThe catch existed for one case: a class-based workflow whose class has since been removed. If a DBOS upgrade made the lookup throw for free-function workflows too, recovery would leave every stranded workflow alone. The only signs would be warning logs and the unregistered-workflow gauge.\n\nWith this change, that failure surfaces as an error. It no longer looks like ordinary unregistered work.\n\nThe existing removed-class test passed whether the lookup threw or returned `undefined`, so it did not pin the behaviour the catch relies on. The new tests do.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: backend-only change to Mission Control's stranded-work recovery, with no UI consequence.\n\nVerifier results:\n\n- The full Mission Control suite passes against Postgres 18 with `--maxWorkers=1`: 107 files, 746 tests.\n- `eslint` and `tsc --noEmit` are clean.\n- The existing removed-class test still passes alongside the two new tests.\n\n</details>\n\n## Ticket Link\n\n- [239](https://github.com/Good-Ground-Collective/dash/issues/239)"
+  }
+}

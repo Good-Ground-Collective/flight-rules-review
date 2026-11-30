@@ -14,7 +14,7 @@ describe("planted-bugs-v1 manifests", () => {
   }));
 
   it("finds the committed cases", () => {
-    expect(manifestPaths.length).toBeGreaterThanOrEqual(5);
+    expect(manifestPaths.length).toBeGreaterThanOrEqual(30);
   });
 
   it.each(manifests)("$path parses as a planted case in the planted-bugs-v1 dataset", ({ parsed, directory }) => {

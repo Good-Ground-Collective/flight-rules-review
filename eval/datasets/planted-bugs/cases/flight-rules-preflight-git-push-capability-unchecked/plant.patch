@@ -1,0 +1,13 @@
+diff --git a/src/tasks/readiness/workflow-preflight.ts b/src/tasks/readiness/workflow-preflight.ts
+index 2896334..2dd3cb8 100644
+--- a/src/tasks/readiness/workflow-preflight.ts
++++ b/src/tasks/readiness/workflow-preflight.ts
+@@ -86,7 +86,7 @@ export class NodeWorkflowPreflight implements WorkflowPreflight {
+       "shell",
+       "network",
+       "tracker.write",
+-      ...(codeWorkflow ? ["edit", "git.write", "git.push"] : []),
++      ...(codeWorkflow ? ["edit", "git.write"] : []),
+       ...(["reproduce-bug", "verify-ticket"].includes(selected) ? ["evidence.write"] : []),
+     ];
+     for (const capability of required) {

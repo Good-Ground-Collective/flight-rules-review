@@ -1,0 +1,32 @@
+diff --git a/tests/rules/no-switch-with-nested-if.test.ts b/tests/rules/no-switch-with-nested-if.test.ts
+index ebbeceb..499021f 100644
+--- a/tests/rules/no-switch-with-nested-if.test.ts
++++ b/tests/rules/no-switch-with-nested-if.test.ts
+@@ -158,27 +158,6 @@ ruleTester.run('no-switch-with-nested-if', rule, {
+         },
+       ],
+     },
+-    {
+-      // Nested inner switch: the `if` belongs to the inner switch's case and
+-      // reports exactly once, naming the inner discriminant.
+-      code: `switch (outer) {
+-        case 1:
+-          switch (inner) {
+-            case 2:
+-              if (y) doA();
+-              break;
+-          }
+-          break;
+-      }`,
+-      errors: [
+-        {
+-          messageId: 'nestedIf',
+-          data: { discriminant: 'inner' },
+-          type: AST_NODE_TYPES.IfStatement,
+-          line: 5,
+-        },
+-      ],
+-    },
+     {
+       // Early-guard `if (!valid) return;` directly in a case is flagged by
+       // definition — accepted trade-off per the charter.

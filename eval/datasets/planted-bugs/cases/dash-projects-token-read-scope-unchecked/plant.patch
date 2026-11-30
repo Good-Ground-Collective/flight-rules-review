@@ -1,0 +1,17 @@
+diff --git a/apps/mission-control/src/connections/services/projects-tokens/projects-tokens.ts b/apps/mission-control/src/connections/services/projects-tokens/projects-tokens.ts
+index d4704f0..98f0750 100644
+--- a/apps/mission-control/src/connections/services/projects-tokens/projects-tokens.ts
++++ b/apps/mission-control/src/connections/services/projects-tokens/projects-tokens.ts
+@@ -183,12 +183,6 @@ export class VaultedProjectsTokens implements ProjectsTokens {
+         message: `That token belongs to ${inspected.login}, not ${connection.account.login}. Create it while signed in as ${connection.account.login}.`,
+       });
+     }
+-    if (!inspected.readsProjects) {
+-      throw new ProjectsTokenRefusedError({
+-        reason: 'missing-scope',
+-        message: `That token can’t read Projects. Create a classic token with the ${inspected.readScope} scope.`,
+-      });
+-    }
+   }
+ 
+   private static warn(inspected: InspectedProjectsToken): string | null {

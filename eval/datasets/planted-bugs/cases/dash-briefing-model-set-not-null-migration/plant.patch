@@ -1,0 +1,27 @@
+diff --git a/apps/mission-control/drizzle/0031_briefing_model_required.sql b/apps/mission-control/drizzle/0031_briefing_model_required.sql
+new file mode 100644
+index 0000000..69ebaf5
+--- /dev/null
++++ b/apps/mission-control/drizzle/0031_briefing_model_required.sql
+@@ -0,0 +1 @@
++ALTER TABLE "briefing" ALTER COLUMN "model" SET NOT NULL;
+\ No newline at end of file
+diff --git a/apps/mission-control/drizzle/meta/_journal.json b/apps/mission-control/drizzle/meta/_journal.json
+index c4e8168..44a0caa 100644
+--- a/apps/mission-control/drizzle/meta/_journal.json
++++ b/apps/mission-control/drizzle/meta/_journal.json
+@@ -218,6 +218,13 @@
+       "when": 1796000028152,
+       "tag": "0030_needs_you_objective_items",
+       "breakpoints": true
++    },
++    {
++      "idx": 31,
++      "version": "7",
++      "when": 1796086428152,
++      "tag": "0031_briefing_model_required",
++      "breakpoints": true
+     }
+   ]
+ }
+\ No newline at end of file

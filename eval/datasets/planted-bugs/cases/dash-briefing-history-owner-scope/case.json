@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-briefing-history-owner-scope",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "1ccbf0842b869fb6030847d5b8f09a6350381f73",
+    "head_sha": "837d5cf59b873a82da2bc1c9f4f325c6b4fd8595",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "history-lists-every-persons-briefings",
+        "path": "apps/mission-control/src/briefing/repositories/briefings/briefing-repository.ts",
+        "line": 124,
+        "category": "security",
+        "severity": "major",
+        "description": "history() lost its .where(eq(briefingTable.userId, props.userId)) filter, so it returns the newest briefings of every person. GET /briefings and latestRun (which calls history with limit 1) then show one person another person's briefing text and run state. The query must be restricted to props.userId."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "7872ca9eec4806947532c0031dfbda465ce01dba",
+    "pull_number": 251,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-owner-scope-check"
+    ]
+  },
+  "pull": {
+    "title": "fix(mission-control): cancel queued briefings when unconfigured",
+    "body": "## What Was Changed\n\n- When Mission Control starts with no writer configured, it cancels every `briefing`-queue run in `ENQUEUED`, `DELAYED` or `PENDING` status, whether or not a leftover `briefing-hourly` schedule existed.\n- A run that DBOS dequeues before activation can cancel it, while no writer is configured, now ends without a briefing and without a DBOS error. `regenerate()` still refuses to start a run.\n- Adds three tests against real Postgres for the unconfigured start. Queued runs end `CANCELLED`, the leftover `briefing-hourly` schedule is deleted, and a start with nothing to clean up creates no schedule.\n- The `isBriefingHour` doc comment says 30- and 45-minute offset zones get their briefing at :30 or :45, and that this is intended. New tests for `Asia/Kolkata` and `Asia/Kathmandu` pin the behaviour.\n\n## Why Was It Changed\n\nThis PR closes three gaps left by #184's briefing generation work.\n\n- **Failed runs after a restart.** If Mission Control restarts without `OPENAI_API_KEY` while a `briefingGenerate` run is queued, that run starts and throws `BriefingNotConfiguredError`. It ends as a DBOS error with no run recorded. Nothing is charged, but it clutters the workflow table. Mission Control now cancels those runs at startup. It cancels them on every unconfigured start, because a manual Regenerate can queue a run just as the schedule can. `PENDING` is included because a run that was in progress when the old process stopped is recovered on start and fails the same way.\n- **An untested startup path.** #158 criterion 8 says the leftover schedule is deleted and Mission Control still boots without OpenAI configured. That was checked only by reading the code. Tests now cover it.\n- **Offset time zones.** People in zones with a 30- or 45-minute offset, such as India and Nepal, get each briefing at half or quarter past the hour, because the schedule fires on the UTC hour. Seth decided to keep that behaviour and document it rather than change the schedule. This PR documents it where the schedule is defined and adds tests to pin it.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: backend-only change to Mission Control's briefing workflow startup and doc comments; nothing renders differently.\n\nThe verifier checked each acceptance criterion:\n\n1. **Queued runs are cancelled.** `activate()` with no writer calls a new private `cancelWaitingRuns()`. It lists `briefing`-queue workflows in `ENQUEUED`, `DELAYED` or `PENDING` status and cancels each one. The test queues a run behind a running one while configured, then activates an unconfigured instance. It asserts both runs are `CANCELLED`. This runs against real Postgres.\n2. **Leftover schedule is deleted.** The test confirms `briefing-hourly` exists, activates an unconfigured instance, and asserts the call resolves and the schedule is gone.\n3. **Nothing to clean up.** With no schedule and nothing queued, unconfigured `activate()` resolves and creates no schedule.\n4. **Documentation.** The `isBriefingHour` doc comment states the :30/:45 behaviour and that it is intended. The `DbosBriefingWorkflows` class doc points to `BriefingSchedule` and describes the cancellation.\n5. **Offset zones.** An `it.each` case for `Asia/Kolkata` and `Asia/Kathmandu` asserts `true` at 02:00Z and `false` at 01:00Z.\n6. **Runs dequeued before activation.** DBOS re-enqueues recovered runs and starts the queue runner at launch, before `activate()` runs. `generateFor` now returns early when unconfigured. A test releases a queued run on an instance with no writer and no `activate()` call, and checks it ends `SUCCESS` with no briefing and no writer call.\n\nThe unconfigured test instance is built with `Object.create` over the registered instance, with `generation: null`. This is needed because DBOS freezes its workflow registry at launch. Production code has no test seam.\n\nThe `src/briefing` suite passes 153 of 153. Lint, typecheck and `format:check` are clean.\n\n</details>\n\n## Ticket Link\n\n- [185](https://github.com/Good-Ground-Collective/dash/issues/185)\n"
+  }
+}

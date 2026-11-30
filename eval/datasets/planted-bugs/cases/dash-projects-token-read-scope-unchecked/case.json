@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-projects-token-read-scope-unchecked",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "5b245a725ee70c4d0c100e7e7c3fda588440ae13",
+    "head_sha": "341a37c847933e3a6a99cbaf5d74f146ab476491",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "token-without-projects-scope-accepted",
+        "path": "apps/mission-control/src/connections/services/projects-tokens/projects-tokens.ts",
+        "line": 185,
+        "category": "correctness",
+        "severity": "major",
+        "description": "requireUsable no longer rejects a token whose inspection says it cannot read Projects (inspected.readsProjects is false), so a classic token without the read scope is validated, stored in the vault and reported as set. Dash then fails every later Projects read for that account. The missing-scope refusal (ProjectsTokenRefusedError with reason 'missing-scope') must run before the token is kept."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "3b96f07adc544bf9afbbe51987c5ee411cc07761",
+    "pull_number": 321,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-scope-check"
+    ]
+  },
+  "pull": {
+    "title": "fix(mission-control): allow PUT, PATCH and DELETE in CORS preflights",
+    "body": "`@fastify/cors` allows only `GET`, `HEAD` and `POST` by default. The browser's preflight therefore blocked every cross-origin `PUT`, `PATCH` and `DELETE` from dash.doublel.studio to api.dash.doublel.studio. In prod, saving the personal Projects token (`PUT /api/connections/:id/projects-token`) failed with \"Method PUT is not allowed by Access-Control-Allow-Methods\".\n\nThis change sets `methods` explicitly, and a new test checks the preflight allows `PUT`, `PATCH` and `DELETE` from an allowlisted origin. Origins and credentials are unchanged.\n"
+  }
+}

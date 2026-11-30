@@ -1,0 +1,13 @@
+diff --git a/src/rules/no-planning-identifiers.ts b/src/rules/no-planning-identifiers.ts
+index 794e64a..8549d65 100644
+--- a/src/rules/no-planning-identifiers.ts
++++ b/src/rules/no-planning-identifiers.ts
+@@ -119,7 +119,7 @@ export const rule = createRule<Options, MessageIds>({
+             for (const match of comment.value.matchAll(regex)) {
+               // The comment's value starts 2 characters after its range
+               // start (`//` or `/*`).
+-              const start = comment.range[0] + 2 + (match.index ?? 0);
++              const start = comment.range[0] + 1 + (match.index ?? 0);
+               context.report({
+                 loc: {
+                   start: sourceCode.getLocFromIndex(start),

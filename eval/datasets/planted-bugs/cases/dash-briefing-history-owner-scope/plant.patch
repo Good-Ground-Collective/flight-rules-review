@@ -1,0 +1,12 @@
+diff --git a/apps/mission-control/src/briefing/repositories/briefings/briefing-repository.ts b/apps/mission-control/src/briefing/repositories/briefings/briefing-repository.ts
+index 6788f23..04cb626 100644
+--- a/apps/mission-control/src/briefing/repositories/briefings/briefing-repository.ts
++++ b/apps/mission-control/src/briefing/repositories/briefings/briefing-repository.ts
+@@ -122,7 +122,6 @@ export class DrizzleBriefingRepository implements BriefingRepository {
+     const rows = await this.database.orm
+       .select()
+       .from(briefingTable)
+-      .where(eq(briefingTable.userId, props.userId))
+       .orderBy(desc(briefingTable.startedAt), desc(briefingTable.id))
+       .limit(props.limit);
+     return rows.map((row) => this.toRun(row));

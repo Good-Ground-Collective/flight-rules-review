@@ -1,0 +1,52 @@
+diff --git a/apps/mission-control/drizzle/0032_push_subscription_user_agent.sql b/apps/mission-control/drizzle/0032_push_subscription_user_agent.sql
+new file mode 100644
+index 0000000..1bfa996
+--- /dev/null
++++ b/apps/mission-control/drizzle/0032_push_subscription_user_agent.sql
+@@ -0,0 +1,14 @@
++DROP TABLE "push_subscription";--> statement-breakpoint
++CREATE TABLE "push_subscription" (
++	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
++	"user_id" uuid NOT NULL,
++	"endpoint" text NOT NULL,
++	"p256dh" text NOT NULL,
++	"auth" text NOT NULL,
++	"user_agent" text,
++	"created_at" timestamp with time zone DEFAULT now() NOT NULL
++);
++--> statement-breakpoint
++ALTER TABLE "push_subscription" ADD CONSTRAINT "push_subscription_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
++CREATE UNIQUE INDEX "push_subscription_endpoint_idx" ON "push_subscription" USING btree ("endpoint");--> statement-breakpoint
++CREATE INDEX "push_subscription_user_id_idx" ON "push_subscription" USING btree ("user_id");
+\ No newline at end of file
+diff --git a/apps/mission-control/drizzle/meta/_journal.json b/apps/mission-control/drizzle/meta/_journal.json
+index b64ba2b..807bac5 100644
+--- a/apps/mission-control/drizzle/meta/_journal.json
++++ b/apps/mission-control/drizzle/meta/_journal.json
+@@ -225,6 +225,13 @@
+       "when": 1796001796644,
+       "tag": "0031_push_subscriptions",
+       "breakpoints": true
++    },
++    {
++      "idx": 32,
++      "version": "7",
++      "when": 1796088196644,
++      "tag": "0032_push_subscription_user_agent",
++      "breakpoints": true
+     }
+   ]
+ }
+\ No newline at end of file
+diff --git a/apps/mission-control/src/push/repositories/push-subscriptions/push-subscriptions-table.ts b/apps/mission-control/src/push/repositories/push-subscriptions/push-subscriptions-table.ts
+index d29ab72..a781cbf 100644
+--- a/apps/mission-control/src/push/repositories/push-subscriptions/push-subscriptions-table.ts
++++ b/apps/mission-control/src/push/repositories/push-subscriptions/push-subscriptions-table.ts
+@@ -24,6 +24,7 @@ export const pushSubscriptionTable = pgTable(
+     endpoint: text('endpoint').notNull(),
+     p256dh: text('p256dh').notNull(),
+     auth: text('auth').notNull(),
++    userAgent: text('user_agent'),
+     createdAt: timestamp('created_at', { withTimezone: true })
+       .notNull()
+       .defaultNow(),

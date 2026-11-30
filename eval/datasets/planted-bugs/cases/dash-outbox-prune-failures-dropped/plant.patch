@@ -1,0 +1,15 @@
+diff --git a/packages/hooks/src/services/outbox-retention/outbox-retention.ts b/packages/hooks/src/services/outbox-retention/outbox-retention.ts
+index 3ba3ca7..c14b7e8 100644
+--- a/packages/hooks/src/services/outbox-retention/outbox-retention.ts
++++ b/packages/hooks/src/services/outbox-retention/outbox-retention.ts
+@@ -102,8 +102,8 @@ export class OutboxRetention {
+           if (removed) {
+             result.removed.push(file);
+           }
+-        } catch (cause) {
+-          result.failures.push({ file, cause });
++        } catch {
++          continue;
+         }
+       }
+     }

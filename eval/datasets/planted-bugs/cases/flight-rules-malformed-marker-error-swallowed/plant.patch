@@ -1,0 +1,15 @@
+diff --git a/src/pr/pull-request-host/gh-pull-request-host.ts b/src/pr/pull-request-host/gh-pull-request-host.ts
+index 9d9c047..9ef7dbb 100644
+--- a/src/pr/pull-request-host/gh-pull-request-host.ts
++++ b/src/pr/pull-request-host/gh-pull-request-host.ts
+@@ -332,8 +332,8 @@ export class GhPullRequestHost implements PullRequestHost {
+     if (root !== undefined && trusted.has(root.authorType === 'Bot' ? `${root.authorLogin}[bot]` : root.authorLogin)) {
+       try {
+         finding = this.codec.parseFinding(root.body)
+-      } catch (err) {
+-        markerError = err instanceof Error ? err.message : String(err)
++      } catch {
++        finding = null
+       }
+     }
+ 

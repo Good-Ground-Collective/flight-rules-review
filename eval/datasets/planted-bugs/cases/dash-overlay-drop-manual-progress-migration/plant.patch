@@ -1,0 +1,27 @@
+diff --git a/apps/mission-control/drizzle/0032_objective_overlay_drop_manual_progress.sql b/apps/mission-control/drizzle/0032_objective_overlay_drop_manual_progress.sql
+new file mode 100644
+index 0000000..a768696
+--- /dev/null
++++ b/apps/mission-control/drizzle/0032_objective_overlay_drop_manual_progress.sql
+@@ -0,0 +1 @@
++ALTER TABLE "objective_overlay" DROP COLUMN "manual_progress";
+\ No newline at end of file
+diff --git a/apps/mission-control/drizzle/meta/_journal.json b/apps/mission-control/drizzle/meta/_journal.json
+index b64ba2b..b2e1fa1 100644
+--- a/apps/mission-control/drizzle/meta/_journal.json
++++ b/apps/mission-control/drizzle/meta/_journal.json
+@@ -225,6 +225,13 @@
+       "when": 1796001796644,
+       "tag": "0031_push_subscriptions",
+       "breakpoints": true
++    },
++    {
++      "idx": 32,
++      "version": "7",
++      "when": 1796088196644,
++      "tag": "0032_objective_overlay_drop_manual_progress",
++      "breakpoints": true
+     }
+   ]
+ }
+\ No newline at end of file

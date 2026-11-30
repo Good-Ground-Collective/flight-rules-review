@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "flight-rules-malformed-marker-error-swallowed",
+    "repo": "Good-Ground-Collective/flight-rules",
+    "base_sha": "2acddb73c847220378496391855545e8ef606d3e",
+    "head_sha": "18421f34553bc8d99417cc6a447d98978ec20dba",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "marker-parse-error-dropped",
+        "path": "src/pr/pull-request-host/gh-pull-request-host.ts",
+        "line": 336,
+        "category": "correctness",
+        "severity": "major",
+        "description": "When a trusted author's thread root contains a finding marker that fails to parse, toReviewThread now swallows the error and leaves both finding and markerError null. A malformed marker is then indistinguishable from a human comment, so the review-remediation flow silently skips a thread it was meant to flag. The catch must keep recording the parse error message in markerError."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "fe32920a76fb9a07faf177eef899cec1a238b282",
+    "pull_number": 299,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "swallowed-error"
+    ]
+  },
+  "pull": {
+    "title": "feat(291): add pr-thread-reply to reply in review threads",
+    "body": "## What Was Changed\n\n- Adds the `pr-thread-reply` write operation and its CLI command, `flight-rules pr thread-reply <thread-id> --body|--body-file`. It posts one reply in an existing review thread and returns the reply's comment id and URL.\n- `GhPullRequestHost.replyToReviewThread` runs GitHub's `addPullRequestReviewThreadReply` GraphQL mutation, passes the body through a temp file (`-F body=@<file>`), and validates the `{id, url}` response with zod.\n- The thread id is the `PRRT_…` GraphQL node id that `pr-threads` returns, not a REST comment id. No operation resolves or unresolves a thread, and tests assert that.\n- Operation counts go from 70 to 71 routes, and from 61 to 62 supported operations and MCP tools. Inline test fakes gain a `replyToReviewThread` stub.\n\n## Why Was It Changed\n\nStacked on #297 — retarget to main after #297 merges.\n\nflight-rules can post a top-level PR comment with `pr-comment`, but it can't reply inside a review thread. Two callers need that: execute-work step 8c and the planned `remediate-review` skill. Both must answer each reviewer in the thread where the reviewer raised the finding. Until this PR, neither has a command to do it.\n\nThe operation posts the reply and stops. It never resolves the thread, because closing a finding is the reviewer's decision.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: CLI and MCP operation with no UI surface.\n\nVerifier results, all criteria PASS:\n\n- `npm test` passes 1924 of 1924 tests. `tsc --noEmit` and eslint are clean.\n- The mutation is `addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $id, body: $body}) { comment { id url } }`. Its field names were checked against the live GitHub schema.\n- Host tests cover the `gh api graphql` argv, the body file contents (including CRLF and unicode), and a malformed response.\n- Descriptor tests show that invalid input (an empty `threadId` or `body`) never reaches the host. A registry without `write` access returns `OperationAccessDeniedError`.\n- The CLI resolves `--body`/`--body-file` through `resolveBody`, the same way `pr comment` does. It is tested through Commander and the shared registry.\n- Tests assert that no operation id matches `/resolve/` and that the mutation text contains no resolve.\n\n</details>\n\n## Ticket Link\n\n- [291](https://github.com/Good-Ground-Collective/flight-rules/issues/291)"
+  }
+}
