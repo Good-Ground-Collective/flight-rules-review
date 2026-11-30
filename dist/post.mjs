@@ -176,149 +176,341 @@ function gateExitCode(outcome, failOn) {
   return 0;
 }
 
-// src/diff.ts
-function commentableLines(patch) {
-  const hunks = [];
-  if (patch === void 0) return { hunks };
-  let current = null;
-  let right = 0;
-  for (const line2 of patch.split("\n")) {
-    const header = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line2);
-    if (header) {
-      current = [];
-      hunks.push(current);
-      right = Number(header[1]);
-      continue;
-    }
-    if (current === null || line2.startsWith("\\")) continue;
-    if (line2.startsWith("-")) continue;
-    current.push(right);
-    right++;
-  }
-  return { hunks };
-}
-function place(finding, files) {
-  const file = files.get(finding.path);
-  if (finding.path === "" || file === void 0) return { kind: "body" };
-  if (finding.line > 0) {
-    const hunk = file.hunks.find((lines) => lines.includes(finding.line));
-    if (hunk !== void 0) {
-      const start = finding.start_line;
-      if (start !== void 0 && start > 0 && start < finding.line && hunk.includes(start))
-        return { kind: "inline", path: finding.path, line: finding.line, startLine: start };
-      return { kind: "inline", path: finding.path, line: finding.line };
-    }
-  }
-  return { kind: "file", path: finding.path };
-}
-function hunkIndex(files) {
-  return new Map(
-    files.filter((file) => file.status !== "removed").map((file) => [file.filename, commentableLines(file.patch)])
-  );
-}
-
-// src/publish.ts
+// src/review/publishing/services/body-chunks/review-body-chunker.ts
 var BODY_BUDGET = 6e4;
-var BLOCKING = ["CHANGES_NEEDED", "ESCALATE"];
-var codec = new JsonReviewCodec();
-function shortSha(sha) {
-  return sha.slice(0, 7);
-}
-function chunkBodies(header, rendered) {
-  const chunks = [];
-  let current = [];
-  let size = header.length;
-  for (const block of rendered) {
-    if (current.length > 0 && size + block.length + 7 > BODY_BUDGET) {
-      chunks.push([header, ...current].join("\n\n---\n\n"));
-      current = [];
-      size = header.length;
+var SizedReviewBodyChunker = class {
+  shortSha(sha) {
+    return sha.slice(0, 7);
+  }
+  chunkBodies(header, rendered) {
+    const chunks = [];
+    let current = [];
+    let size = header.length;
+    for (const block of rendered) {
+      if (current.length > 0 && size + block.length + 7 > BODY_BUDGET) {
+        chunks.push([header, ...current].join("\n\n---\n\n"));
+        current = [];
+        size = header.length;
+      }
+      current.push(block);
+      size += block.length + 7;
     }
-    current.push(block);
-    size += block.length + 7;
+    if (current.length > 0) chunks.push([header, ...current].join("\n\n---\n\n"));
+    return chunks;
   }
-  if (current.length > 0) chunks.push([header, ...current].join("\n\n---\n\n"));
-  return chunks;
-}
-function activeChangesRequested(reviews, botId) {
-  const mine = reviews.filter((review) => review.user?.id === botId && review.state !== "COMMENTED" && review.state !== "PENDING");
-  const latest = mine.at(-1);
-  return latest?.state === "CHANGES_REQUESTED" ? mine.filter((review) => review.state === "CHANGES_REQUESTED") : [];
-}
-function transitionReply(prior, next, entry, headSha) {
-  const reason = entry?.reason ?? "";
-  if (prior.status === "open" && next.status === "resolved") return `**Resolved** at \`${shortSha(headSha)}\`: ${reason}`;
-  if (prior.status === "open" && next.status === "withdrawn")
-    return `**Withdrawn** (${entry?.status === "withdrawn" ? entry.withdrawal_basis.replaceAll("_", " ") : "withdrawn"}): ${reason}`;
-  if (JSON.stringify(prior.finding) !== JSON.stringify(next.finding) || JSON.stringify(prior.decision) !== JSON.stringify(next.decision)) {
-    const previous = codec.render(prior).replace("<!-- code-review:finding ", "<!-- flight-rules-review:previous ");
-    return `**Updated** at \`${shortSha(headSha)}\`: ${reason}
+};
+var reviewBodyChunker = new SizedReviewBodyChunker();
 
-<details>
-<summary>Previous version</summary>
+// src/review/publishing/services/thread-resolution/thread-resolver.ts
+var GitHubThreadResolver = class {
+  codec = new JsonReviewCodec();
+  markerId(body) {
+    try {
+      return this.codec.parseFinding(body ?? "")?.finding.id;
+    } catch {
+      return void 0;
+    }
+  }
+  markerRoots(snapshot, botId) {
+    const roots = /* @__PURE__ */ new Map();
+    for (const comment of snapshot.reviewComments) {
+      if (comment.user?.id !== botId || comment.in_reply_to_id !== void 0) continue;
+      const id = this.markerId(comment.body);
+      if (id !== void 0) roots.set(id, [...roots.get(id) ?? [], comment.id]);
+    }
+    return roots;
+  }
+  threadsFor(threads, roots, findingId, location) {
+    const ids = new Set(roots.get(findingId) ?? []);
+    if (location.kind === "review_comment") ids.add(location.comment_id);
+    return threads.filter((thread) => !thread.isResolved && thread.rootCommentId !== null && ids.has(thread.rootCommentId)).map((thread) => thread.id);
+  }
+  queuedResolutions(snapshot, botId, published) {
+    const resolutions = [];
+    const roots = this.markerRoots(snapshot, botId);
+    for (const entry of published) {
+      if (entry.record.status === "open") continue;
+      for (const thread of this.threadsFor(snapshot.threads, roots, entry.record.finding.id, entry.location))
+        if (!resolutions.includes(thread)) resolutions.push(thread);
+    }
+    return resolutions;
+  }
+  async resolveThreads(client, threadIds) {
+    const problems = [];
+    for (const threadId of threadIds) {
+      try {
+        await client.writeGraphql("mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}", { id: threadId });
+      } catch (error) {
+        problems.push(`could not resolve thread ${threadId}: ${error.message}`);
+      }
+    }
+    return problems;
+  }
+};
+var threadResolver = new GitHubThreadResolver();
 
-${previous}
+// src/review/publishing/services/finding-posting/finding-poster.ts
+var GitHubFindingPosterPropsSchema = external_exports.object({
+  client: external_exports.custom((value) => typeof value === "object" && value !== null),
+  repo: external_exports.string().describe("The repository as owner/name."),
+  log: external_exports.custom((value) => typeof value === "function")
+});
+var GitHubFindingPoster = class {
+  codec = new JsonReviewCodec();
+  props;
+  constructor(props) {
+    this.props = GitHubFindingPosterPropsSchema.parse(props);
+  }
+  async postFileLevel(record, path, target, state) {
+    const { client, repo, log } = this.props;
+    let comment;
+    try {
+      comment = await client.write("POST", `/repos/${repo}/pulls/${target.number}/comments`, {
+        body: this.codec.render(record),
+        commit_id: target.headSha,
+        path,
+        subject_type: "file"
+      });
+    } catch (error) {
+      const found = await this.findCreatedComment(record, target, state);
+      if (found === null) return "unknown";
+      if (found === void 0) {
+        log(`file-level comment for ${record.finding.id} failed, moving it to the review body: ${error.message}`);
+        return "failed";
+      }
+      log(`file-level comment for ${record.finding.id} reported an error but was created: ${error.message}`);
+      comment = found;
+    }
+    state.knownComments.add(comment.id);
+    state.published.push({ record, location: { kind: "review_comment", comment_id: comment.id }, url: comment.html_url });
+    return "posted";
+  }
+  async submitReview(submission, state) {
+    const { inline, body } = submission;
+    let attempt = await this.postChunks(inline, body, submission, state);
+    if (attempt.failed === 0 && attempt.unknown !== true && inline.length > 0 && attempt.error instanceof GitHubError && attempt.error.status === 422) {
+      this.props.log(`inline review rejected (${attempt.error.detail}); retrying with file-level placement`);
+      const demoted = [...body];
+      for (const { record, placement } of inline)
+        if (await this.postFileLevel(record, placement.path, submission.target, state) === "failed") demoted.push(record);
+      attempt = await this.postChunks([], demoted, submission, state);
+    }
+    if (attempt.failed >= 0) state.problems.push(`could not submit the findings review: ${attempt.error.message}`);
+  }
+  /** Posts chunks in order and stops at the first failure, so nothing already posted is replayed. */
+  async postChunks(comments, bodyRecords, submission, state) {
+    const { client, repo, log } = this.props;
+    const { target, header } = submission;
+    const chunks = reviewBodyChunker.chunkBodies(header, bodyRecords.map((record) => this.codec.render(record)));
+    if (chunks.length === 0) chunks.push(header);
+    for (const [position, chunk] of chunks.entries()) {
+      let review;
+      try {
+        review = await client.write("POST", `/repos/${repo}/pulls/${target.number}/reviews`, {
+          commit_id: target.headSha,
+          event: position === chunks.length - 1 ? submission.event : "COMMENT",
+          body: chunk,
+          comments: position === 0 ? comments.map(({ record, placement }) => this.inlineComment(placement, this.codec.render(record))) : []
+        });
+      } catch (error) {
+        const found = await this.findCreatedReview(chunk, target, state);
+        if (found === null || found === void 0) return { failed: position, error, unknown: found === null };
+        log(`review ${found.id} was created although GitHub reported an error: ${error.message}`);
+        review = found;
+      }
+      state.knownReviews.add(review.id);
+      for (const record of bodyRecords)
+        if (chunk.includes(`"id":"${record.finding.id}"`)) this.index(state, record, { kind: "review_body", review_id: review.id }, review.html_url);
+      if (position === 0 && comments.length > 0) await this.indexInlineComments(comments, review, target, state);
+    }
+    return { failed: -1 };
+  }
+  async indexInlineComments(comments, review, target, state) {
+    const { client, repo } = this.props;
+    const posted = client.dryRun ? comments.map(({ record }, offset) => ({ id: review.id + offset + 1, body: this.codec.render(record), html_url: review.html_url })) : await client.paginate(`/repos/${repo}/pulls/${target.number}/reviews/${review.id}/comments`);
+    for (const comment of posted) {
+      const record = this.codec.parseFinding(comment.body ?? "");
+      const match = record && comments.find((candidate) => candidate.record.finding.id === record.finding.id);
+      if (match) this.index(state, match.record, { kind: "review_comment", comment_id: comment.id }, comment.html_url);
+    }
+  }
+  index(state, record, location, url) {
+    if (!state.published.some((entry) => entry.record.finding.id === record.finding.id)) state.published.push({ record, location, url });
+  }
+  findCreatedReview(body, target, state) {
+    return this.findCreated(
+      "review",
+      `/repos/${this.props.repo}/pulls/${target.number}/reviews`,
+      (review) => !state.knownReviews.has(review.id) && review.user?.id === target.botId && review.commit_id === target.headSha && (review.body ?? "").trim() === body.trim()
+    );
+  }
+  findCreatedComment(record, target, state) {
+    return this.findCreated(
+      "comment",
+      `/repos/${this.props.repo}/pulls/${target.number}/comments`,
+      (comment) => !state.knownComments.has(comment.id) && comment.user?.id === target.botId && comment.in_reply_to_id === void 0 && threadResolver.markerId(comment.body) === record.finding.id
+    );
+  }
+  /**
+   * GitHub can answer a write with an error (a 422 "An internal error occurred, please try again", or a
+   * 5xx) after it created the review or comment, and reposting would publish the finding twice. Finds such
+   * an artifact; `null` means the lookup itself failed, so nothing may be reposted.
+   */
+  async findCreated(what, path, match) {
+    const { client, log } = this.props;
+    if (client.dryRun) return void 0;
+    try {
+      return (await client.paginate(path)).find(match);
+    } catch (error) {
+      log(`could not check whether the failed ${what} was created: ${error.message}`);
+      return null;
+    }
+  }
+  inlineComment(placement, body) {
+    return {
+      path: placement.path,
+      line: placement.line,
+      side: "RIGHT",
+      ...placement.startLine !== void 0 ? { start_line: placement.startLine, start_side: "RIGHT" } : {},
+      body
+    };
+  }
+};
 
-</details>`;
+// src/review/publishing/services/placement/finding-placement.ts
+var DiffFindingPlacement = class {
+  commentableLines(patch) {
+    const hunks = [];
+    if (patch === void 0) return { hunks };
+    let current = null;
+    let right = 0;
+    for (const line of patch.split("\n")) {
+      const header = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+      if (header) {
+        current = [];
+        hunks.push(current);
+        right = Number(header[1]);
+        continue;
+      }
+      if (current === null || line.startsWith("\\")) continue;
+      if (line.startsWith("-")) continue;
+      current.push(right);
+      right++;
+    }
+    return { hunks };
   }
-  if (entry?.status === "still_open" && entry.reply) return entry.reply;
-  return null;
-}
-function markerId(body) {
-  try {
-    return codec.parseFinding(body ?? "")?.finding.id;
-  } catch {
-    return void 0;
+  place(finding, files) {
+    const file = files.get(finding.path);
+    if (finding.path === "" || file === void 0) return { kind: "body" };
+    if (finding.line > 0) {
+      const hunk = file.hunks.find((lines) => lines.includes(finding.line));
+      if (hunk !== void 0) {
+        const start = finding.start_line;
+        if (start !== void 0 && start > 0 && start < finding.line && hunk.includes(start))
+          return { kind: "inline", path: finding.path, line: finding.line, startLine: start };
+        return { kind: "inline", path: finding.path, line: finding.line };
+      }
+    }
+    return { kind: "file", path: finding.path };
   }
-}
-function markerRoots(snapshot, botId) {
-  const roots = /* @__PURE__ */ new Map();
-  for (const comment of snapshot.reviewComments) {
-    if (comment.user?.id !== botId || comment.in_reply_to_id !== void 0) continue;
-    const id = markerId(comment.body);
-    if (id !== void 0) roots.set(id, [...roots.get(id) ?? [], comment.id]);
+  hunkIndex(files) {
+    return new Map(
+      files.filter((file) => file.status !== "removed").map((file) => [file.filename, this.commentableLines(file.patch)])
+    );
   }
-  return roots;
-}
-function threadsFor(threads, roots, findingId, location) {
-  const ids = new Set(roots.get(findingId) ?? []);
-  if (location.kind === "review_comment") ids.add(location.comment_id);
-  return threads.filter((thread) => !thread.isResolved && thread.rootCommentId !== null && ids.has(thread.rootCommentId)).map((thread) => thread.id);
-}
-function inlineComment(placement, body) {
-  return {
-    path: placement.path,
-    line: placement.line,
-    side: "RIGHT",
-    ...placement.startLine !== void 0 ? { start_line: placement.startLine, start_side: "RIGHT" } : {},
-    body
-  };
-}
-async function publish(input) {
-  const { client, repo, snapshot, headSha } = input;
-  const number = snapshot.pull.number;
-  const problems = [];
-  const resolutions = [];
-  const transitions = [];
-  const recoveredById = new Map(input.recovered.map((entry) => [entry.record.finding.id, entry]));
-  const entries = new Map(input.priorEntries.map((entry) => [entry.id, entry]));
-  const published = [];
-  const accept = (update) => {
-    published.push({ record: update.next, location: update.prior.location, url: update.prior.url });
+};
+var findingPlacement = new DiffFindingPlacement();
+
+// src/review/publishing/services/record-updates/record-updater.ts
+var GitHubRecordUpdaterPropsSchema = external_exports.object({
+  client: external_exports.custom((value) => typeof value === "object" && value !== null),
+  repo: external_exports.string().describe("The repository as owner/name.")
+});
+var GitHubRecordUpdater = class _GitHubRecordUpdater {
+  static findingSeparator = "\n\n---\n\n";
+  codec = new JsonReviewCodec();
+  props;
+  constructor(props) {
+    this.props = GitHubRecordUpdaterPropsSchema.parse(props);
+  }
+  async apply(input, state) {
+    const { client, repo } = this.props;
+    const number = input.snapshot.pull.number;
+    const recoveredById = new Map(input.recovered.map((entry) => [entry.record.finding.id, entry]));
+    const entries = new Map(input.priorEntries.map((entry) => [entry.id, entry]));
+    const bodyGroups = /* @__PURE__ */ new Map();
+    for (const next of input.planned) {
+      const prior = recoveredById.get(next.finding.id);
+      if (prior === void 0) continue;
+      const entry = entries.get(next.finding.id);
+      const update = {
+        prior,
+        next,
+        changed: JSON.stringify(prior.record) !== JSON.stringify(next),
+        reply: this.transitionReply(prior.record, next, entry, input.headSha),
+        reason: entry?.reason ?? ""
+      };
+      if (prior.location.kind === "review_body") {
+        bodyGroups.set(prior.location.review_id, [...bodyGroups.get(prior.location.review_id) ?? [], update]);
+        continue;
+      }
+      if (update.changed) {
+        try {
+          await client.write("PATCH", `/repos/${repo}/pulls/comments/${prior.location.comment_id}`, { body: this.codec.render(next) });
+        } catch (error) {
+          state.problems.push(`could not persist the update to ${next.finding.id}: ${error.message}`);
+          this.keep(update, state);
+          continue;
+        }
+      }
+      this.accept(update, state);
+      await this.reply(update, number, state);
+    }
+    for (const [reviewId, updates] of bodyGroups) await this.updateReviewBody(reviewId, updates, input.snapshot, state);
+  }
+  async updateReviewBody(reviewId, updates, snapshot, state) {
+    const { client, repo } = this.props;
+    const number = snapshot.pull.number;
+    const separator = _GitHubRecordUpdater.findingSeparator;
+    if (!updates.some((update) => update.changed)) {
+      for (const update of updates) {
+        this.accept(update, state);
+        await this.reply(update, number, state);
+      }
+      return;
+    }
+    const original = snapshot.reviews.find((review) => review.id === reviewId);
+    const header = (original?.body ?? "").split(separator)[0] ?? "";
+    try {
+      await client.write("PUT", `/repos/${repo}/pulls/${number}/reviews/${reviewId}`, {
+        body: [header, ...updates.map((update) => this.codec.render(update.next))].join(separator)
+      });
+      for (const update of updates) {
+        this.accept(update, state);
+        await this.reply(update, number, state);
+      }
+    } catch (error) {
+      state.problems.push(`could not update the findings in review ${reviewId}: ${error.message}`);
+      for (const update of updates) this.keep(update, state);
+    }
+  }
+  accept(update, state) {
+    state.published.push({ record: update.next, location: update.prior.location, url: update.prior.url });
     if (update.changed)
-      transitions.push({
+      state.transitions.push({
         id: update.next.finding.id,
         from: update.prior.record.status,
         to: update.next.status,
         updated: JSON.stringify(update.prior.record.finding) !== JSON.stringify(update.next.finding),
         reason: update.reason
       });
-  };
-  const keep = (update) => {
-    published.push({ record: update.prior.record, location: update.prior.location, url: update.prior.url });
-  };
-  const reply = async (update) => {
+  }
+  keep(update, state) {
+    state.published.push({ record: update.prior.record, location: update.prior.location, url: update.prior.url });
+  }
+  async reply(update, number, state) {
     if (update.reply === null) return;
+    const { client, repo } = this.props;
     const location = update.prior.location;
     try {
       if (location.kind === "review_comment")
@@ -330,194 +522,104 @@ async function publish(input) {
 ${update.reply}`
         });
     } catch (error) {
-      problems.push(`could not post the reply for ${update.next.finding.id}: ${error.message}`);
+      state.problems.push(`could not post the reply for ${update.next.finding.id}: ${error.message}`);
     }
-  };
-  const bodyGroups = /* @__PURE__ */ new Map();
-  for (const next of input.planned) {
-    const prior = recoveredById.get(next.finding.id);
-    if (prior === void 0) continue;
-    const entry = entries.get(next.finding.id);
-    const update = {
-      prior,
-      next,
-      changed: JSON.stringify(prior.record) !== JSON.stringify(next),
-      reply: transitionReply(prior.record, next, entry, headSha),
-      reason: entry?.reason ?? ""
+  }
+  /** An updated finding overwrites the root marker, so the full preceding record lives on in the reply. */
+  transitionReply(prior, next, entry, headSha) {
+    const reason = entry?.reason ?? "";
+    const shortSha = reviewBodyChunker.shortSha(headSha);
+    if (prior.status === "open" && next.status === "resolved") return `**Resolved** at \`${shortSha}\`: ${reason}`;
+    if (prior.status === "open" && next.status === "withdrawn")
+      return `**Withdrawn** (${entry?.status === "withdrawn" ? entry.withdrawal_basis.replaceAll("_", " ") : "withdrawn"}): ${reason}`;
+    if (JSON.stringify(prior.finding) !== JSON.stringify(next.finding) || JSON.stringify(prior.decision) !== JSON.stringify(next.decision)) {
+      const previous = this.codec.render(prior).replace("<!-- code-review:finding ", "<!-- flight-rules-review:previous ");
+      return `**Updated** at \`${shortSha}\`: ${reason}
+
+<details>
+<summary>Previous version</summary>
+
+${previous}
+
+</details>`;
+    }
+    if (entry?.status === "still_open" && entry.reply) return entry.reply;
+    return null;
+  }
+};
+
+// src/review/publishing/services/publisher/review-publisher.ts
+var GitHubReviewPublisherPropsSchema = external_exports.object({
+  client: external_exports.custom((value) => typeof value === "object" && value !== null),
+  repo: external_exports.string().describe("The repository as owner/name."),
+  log: external_exports.custom((value) => typeof value === "function")
+});
+var GitHubReviewPublisher = class _GitHubReviewPublisher {
+  static blocking = ["CHANGES_NEEDED", "ESCALATE"];
+  updater;
+  poster;
+  constructor(props) {
+    const { client, repo, log } = GitHubReviewPublisherPropsSchema.parse(props);
+    this.updater = new GitHubRecordUpdater({ client, repo });
+    this.poster = new GitHubFindingPoster({ client, repo, log });
+  }
+  async publish(input) {
+    const { snapshot, headSha } = input;
+    const target = { number: snapshot.pull.number, headSha, botId: input.botId };
+    const state = {
+      published: [],
+      transitions: [],
+      problems: [],
+      knownReviews: new Set(snapshot.reviews.map((review) => review.id)),
+      knownComments: new Set(snapshot.reviewComments.map((comment) => comment.id))
     };
-    if (prior.location.kind === "review_body") {
-      bodyGroups.set(prior.location.review_id, [...bodyGroups.get(prior.location.review_id) ?? [], update]);
-      continue;
-    }
-    if (update.changed) {
-      try {
-        await client.write("PATCH", `/repos/${repo}/pulls/comments/${prior.location.comment_id}`, { body: codec.render(next) });
-      } catch (error) {
-        problems.push(`could not persist the update to ${next.finding.id}: ${error.message}`);
-        keep(update);
-        continue;
-      }
-    }
-    accept(update);
-    await reply(update);
+    await this.updater.apply(input, state);
+    const recoveredIds = new Set(input.recovered.map((entry) => entry.record.finding.id));
+    const fresh = input.planned.filter((record) => !recoveredIds.has(record.finding.id));
+    await this.publishFresh(fresh, input, target, state);
+    const resolutions = threadResolver.queuedResolutions(snapshot, input.botId, state.published);
+    const missing = fresh.filter((record) => !state.published.some((entry) => entry.record.finding.id === record.finding.id));
+    for (const record of missing) state.problems.push(`new finding ${record.finding.id} was not published`);
+    return { records: state.published, transitions: state.transitions, problems: state.problems, resolutions };
   }
-  for (const [reviewId, updates] of bodyGroups) {
-    if (!updates.some((update) => update.changed)) {
-      for (const update of updates) {
-        accept(update);
-        await reply(update);
-      }
-      continue;
-    }
-    const original = snapshot.reviews.find((review) => review.id === reviewId);
-    const header = (original?.body ?? "").split("\n\n---\n\n")[0] ?? "";
-    try {
-      await client.write("PUT", `/repos/${repo}/pulls/${number}/reviews/${reviewId}`, {
-        body: [header, ...updates.map((update) => codec.render(update.next))].join("\n\n---\n\n")
-      });
-      for (const update of updates) {
-        accept(update);
-        await reply(update);
-      }
-    } catch (error) {
-      problems.push(`could not update the findings in review ${reviewId}: ${error.message}`);
-      for (const update of updates) keep(update);
-    }
+  activeChangesRequested(reviews, botId) {
+    const mine = reviews.filter((review) => review.user?.id === botId && review.state !== "COMMENTED" && review.state !== "PENDING");
+    const latest = mine.at(-1);
+    return latest?.state === "CHANGES_REQUESTED" ? mine.filter((review) => review.state === "CHANGES_REQUESTED") : [];
   }
-  const files = hunkIndex(snapshot.files);
-  const fresh = input.planned.filter((record) => !recoveredById.has(record.finding.id));
-  const inline = [];
-  const fileLevel = [];
-  const body = [];
-  for (const record of fresh) {
-    const placement = place(record.finding, files);
-    if (placement.kind === "inline") inline.push({ record, placement });
-    else if (placement.kind === "file") fileLevel.push({ record, path: placement.path });
-    else body.push(record);
+  async publishFresh(fresh, input, target, state) {
+    const files = findingPlacement.hunkIndex(input.snapshot.files);
+    const inline = [];
+    const fileLevel = [];
+    const body = [];
+    for (const record of fresh) {
+      const placement = findingPlacement.place(record.finding, files);
+      if (placement.kind === "inline") inline.push({ record, placement });
+      else if (placement.kind === "file") fileLevel.push({ record, path: placement.path });
+      else body.push(record);
+    }
+    for (const { record, path } of fileLevel) if (await this.poster.postFileLevel(record, path, target, state) === "failed") body.push(record);
+    const blocking = _GitHubReviewPublisher.blocking.includes(input.outcome);
+    const needsGateReview = blocking && input.requestChanges && this.activeChangesRequested(input.snapshot.reviews, input.botId).length === 0;
+    if (inline.length === 0 && body.length === 0 && !needsGateReview) return;
+    await this.poster.submitReview(
+      {
+        target,
+        header: this.reviewHeader(fresh.length, blocking, input),
+        event: blocking && input.requestChanges ? "REQUEST_CHANGES" : "COMMENT",
+        inline,
+        body
+      },
+      state
+    );
   }
-  const knownReviews = new Set(snapshot.reviews.map((review) => review.id));
-  const knownComments = new Set(snapshot.reviewComments.map((comment) => comment.id));
-  const findCreated = async (what, path, match) => {
-    if (client.dryRun) return void 0;
-    try {
-      return (await client.paginate(path)).find(match);
-    } catch (error) {
-      input.log(`could not check whether the failed ${what} was created: ${error.message}`);
-      return null;
-    }
-  };
-  const findCreatedReview = (body2) => findCreated(
-    "review",
-    `/repos/${repo}/pulls/${number}/reviews`,
-    (review) => !knownReviews.has(review.id) && review.user?.id === input.botId && review.commit_id === headSha && (review.body ?? "").trim() === body2.trim()
-  );
-  const findCreatedComment = (record) => findCreated(
-    "comment",
-    `/repos/${repo}/pulls/${number}/comments`,
-    (comment) => !knownComments.has(comment.id) && comment.user?.id === input.botId && comment.in_reply_to_id === void 0 && markerId(comment.body) === record.finding.id
-  );
-  const postFileLevel = async (record, path) => {
-    let comment;
-    try {
-      comment = await client.write("POST", `/repos/${repo}/pulls/${number}/comments`, {
-        body: codec.render(record),
-        commit_id: headSha,
-        path,
-        subject_type: "file"
-      });
-    } catch (error) {
-      const found = await findCreatedComment(record);
-      if (found === null) return "unknown";
-      if (found === void 0) {
-        input.log(`file-level comment for ${record.finding.id} failed, moving it to the review body: ${error.message}`);
-        return "failed";
-      }
-      input.log(`file-level comment for ${record.finding.id} reported an error but was created: ${error.message}`);
-      comment = found;
-    }
-    knownComments.add(comment.id);
-    published.push({ record, location: { kind: "review_comment", comment_id: comment.id }, url: comment.html_url });
-    return "posted";
-  };
-  for (const { record, path } of fileLevel) if (await postFileLevel(record, path) === "failed") body.push(record);
-  const blocking = BLOCKING.includes(input.outcome);
-  const event = blocking && input.requestChanges ? "REQUEST_CHANGES" : "COMMENT";
-  const needsGateReview = blocking && input.requestChanges && activeChangesRequested(snapshot.reviews, input.botId).length === 0;
-  if (inline.length > 0 || body.length > 0 || needsGateReview) {
-    const header = [
-      `**flight-rules review** of \`${shortSha(headSha)}\`: ${fresh.length} new finding${fresh.length === 1 ? "" : "s"}.`,
+  reviewHeader(freshCount, blocking, input) {
+    return [
+      `**flight-rules review** of \`${reviewBodyChunker.shortSha(input.headSha)}\`: ${freshCount} new finding${freshCount === 1 ? "" : "s"}.`,
       blocking ? `This PR has open blocking findings; see the [summary](${input.summaryUrl}) for everything that remains.` : `See the [summary](${input.summaryUrl}).`
     ].join(" ");
-    const index = (record, location, url) => {
-      if (!published.some((entry) => entry.record.finding.id === record.finding.id)) published.push({ record, location, url });
-    };
-    const postChunks = async (comments, bodyRecords) => {
-      const chunks = chunkBodies(header, bodyRecords.map((record) => codec.render(record)));
-      if (chunks.length === 0) chunks.push(header);
-      for (const [position, chunk] of chunks.entries()) {
-        let review;
-        try {
-          review = await client.write("POST", `/repos/${repo}/pulls/${number}/reviews`, {
-            commit_id: headSha,
-            event: position === chunks.length - 1 ? event : "COMMENT",
-            body: chunk,
-            comments: position === 0 ? comments.map(({ record, placement }) => inlineComment(placement, codec.render(record))) : []
-          });
-        } catch (error) {
-          const found = await findCreatedReview(chunk);
-          if (found === null || found === void 0) return { failed: position, error, unknown: found === null };
-          input.log(`review ${found.id} was created although GitHub reported an error: ${error.message}`);
-          review = found;
-        }
-        knownReviews.add(review.id);
-        for (const record of bodyRecords)
-          if (chunk.includes(`"id":"${record.finding.id}"`)) index(record, { kind: "review_body", review_id: review.id }, review.html_url);
-        if (position === 0 && comments.length > 0) {
-          const posted = client.dryRun ? comments.map(({ record }, offset) => ({ id: review.id + offset + 1, body: codec.render(record), html_url: review.html_url })) : await client.paginate(`/repos/${repo}/pulls/${number}/reviews/${review.id}/comments`);
-          for (const comment of posted) {
-            const record = codec.parseFinding(comment.body ?? "");
-            const match = record && comments.find((candidate) => candidate.record.finding.id === record.finding.id);
-            if (match) index(match.record, { kind: "review_comment", comment_id: comment.id }, comment.html_url);
-          }
-        }
-      }
-      return { failed: -1 };
-    };
-    let attempt = await postChunks(inline, body);
-    if (attempt.failed === 0 && attempt.unknown !== true && inline.length > 0 && attempt.error instanceof GitHubError && attempt.error.status === 422) {
-      input.log(`inline review rejected (${attempt.error.detail}); retrying with file-level placement`);
-      const demoted = [...body];
-      for (const { record, placement } of inline) if (await postFileLevel(record, placement.path) === "failed") demoted.push(record);
-      attempt = await postChunks([], demoted);
-    }
-    if (attempt.failed >= 0) problems.push(`could not submit the findings review: ${attempt.error.message}`);
   }
-  const roots = markerRoots(snapshot, input.botId);
-  for (const entry of published) {
-    if (entry.record.status === "open") continue;
-    for (const thread of threadsFor(snapshot.threads, roots, entry.record.finding.id, entry.location))
-      if (!resolutions.includes(thread)) resolutions.push(thread);
-  }
-  const missing = fresh.filter(
-    (record) => !published.some((entry) => entry.record.finding.id === record.finding.id)
-  );
-  for (const record of missing) problems.push(`new finding ${record.finding.id} was not published`);
-  return { records: published, transitions, problems, resolutions };
-}
-async function resolveThreads(client, threadIds) {
-  const problems = [];
-  for (const threadId of threadIds) {
-    try {
-      await client.writeGraphql(
-        "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}",
-        { id: threadId }
-      );
-    } catch (error) {
-      problems.push(`could not resolve thread ${threadId}: ${error.message}`);
-    }
-  }
-  return problems;
-}
+};
 
 // src/review/result/services/usage-limit/usage-limit-notice.ts
 var MarkdownUsageLimitNotice = class _MarkdownUsageLimitNotice {
@@ -555,168 +657,199 @@ var MarkdownUsageLimitNotice = class _MarkdownUsageLimitNotice {
 };
 var usageLimitNotice = new MarkdownUsageLimitNotice();
 
-// src/summary.ts
+// src/review/publishing/services/summary/summary-renderer.ts
 var SUMMARY_BUDGET = 6e4;
-var OUTCOME_ALERT = {
-  APPROVED: { kind: "TIP", title: "Approved", fallback: "Nothing blocking is open." },
-  CHANGES_NEEDED: { kind: "CAUTION", title: "Changes needed", fallback: "Blocking fixes or questions are open." },
-  ESCALATE: { kind: "IMPORTANT", title: "Escalated: a human decision is needed", fallback: "A blocking decision is open." },
-  INCOMPLETE: { kind: "WARNING", title: "Incomplete", fallback: "The review did not complete." }
-};
-function link(entry) {
-  return `[\`${entry.record.finding.id}\`](${entry.url})`;
-}
-function line(entry) {
-  const finding = entry.record.finding;
-  const where = finding.path === "" ? "PR-wide" : `\`${finding.path}${finding.line > 0 ? `:${finding.line}` : ""}\``;
-  return `| ${link(entry)} | ${finding.label} \xB7 ${finding.severity} | ${escapeCell(finding.subject)} | ${where} |`;
-}
-function escapeCell(text) {
-  return text.replaceAll("|", "\\|").replaceAll("\n", " ");
-}
-function table(entries) {
-  return ["| Finding | Label | Subject | Where |", "| --- | --- | --- | --- |", ...entries.map(line)].join("\n");
-}
-function fold(title, body) {
-  return `<details>
-<summary>${title}</summary>
-
-${body}
-
-</details>`;
-}
-function stateIndex(input) {
-  return {
-    v: 1,
-    schema_revision: 1,
-    sha: input.headSha,
-    outcome: input.outcome,
-    records: [
-      ...input.records.map((entry) => ({ id: entry.record.finding.id, status: entry.record.status, location: entry.location })),
-      ...(input.unrecovered ?? []).filter((entry) => !input.records.some((rec) => rec.record.finding.id === entry.id)),
-      ...input.informational
-    ]
+var MarkdownSummaryRenderer = class _MarkdownSummaryRenderer {
+  static outcomeAlerts = {
+    APPROVED: { kind: "TIP", title: "Approved", fallback: "Nothing blocking is open." },
+    CHANGES_NEEDED: { kind: "CAUTION", title: "Changes needed", fallback: "Blocking fixes or questions are open." },
+    ESCALATE: { kind: "IMPORTANT", title: "Escalated: a human decision is needed", fallback: "A blocking decision is open." },
+    INCOMPLETE: { kind: "WARNING", title: "Incomplete", fallback: "The review did not complete." }
   };
-}
-function informationalEntries(previous, added) {
-  const codec2 = new JsonReviewCodec();
-  const seen = new Set(previous.map((entry) => entry.fingerprint));
-  const entries = [...previous];
-  for (const finding of added) {
-    const fingerprint = codec2.fingerprint(finding);
-    if (seen.has(fingerprint)) continue;
-    seen.add(fingerprint);
-    entries.push({ id: finding.id, status: "informational", fingerprint, finding });
+  codec = new JsonReviewCodec();
+  stateIndex(input) {
+    return {
+      v: 1,
+      schema_revision: 1,
+      sha: input.headSha,
+      outcome: input.outcome,
+      records: [
+        ...input.records.map((entry) => ({ id: entry.record.finding.id, status: entry.record.status, location: entry.location })),
+        ...(input.unrecovered ?? []).filter((entry) => !input.records.some((rec) => rec.record.finding.id === entry.id)),
+        ...input.informational
+      ]
+    };
   }
-  return entries;
-}
-function renderSummary(input) {
-  const codec2 = new JsonReviewCodec();
-  const open = input.records.filter((entry) => entry.record.status === "open");
-  const blocking = open.filter((entry) => entry.record.finding.blocking);
-  const decisions = blocking.filter((entry) => entry.record.finding.type === "decide");
-  const fixes = blocking.filter((entry) => entry.record.finding.type === "fix");
-  const questions = blocking.filter((entry) => entry.record.finding.type === "clarify");
-  const optional = open.filter((entry) => !entry.record.finding.blocking);
-  const alert = OUTCOME_ALERT[input.outcome];
-  const problemList = input.problems.map((problem) => `- ${problem}`).join("\n> ");
-  const usageLimit = input.outcome === "INCOMPLETE" ? input.usageLimit : void 0;
-  const title = usageLimit === void 0 ? alert.title : usageLimitNotice.title;
-  const reason = usageLimit !== void 0 ? [...usageLimitNotice.render(usageLimit, input.runUrl), ...input.problems.length > 0 ? ["", "Also:", problemList] : []].join("\n> ") : input.outcome === "INCOMPLETE" ? `${input.problems.length > 0 ? problemList : alert.fallback}
+  informationalEntries(previous, added) {
+    const seen = new Set(previous.map((entry) => entry.fingerprint));
+    const entries = [...previous];
+    for (const finding of added) {
+      const fingerprint = this.codec.fingerprint(finding);
+      if (seen.has(fingerprint)) continue;
+      seen.add(fingerprint);
+      entries.push({ id: finding.id, status: "informational", fingerprint, finding });
+    }
+    return entries;
+  }
+  render(input) {
+    const marker = this.markerFor(input, input.informational);
+    const parts = this.sectionParts(input);
+    const ladder = [
+      [parts.sections, parts.optional, parts.progress, parts.risk, parts.notesSection, parts.coverage, parts.notes],
+      [parts.sections, parts.optional.slice(0, 2), parts.progress, parts.risk, parts.coverage],
+      [parts.sections, parts.optional.slice(0, 2), parts.risk],
+      [parts.sections.slice(0, 1), parts.risk],
+      []
+    ];
+    for (const rung of ladder) {
+      const body = this.compose(parts.head, rung, marker);
+      if (body.length <= SUMMARY_BUDGET) return body;
+    }
+    const compact = input.informational.map(({ id, status, fingerprint }) => ({ id, status, fingerprint }));
+    return this.compose(parts.head, [], this.markerFor(input, compact));
+  }
+  sectionParts(input) {
+    const open = input.records.filter((entry) => entry.record.status === "open");
+    const blocking = open.filter((entry) => entry.record.finding.blocking);
+    const optional = open.filter((entry) => !entry.record.finding.blocking);
+    return {
+      head: this.head(input, blocking.length, optional.length),
+      sections: this.blockingSections(blocking),
+      optional: this.optionalSection(optional),
+      progress: this.progressSection(input),
+      risk: input.remainingRisk ? ["### Remaining risk", "", input.remainingRisk] : [],
+      notes: input.notes.length > 0 ? [this.fold("Reconciliation notes", input.notes.map((note) => `- ${note}`).join("\n"))] : [],
+      coverage: this.coverageSection(input),
+      notesSection: this.praiseSection(input)
+    };
+  }
+  head(input, blockingCount, optionalCount) {
+    const alert = _MarkdownSummaryRenderer.outcomeAlerts[input.outcome];
+    const problemList = input.problems.map((problem) => `- ${problem}`).join("\n> ");
+    const usageLimit = input.outcome === "INCOMPLETE" ? input.usageLimit : void 0;
+    const title = usageLimit === void 0 ? alert.title : usageLimitNotice.title;
+    const reason = usageLimit !== void 0 ? [...usageLimitNotice.render(usageLimit, input.runUrl), ...input.problems.length > 0 ? ["", "Also:", problemList] : []].join("\n> ") : input.outcome === "INCOMPLETE" ? `${input.problems.length > 0 ? problemList : alert.fallback}
 >
 > Re-run the review workflow after fixing the cause. Open findings below still stand.` : input.outcomeReason ?? alert.fallback;
-  const head = [
-    SUMMARY_MARKER,
-    "## flight-rules review",
-    "",
-    `> [!${alert.kind}]
-> **${title}.** ${input.outcome === "INCOMPLETE" ? "\n> " : ""}${reason}`,
-    "",
-    `Reviewed \`${input.headSha.slice(0, 7)}\` in strict comprehensive mode \xB7 ${blocking.length} blocking \xB7 ${optional.length} optional${input.model ? ` \xB7 ${input.model}` : ""}${input.runUrl ? ` \xB7 [run](${input.runUrl})` : ""}`
-  ];
-  if (input.reviewSummary) head.push("", input.reviewSummary);
-  const sections = [];
-  if (decisions.length > 0)
-    sections.push(
-      "### Decisions needed",
+    const head = [
+      SUMMARY_MARKER,
+      "## flight-rules review",
       "",
-      ...decisions.map((entry) => {
-        const finding = entry.record.finding;
-        return `- ${link(entry)} ${finding.subject}: owner **${finding.type === "decide" ? finding.decision_owner : ""}**`;
-      })
-    );
-  if (fixes.length > 0) sections.push(...sections.length > 0 ? [""] : [], "### Required fixes", "", table(fixes));
-  if (questions.length > 0) sections.push(...sections.length > 0 ? [""] : [], "### Open questions", "", table(questions));
-  const optionalSection = [];
-  if (optional.length > 0) {
+      `> [!${alert.kind}]
+> **${title}.** ${input.outcome === "INCOMPLETE" ? "\n> " : ""}${reason}`,
+      "",
+      `Reviewed \`${input.headSha.slice(0, 7)}\` in strict comprehensive mode \xB7 ${blockingCount} blocking \xB7 ${optionalCount} optional${input.model ? ` \xB7 ${input.model}` : ""}${input.runUrl ? ` \xB7 [run](${input.runUrl})` : ""}`
+    ];
+    if (input.reviewSummary) head.push("", input.reviewSummary);
+    return head;
+  }
+  blockingSections(blocking) {
+    const decisions = blocking.filter((entry) => entry.record.finding.type === "decide");
+    const fixes = blocking.filter((entry) => entry.record.finding.type === "fix");
+    const questions = blocking.filter((entry) => entry.record.finding.type === "clarify");
+    const sections = [];
+    if (decisions.length > 0)
+      sections.push(
+        "### Decisions needed",
+        "",
+        ...decisions.map((entry) => {
+          const finding = entry.record.finding;
+          return `- ${this.link(entry)} ${finding.subject}: owner **${finding.type === "decide" ? finding.decision_owner : ""}**`;
+        })
+      );
+    if (fixes.length > 0) sections.push(...sections.length > 0 ? [""] : [], "### Required fixes", "", this.table(fixes));
+    if (questions.length > 0) sections.push(...sections.length > 0 ? [""] : [], "### Open questions", "", this.table(questions));
+    return sections;
+  }
+  optionalSection(optional) {
+    if (optional.length === 0) return [];
     const counts = /* @__PURE__ */ new Map();
     for (const entry of optional) counts.set(entry.record.finding.label, (counts.get(entry.record.finding.label) ?? 0) + 1);
-    optionalSection.push(
+    return [
       "### Optional improvements",
       "",
       [...counts].map(([label, count]) => `${count} ${label}`).join(" \xB7 "),
       "",
-      fold("Show optional findings", table(optional))
-    );
+      this.fold("Show optional findings", this.table(optional))
+    ];
   }
-  const progress = [];
-  if (input.transitions.length > 0)
-    progress.push(
+  progressSection(input) {
+    if (input.transitions.length === 0) return [];
+    return [
       "### Progress since the last pass",
       "",
       ...input.transitions.map(
         (transition) => `- \`${transition.id}\` ${transition.updated && transition.from === transition.to ? "updated" : `${transition.from} \u2192 ${transition.to}`}: ${transition.reason}`
       )
-    );
-  const risk = input.remainingRisk ? ["### Remaining risk", "", input.remainingRisk] : [];
-  const notes = input.notes.length > 0 ? [fold("Reconciliation notes", input.notes.map((note) => `- ${note}`).join("\n"))] : [];
-  const coverage = input.coverage ? [
-    fold(
-      `Charter coverage: ${input.coverage.charterCoverage.charters.join(", ")} \xB7 Tier A ${input.coverage.counts.tierA} \xB7 Tier B ${input.coverage.counts.tierB} \xB7 holistic ${input.coverage.counts.holistic}`,
-      [
-        `Lint: ${input.coverage.lint.status}. ${input.coverage.lint.detail}`,
-        input.trustedRef ? `Repository rules read from \`${input.trustedRef.slice(0, 12)}\`.` : "",
-        "",
-        "| Mandate | Charter | State | Files |",
-        "| --- | --- | --- | --- |",
-        ...input.coverage.charterCoverage.mandates.map(
-          (mandate) => `| ${mandate.id} | ${mandate.charter} | ${mandate.state} | ${mandate.files.length > 0 ? escapeCell(mandate.files.join(", ")) : "none"} |`
-        )
-      ].join("\n")
-    )
-  ] : [];
-  const informational = input.informational.filter((entry) => entry.finding !== void 0);
-  const notesSection = informational.length > 0 ? [
-    fold(
-      `Notes and praise (${informational.length})`,
-      informational.map((entry) => `- **${entry.finding.label}:** ${entry.finding.subject}${entry.finding.path ? ` (\`${entry.finding.path}\`)` : ""}`).join("\n")
-    )
-  ] : [];
-  const markerFor = (entries) => codec2.state(
-    stateIndex({ headSha: input.headSha, outcome: input.outcome, records: input.records, informational: entries, unrecovered: input.unrecovered })
-  );
-  const compose = (parts, marker2) => [head.join("\n"), ...parts.filter((part) => part.length > 0).map((part) => part.join("\n")), marker2].join("\n\n");
-  const marker = markerFor(input.informational);
-  const ladder = [
-    [sections, optionalSection, progress, risk, notesSection, coverage, notes],
-    [sections, optionalSection.slice(0, 2), progress, risk, coverage],
-    [sections, optionalSection.slice(0, 2), risk],
-    [sections.slice(0, 1), risk],
-    []
-  ];
-  for (const parts of ladder) {
-    const body = compose(parts, marker);
-    if (body.length <= SUMMARY_BUDGET) return body;
+    ];
   }
-  const compact = input.informational.map(({ id, status, fingerprint }) => ({ id, status, fingerprint }));
-  return compose([], markerFor(compact));
-}
+  coverageSection(input) {
+    const coverage = input.coverage;
+    if (!coverage) return [];
+    return [
+      this.fold(
+        `Charter coverage: ${coverage.charterCoverage.charters.join(", ")} \xB7 Tier A ${coverage.counts.tierA} \xB7 Tier B ${coverage.counts.tierB} \xB7 holistic ${coverage.counts.holistic}`,
+        [
+          `Lint: ${coverage.lint.status}. ${coverage.lint.detail}`,
+          input.trustedRef ? `Repository rules read from \`${input.trustedRef.slice(0, 12)}\`.` : "",
+          "",
+          "| Mandate | Charter | State | Files |",
+          "| --- | --- | --- | --- |",
+          ...coverage.charterCoverage.mandates.map(
+            (mandate) => `| ${mandate.id} | ${mandate.charter} | ${mandate.state} | ${mandate.files.length > 0 ? this.escapeCell(mandate.files.join(", ")) : "none"} |`
+          )
+        ].join("\n")
+      )
+    ];
+  }
+  praiseSection(input) {
+    const informational = input.informational.filter((entry) => entry.finding !== void 0);
+    if (informational.length === 0) return [];
+    return [
+      this.fold(
+        `Notes and praise (${informational.length})`,
+        informational.map((entry) => `- **${entry.finding.label}:** ${entry.finding.subject}${entry.finding.path ? ` (\`${entry.finding.path}\`)` : ""}`).join("\n")
+      )
+    ];
+  }
+  markerFor(input, entries) {
+    return this.codec.state(
+      this.stateIndex({ headSha: input.headSha, outcome: input.outcome, records: input.records, informational: entries, unrecovered: input.unrecovered })
+    );
+  }
+  compose(head, parts, marker) {
+    return [head.join("\n"), ...parts.filter((part) => part.length > 0).map((part) => part.join("\n")), marker].join("\n\n");
+  }
+  link(entry) {
+    return `[\`${entry.record.finding.id}\`](${entry.url})`;
+  }
+  line(entry) {
+    const finding = entry.record.finding;
+    const where = finding.path === "" ? "PR-wide" : `\`${finding.path}${finding.line > 0 ? `:${finding.line}` : ""}\``;
+    return `| ${this.link(entry)} | ${finding.label} \xB7 ${finding.severity} | ${this.escapeCell(finding.subject)} | ${where} |`;
+  }
+  escapeCell(text) {
+    return text.replaceAll("|", "\\|").replaceAll("\n", " ");
+  }
+  table(entries) {
+    return ["| Finding | Label | Subject | Where |", "| --- | --- | --- | --- |", ...entries.map((entry) => this.line(entry))].join("\n");
+  }
+  fold(title, body) {
+    return `<details>
+<summary>${title}</summary>
+
+${body}
+
+</details>`;
+  }
+};
+var summaryRenderer = new MarkdownSummaryRenderer();
 
 // src/post.ts
 async function main() {
   const input = new ProcessActionEnvironment().postInput();
   const repo = input.GITHUB_REPOSITORY;
-  const log = (line2) => console.log(line2);
+  const log = (line) => console.log(line);
   const client = new FetchGitHubClient({
     token: input.GH_TOKEN,
     apiUrl: input.GITHUB_API_URL,
@@ -779,9 +912,8 @@ async function main() {
     return 0;
   }
   const snapshot = await pulls.snapshot(gathered.prNumber);
-  const result = await publish({
-    client,
-    repo,
+  const publisher = new GitHubReviewPublisher({ client, repo, log });
+  const result = await publisher.publish({
     snapshot,
     headSha,
     botId: gathered.botId,
@@ -790,15 +922,14 @@ async function main() {
     priorEntries: review?.prior_findings ?? [],
     outcome,
     requestChanges: input.REQUEST_CHANGES,
-    summaryUrl: gathered.summaryUrl,
-    log
+    summaryUrl: gathered.summaryUrl
   });
   problems.push(...result.problems);
   const published = result.records;
   const finalOutcome = problems.length > 0 || usageLimit !== void 0 ? "INCOMPLETE" : outcome;
   const coverage = FlightRulesExtensionSchema.safeParse(review?.extensions?.flight_rules);
   const runUrl = input.GITHUB_RUN_ID ? `${input.GITHUB_SERVER_URL}/${repo}/actions/runs/${input.GITHUB_RUN_ID}` : void 0;
-  const render = (shown) => renderSummary({
+  const render = (shown) => summaryRenderer.render({
     outcome: shown,
     headSha,
     reviewSummary: review?.summary,
@@ -807,7 +938,7 @@ async function main() {
     problems,
     notes,
     records: published,
-    informational: informationalEntries(recovered.informational, added),
+    informational: summaryRenderer.informationalEntries(recovered.informational, added),
     unrecovered: recovered.unrecovered,
     transitions: result.transitions,
     coverage: coverage.success ? coverage.data : void 0,
@@ -831,7 +962,7 @@ async function main() {
   const stateSaved = await saveSummary(summary);
   let gated = stateSaved ? finalOutcome : "INCOMPLETE";
   if (stateSaved) {
-    const unresolved = await resolveThreads(client, result.resolutions);
+    const unresolved = await threadResolver.resolveThreads(client, result.resolutions);
     for (const problem of unresolved) log(`::warning::${problem}`);
   }
   if (gated === "APPROVED") {
@@ -849,7 +980,7 @@ async function main() {
             body: `**flight-rules review** of \`${headSha.slice(0, 7)}\`: nothing blocking is open.`
           });
         else
-          for (const stale of activeChangesRequested(snapshot.reviews, gathered.botId))
+          for (const stale of publisher.activeChangesRequested(snapshot.reviews, gathered.botId))
             await client.write("PUT", `/repos/${repo}/pulls/${gathered.prNumber}/reviews/${stale.id}/dismissals`, {
               message: `Resolved at ${headSha.slice(0, 7)}: nothing blocking is open.`,
               event: "DISMISS"

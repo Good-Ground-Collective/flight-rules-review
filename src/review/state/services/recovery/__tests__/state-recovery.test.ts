@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
 import { SUMMARY_MARKER } from "#src/review/state/models/recovered-state/recovered-state.js";
 import { stateRecovery } from "#src/review/state/services/recovery/state-recovery.js";
-import { renderSummary, stateIndex } from "#src/summary.js";
+import { summaryRenderer } from "#src/review/publishing/services/summary/summary-renderer.js";
 
 const { AUTHOR, BOT, HEAD } = reviewFixtures;
 const codec = new JsonReviewCodec();
@@ -11,7 +11,7 @@ const codec = new JsonReviewCodec();
 describe("stateRecovery.recover", () => {
   it("recovers indexed records only from trusted authors", () => {
     const rec = reviewFixtures.record();
-    const index = codec.state(stateIndex({ headSha: HEAD, outcome: "CHANGES_NEEDED", records: [{ record: rec, location: { kind: "review_comment", comment_id: 1 }, url: "u" }], informational: [] }));
+    const index = codec.state(summaryRenderer.stateIndex({ headSha: HEAD, outcome: "CHANGES_NEEDED", records: [{ record: rec, location: { kind: "review_comment", comment_id: 1 }, url: "u" }], informational: [] }));
     const recovered = stateRecovery.recover(
       reviewFixtures.snapshot({
         issueComments: [reviewFixtures.summaryComment(`${SUMMARY_MARKER}\n${index}`), reviewFixtures.summaryComment(`${SUMMARY_MARKER}\n${index}`, AUTHOR)],
@@ -25,7 +25,7 @@ describe("stateRecovery.recover", () => {
   });
 
   it("reports an indexed record whose marker is gone and recovers orphans", () => {
-    const index = codec.state(stateIndex({ headSha: HEAD, outcome: "CHANGES_NEEDED", records: [{ record: reviewFixtures.record(), location: { kind: "review_comment", comment_id: 1 }, url: "u" }], informational: [] }));
+    const index = codec.state(summaryRenderer.stateIndex({ headSha: HEAD, outcome: "CHANGES_NEEDED", records: [{ record: reviewFixtures.record(), location: { kind: "review_comment", comment_id: 1 }, url: "u" }], informational: [] }));
     const orphan = reviewFixtures.record({ id: "f-bbbbbbbbbb" });
     const recovered = stateRecovery.recover(
       reviewFixtures.snapshot({ issueComments: [reviewFixtures.summaryComment(`${SUMMARY_MARKER}\n${index}`)], reviewComments: [reviewFixtures.findingComment(3, orphan)] }),
@@ -40,7 +40,7 @@ describe("stateRecovery.recover", () => {
 describe("duplicate markers", () => {
   it("notes copies of an indexed finding without reporting a problem", () => {
     const rec = reviewFixtures.record();
-    const index = codec.state(stateIndex({ headSha: HEAD, outcome: "APPROVED", records: [{ record: rec, location: { kind: "review_comment", comment_id: 2 }, url: "u" }], informational: [] }));
+    const index = codec.state(summaryRenderer.stateIndex({ headSha: HEAD, outcome: "APPROVED", records: [{ record: rec, location: { kind: "review_comment", comment_id: 2 }, url: "u" }], informational: [] }));
     const recovered = stateRecovery.recover(
       reviewFixtures.snapshot({ issueComments: [reviewFixtures.summaryComment(`${SUMMARY_MARKER}\n${index}`)], reviewComments: [reviewFixtures.findingComment(1, rec), reviewFixtures.findingComment(2, rec)] }),
       [BOT.id],
@@ -57,7 +57,7 @@ describe("recovery never drops a blocker", () => {
     const index = codec.state({ v: 1, schema_revision: 1, sha: HEAD, outcome: "CHANGES_NEEDED", records: [lost] });
     const recovered = stateRecovery.recover(reviewFixtures.snapshot({ issueComments: [reviewFixtures.summaryComment(`${SUMMARY_MARKER}\n${index}`)] }), [BOT.id]);
     expect(recovered.unrecovered).toEqual([lost]);
-    const body = renderSummary({ outcome: "INCOMPLETE", headSha: HEAD, problems: recovered.problems, notes: [], records: [], informational: [], unrecovered: recovered.unrecovered, transitions: [] });
+    const body = summaryRenderer.render({ outcome: "INCOMPLETE", headSha: HEAD, problems: recovered.problems, notes: [], records: [], informational: [], unrecovered: recovered.unrecovered, transitions: [] });
     expect(codec.readState({ body, authorId: 1, trustedAuthorIds: [1] })?.records).toEqual([lost]);
   });
 

@@ -10,10 +10,12 @@ import type { GatherState } from "./gather.js";
 import { gateExitCode } from "./gate.js";
 import { FetchGitHubClient } from "#src/github/services/client/client.js";
 import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
-import { activeChangesRequested, publish, resolveThreads } from "./publish.js";
+import { GitHubReviewPublisher } from "#src/review/publishing/services/publisher/review-publisher.js";
+import { threadResolver } from "#src/review/publishing/services/thread-resolution/thread-resolver.js";
 import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import { FlightRulesExtensionSchema, strictProblems } from "./strict.js";
-import { informationalEntries, renderSummary, type PublishedRecord } from "./summary.js";
+import type { PublishedRecord } from "#src/review/publishing/models/summary-input/summary-input.js";
+import { summaryRenderer } from "#src/review/publishing/services/summary/summary-renderer.js";
 import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
 import { usageLimitNotice } from "#src/review/result/services/usage-limit/usage-limit-notice.js";
 
@@ -86,9 +88,8 @@ async function main(): Promise<number> {
     return 0;
   }
   const snapshot = await pulls.snapshot(gathered.prNumber);
-  const result = await publish({
-    client,
-    repo,
+  const publisher = new GitHubReviewPublisher({ client, repo, log });
+  const result = await publisher.publish({
     snapshot,
     headSha,
     botId: gathered.botId,
@@ -98,7 +99,6 @@ async function main(): Promise<number> {
     outcome,
     requestChanges: input.REQUEST_CHANGES,
     summaryUrl: gathered.summaryUrl,
-    log,
   });
   problems.push(...result.problems);
   const published: PublishedRecord[] = result.records;
@@ -106,7 +106,7 @@ async function main(): Promise<number> {
   const coverage = FlightRulesExtensionSchema.safeParse(review?.extensions?.flight_rules);
   const runUrl = input.GITHUB_RUN_ID ? `${input.GITHUB_SERVER_URL}/${repo}/actions/runs/${input.GITHUB_RUN_ID}` : undefined;
   const render = (shown: ReviewOutcome): string =>
-    renderSummary({
+    summaryRenderer.render({
       outcome: shown,
       headSha,
       reviewSummary: review?.summary,
@@ -115,7 +115,7 @@ async function main(): Promise<number> {
       problems,
       notes,
       records: published,
-      informational: informationalEntries(recovered.informational, added),
+      informational: summaryRenderer.informationalEntries(recovered.informational, added),
       unrecovered: recovered.unrecovered,
       transitions: result.transitions,
       coverage: coverage.success ? coverage.data : undefined,
@@ -142,7 +142,7 @@ async function main(): Promise<number> {
   const stateSaved = await saveSummary(summary);
   let gated: ReviewOutcome = stateSaved ? finalOutcome : "INCOMPLETE";
   if (stateSaved) {
-    const unresolved = await resolveThreads(client, result.resolutions);
+    const unresolved = await threadResolver.resolveThreads(client, result.resolutions);
     for (const problem of unresolved) log(`::warning::${problem}`);
   }
   if (gated === "APPROVED") {
@@ -160,7 +160,7 @@ async function main(): Promise<number> {
             body: `**flight-rules review** of \`${headSha.slice(0, 7)}\`: nothing blocking is open.`,
           });
         else
-          for (const stale of activeChangesRequested(snapshot.reviews, gathered.botId))
+          for (const stale of publisher.activeChangesRequested(snapshot.reviews, gathered.botId))
             await client.write("PUT", `/repos/${repo}/pulls/${gathered.prNumber}/reviews/${stale.id}/dismissals`, {
               message: `Resolved at ${headSha.slice(0, 7)}: nothing blocking is open.`,
               event: "DISMISS",
