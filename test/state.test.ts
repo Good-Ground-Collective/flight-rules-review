@@ -3,86 +3,12 @@ import { describe, expect, it } from "vitest";
 import { GitHubError } from "#src/github/services/client/client-errors.js";
 import type { GitHubClient } from "#src/github/services/client/client.js";
 import { activeChangesRequested, chunkBodies, publish } from "../src/publish.js";
-import { recoverState, SUMMARY_MARKER } from "../src/recover.js";
+import { SUMMARY_MARKER } from "#src/review/state/models/recovered-state/recovered-state.js";
 import { renderSummary, stateIndex, SUMMARY_BUDGET } from "../src/summary.js";
 import { AUTHOR, BOT, findingComment, HEAD, record, snapshot } from "./fixtures.js";
 import { FakeClient } from "#src/github/__tests__/fixtures/fake-client.js";
 
 const codec = new JsonReviewCodec();
-
-function summaryComment(body: string, user = BOT) {
-  return { id: 77, body, user, html_url: "https://github.com/o/r/pull/7#issuecomment-77", created_at: "x", updated_at: "x" };
-}
-
-describe("recoverState", () => {
-  it("recovers indexed records only from trusted authors", () => {
-    const rec = record();
-    const index = codec.state(stateIndex({ headSha: HEAD, outcome: "CHANGES_NEEDED", records: [{ record: rec, location: { kind: "review_comment", comment_id: 1 }, url: "u" }], informational: [] }));
-    const recovered = recoverState(
-      snapshot({
-        issueComments: [summaryComment(`${SUMMARY_MARKER}\n${index}`), summaryComment(`${SUMMARY_MARKER}\n${index}`, AUTHOR)],
-        reviewComments: [findingComment(1, rec), findingComment(2, record({ id: "f-aaaaaaaaaa" }), AUTHOR)],
-      }),
-      [BOT.id],
-    );
-    expect(recovered.problems).toEqual([]);
-    expect(recovered.summaryCommentId).toBe(77);
-    expect(recovered.records.map((entry) => entry.record.finding.id)).toEqual(["f-0123456789"]);
-  });
-
-  it("reports an indexed record whose marker is gone and recovers orphans", () => {
-    const index = codec.state(stateIndex({ headSha: HEAD, outcome: "CHANGES_NEEDED", records: [{ record: record(), location: { kind: "review_comment", comment_id: 1 }, url: "u" }], informational: [] }));
-    const orphan = record({ id: "f-bbbbbbbbbb" });
-    const recovered = recoverState(
-      snapshot({ issueComments: [summaryComment(`${SUMMARY_MARKER}\n${index}`)], reviewComments: [findingComment(3, orphan)] }),
-      [BOT.id],
-    );
-    expect(recovered.problems).toEqual(["finding f-0123456789 (open) is indexed but its marker is missing"]);
-    expect(recovered.records.map((entry) => entry.record.finding.id)).toEqual(["f-bbbbbbbbbb"]);
-    expect(recovered.notes[0]).toMatch(/unindexed finding f-bbbbbbbbbb/);
-  });
-});
-
-describe("duplicate markers", () => {
-  it("notes copies of an indexed finding without reporting a problem", () => {
-    const rec = record();
-    const index = codec.state(stateIndex({ headSha: HEAD, outcome: "APPROVED", records: [{ record: rec, location: { kind: "review_comment", comment_id: 2 }, url: "u" }], informational: [] }));
-    const recovered = recoverState(
-      snapshot({ issueComments: [summaryComment(`${SUMMARY_MARKER}\n${index}`)], reviewComments: [findingComment(1, rec), findingComment(2, rec)] }),
-      [BOT.id],
-    );
-    expect(recovered.problems).toEqual([]);
-    expect(recovered.records.map((entry) => entry.location)).toEqual([{ kind: "review_comment", comment_id: 2 }]);
-    expect(recovered.notes).toEqual(["finding f-0123456789 has 1 duplicate marker besides its indexed one"]);
-  });
-});
-
-describe("recovery never drops a blocker", () => {
-  it("carries an unrecoverable index entry into the next state", () => {
-    const lost = { id: "f-0123456789", status: "open" as const, location: { kind: "review_comment" as const, comment_id: 1 } };
-    const index = codec.state({ v: 1, schema_revision: 1, sha: HEAD, outcome: "CHANGES_NEEDED", records: [lost] });
-    const recovered = recoverState(snapshot({ issueComments: [summaryComment(`${SUMMARY_MARKER}\n${index}`)] }), [BOT.id]);
-    expect(recovered.unrecovered).toEqual([lost]);
-    const body = renderSummary({ outcome: "INCOMPLETE", headSha: HEAD, problems: recovered.problems, notes: [], records: [], informational: [], unrecovered: recovered.unrecovered, transitions: [] });
-    expect(codec.readState({ body, authorId: 1, trustedAuthorIds: [1] })?.records).toEqual([lost]);
-  });
-
-  it("never selects or overwrites an unreadable summary, and keeps reporting it", () => {
-    const good = codec.state({ v: 1, schema_revision: 1, sha: HEAD, outcome: "APPROVED", records: [] });
-    const recovered = recoverState(
-      snapshot({
-        issueComments: [
-          { ...summaryComment(`${SUMMARY_MARKER}\n<!-- code-review:state {broken -->`), id: 1, updated_at: "2026-02-01" },
-          { ...summaryComment(`${SUMMARY_MARKER}\n${good}`), id: 2, updated_at: "2026-01-01" },
-        ],
-      }),
-      [BOT.id],
-    );
-    expect(recovered.summaryCommentId).toBe(2);
-    expect(recovered.stateUnreadable).toBe(true);
-    expect(recovered.problems[0]).toMatch(/unreadable state/);
-  });
-});
 
 describe("renderSummary", () => {
   it("leads with the outcome and ends with a parseable state marker", () => {

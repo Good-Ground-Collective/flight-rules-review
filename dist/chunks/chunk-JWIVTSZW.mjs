@@ -28534,81 +28534,6 @@ var GitHubPullSnapshotSource = class _GitHubPullSnapshotSource {
   }
 };
 
-// src/recover.ts
-var SUMMARY_MARKER = "<!-- flight-rules-review:summary -->";
-function sameLocation(a, b) {
-  return a.kind === "review_comment" && b.kind === "review_comment" ? a.comment_id === b.comment_id : a.kind === "review_body" && b.kind === "review_body" && a.review_id === b.review_id;
-}
-function recoverState(snapshot, trustedIds) {
-  const codec2 = new JsonReviewCodec();
-  const problems = [];
-  const notes = [];
-  const trusted = (id) => id !== void 0 && trustedIds.includes(id);
-  const summaries = snapshot.issueComments.filter(
-    (comment) => trusted(comment.user?.id) && (comment.body ?? "").includes(SUMMARY_MARKER)
-  );
-  let stateUnreadable = false;
-  const readable = [];
-  for (const comment of summaries) {
-    try {
-      const parsed = codec2.readState({ body: comment.body ?? "", authorId: comment.user.id, trustedAuthorIds: trustedIds });
-      if (parsed === void 0) throw new Error("it has no state marker");
-      readable.push({ id: comment.id, updated: comment.updated_at, state: parsed });
-    } catch (error62) {
-      stateUnreadable = true;
-      problems.push(`summary comment ${comment.html_url} has unreadable state (${error62.message}); repair or delete it`);
-    }
-  }
-  if (readable.length > 1) notes.push(`found ${readable.length} readable summary comments; using the most recently updated`);
-  const summary = readable.sort((a, b) => b.updated.localeCompare(a.updated))[0];
-  const state = summary?.state;
-  const found = [];
-  const read = (body, authorId, location, url2) => {
-    try {
-      for (const record2 of codec2.readFindings({ body, authorId, trustedAuthorIds: trustedIds }))
-        found.push({ record: record2, location, url: url2 });
-    } catch (error62) {
-      problems.push(`unreadable finding marker at ${url2}: ${error62.message}`);
-    }
-  };
-  for (const comment of snapshot.reviewComments)
-    if (trusted(comment.user?.id) && comment.in_reply_to_id === void 0)
-      read(comment.body ?? "", comment.user.id, { kind: "review_comment", comment_id: comment.id }, comment.html_url);
-  for (const review of snapshot.reviews)
-    if (trusted(review.user?.id) && review.body)
-      read(review.body, review.user.id, { kind: "review_body", review_id: review.id }, review.html_url);
-  const byId = /* @__PURE__ */ new Map();
-  for (const entry of found) byId.set(entry.record.finding.id, [...byId.get(entry.record.finding.id) ?? [], entry]);
-  const records = [];
-  const unrecovered = [];
-  const indexed = /* @__PURE__ */ new Set();
-  for (const entry of state?.records ?? []) {
-    if (entry.status === "informational") continue;
-    indexed.add(entry.id);
-    const located = (byId.get(entry.id) ?? []).find((candidate) => sameLocation(candidate.location, entry.location));
-    if (located === void 0) {
-      problems.push(`finding ${entry.id} (${entry.status}) is indexed but its marker is missing`);
-      unrecovered.push(entry);
-      continue;
-    }
-    const copies = (byId.get(entry.id) ?? []).length;
-    if (copies > 1) notes.push(`finding ${entry.id} has ${copies - 1} duplicate marker${copies === 2 ? "" : "s"} besides its indexed one`);
-    if (located.record.status !== entry.status)
-      notes.push(`finding ${entry.id} is ${located.record.status} in its marker but ${entry.status} in the index`);
-    records.push(located);
-  }
-  for (const [id, entries] of byId) {
-    if (indexed.has(id)) continue;
-    if (entries.length > 1) problems.push(`orphan finding ${id} appears in ${entries.length} places`);
-    notes.push(`recovered unindexed finding ${id} from a partial post`);
-    records.push(entries[0]);
-  }
-  const informational = (state?.records ?? []).filter(
-    (entry) => entry.status === "informational"
-  );
-  return { summaryCommentId: summary?.id ?? null, state, records, informational, unrecovered, stateUnreadable, problems, notes };
-}
-
 // src/strict.ts
 import { readFileSync as readFileSync3 } from "node:fs";
 import { join as join3 } from "node:path";
@@ -28629,6 +28554,9 @@ function quotableJson(value) {
   return JSON.stringify(value).replaceAll("'", "\\u0027");
 }
 
+// src/review/state/models/recovered-state/recovered-state.ts
+var SUMMARY_MARKER = "<!-- flight-rules-review:summary -->";
+
 export {
   external_exports,
   reviewContract,
@@ -28645,7 +28573,6 @@ export {
   ProcessActionEnvironment,
   GitHubPullSnapshotSource,
   SUMMARY_MARKER,
-  recoverState,
   strictProblems,
   reviewerSchema,
   quotableJson
