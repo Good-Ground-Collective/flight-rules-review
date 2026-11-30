@@ -27,7 +27,7 @@ describe("GitHubFindingPoster", () => {
       expect(state.published).toEqual([]);
     });
 
-    it("treats a lookup that finds no created comment as failed, never as unknown, in a dry run", async () => {
+    it("in a dry run, skips the created-comment lookup so the outcome is failed, never unknown", async () => {
       const client = new FakeClient();
       client.dryRun = true;
       client.listingFails = true;

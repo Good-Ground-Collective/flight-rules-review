@@ -11,8 +11,8 @@ import { ManualReviewRefusedError, MissingCommitError, WorkspaceHeadMismatchErro
 import { ThreadedPriorFindings } from "#src/action-steps/services/context-gathering/prior-findings.js";
 import { skipReasons } from "#src/action-steps/services/context-gathering/skip-reasons.js";
 import { LocalWorkspaceGit, type WorkspaceGit } from "#src/action-steps/services/context-gathering/workspace-git.js";
-import { jsonQuoter } from "#src/action-steps/services/json-quoting/json-quoter.js";
 import { JsonGatherStateFile, type GatherStateFile } from "#src/action-steps/services/gather-state/gather-state-file.js";
+import { jsonQuoter } from "#src/action-steps/services/json-quoting/json-quoter.js";
 import { GitHubStepOutput, type StepOutput } from "#src/action-steps/services/step-output/step-output.js";
 import type { AuthorityPolicy } from "#src/authority/models/policy/authority-policy.js";
 import { GitHubCommenterAuthorityResolver } from "#src/authority/services/commenter-authority-resolver/commenter-authority-resolver.js";

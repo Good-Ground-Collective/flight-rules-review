@@ -18,7 +18,7 @@ describe("activeChangesRequested", () => {
 
 describe("publish", () => {
   const publish = (client: FakeClient, overrides = {}) =>
-    new GitHubReviewPublisher({ client: client, repo: "o/r", log: () => {} }).publish({
+    new GitHubReviewPublisher({ client, repo: "o/r", log: () => {} }).publish({
       snapshot: reviewFixtures.snapshot(),
       headSha: HEAD,
       botId: BOT.id,

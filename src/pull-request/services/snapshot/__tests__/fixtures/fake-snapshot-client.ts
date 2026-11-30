@@ -1,5 +1,6 @@
 import type { GitHubClient } from "#src/github/services/client/client.js";
 import { UnexpectedFakeCallError } from "#src/github/__tests__/fixtures/fake-client-errors.js";
+import type { ThreadsPage } from "#src/pull-request/models/wire/threads-page.js";
 
 /** Answers pull request reads from canned data and threads queries from queued pages. */
 export class FakeSnapshotClient implements GitHubClient {
@@ -9,7 +10,7 @@ export class FakeSnapshotClient implements GitHubClient {
   readonly graphqlVariables: Record<string, unknown>[] = [];
   pull: unknown = {};
   lists: Record<string, unknown[]> = {};
-  threadPages: unknown[] = [];
+  threadPages: ThreadsPage[] = [];
 
   async get<T>(path: string): Promise<T> {
     this.gets.push(path);
