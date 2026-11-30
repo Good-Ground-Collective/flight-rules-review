@@ -8,14 +8,14 @@ import { readStructuredOutput } from "./execution.js";
 import type { GatherState } from "./gather.js";
 import { gateExitCode } from "./gate.js";
 import { FetchGitHubClient } from "#src/github/services/client/client.js";
-import { PostInputSchema } from "./inputs.js";
+import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { activeChangesRequested, publish, resolveThreads } from "./publish.js";
 import { loadPull, loadSnapshot } from "./pull-request.js";
 import { FlightRulesExtensionSchema, strictProblems } from "./strict.js";
 import { informationalEntries, renderSummary, type PublishedRecord } from "./summary.js";
 
 async function main(): Promise<number> {
-  const input = PostInputSchema.parse(process.env);
+  const input = new ProcessActionEnvironment().postInput();
   const repo = input.GITHUB_REPOSITORY;
   const log = (line: string): void => console.log(line);
   const client = new FetchGitHubClient({

@@ -2,23 +2,38 @@ import { createRequire as __cr } from 'node:module'; const require = __cr(import
 import {
   FetchGitHubClient,
   FileReviewPolicy,
-  GatherInputSchema,
   GitHubHeadChecks,
+  ProcessActionEnvironment,
   checksFile,
   commenterAuthority,
   describePolicy,
+  external_exports,
   isHuman,
   loadSnapshot,
-  parseDecisionOwners,
   quotableJson,
   recoverState,
   reviewerSchema
-} from "./chunks/chunk-DBLQDLWE.mjs";
+} from "./chunks/chunk-J6CJFUBA.mjs";
 
 // src/gather.ts
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+// src/config/services/decision-owners/decision-owner-parser.ts
+var DecisionOwnersSchema = external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)).min(1));
+var TextDecisionOwnerParser = class {
+  parse(raw) {
+    const text = raw.trim();
+    if (text === "") return {};
+    if (text.startsWith("{")) return DecisionOwnersSchema.parse(JSON.parse(text));
+    const logins = text.split(/[\s,]+/).map((login) => login.replace(/^@/, "").trim()).filter((login) => login !== "");
+    return logins.length === 0 ? {} : { "*": logins };
+  }
+};
+var decisionOwnerParser = new TextDecisionOwnerParser();
+
+// src/gather.ts
 function output(file, name, value) {
   const delimiter = `EOF_${Math.random().toString(36).slice(2)}`;
   appendFileSync(file, `${name}<<${delimiter}
@@ -49,7 +64,7 @@ function skipReason(snapshot, repo, skipLabel, expectedHead) {
   return "";
 }
 async function main() {
-  const input = GatherInputSchema.parse(process.env);
+  const input = new ProcessActionEnvironment().gatherInput();
   const repo = input.GITHUB_REPOSITORY;
   const client = new FetchGitHubClient({ token: input.GH_TOKEN, apiUrl: input.GITHUB_API_URL, graphqlUrl: input.GITHUB_GRAPHQL_URL });
   const contextDir = join(input.OUT_DIR, "context");
@@ -66,7 +81,7 @@ async function main() {
   const pull = snapshot.pull;
   const headSha = pull.head.sha;
   const policy = {
-    owners: parseDecisionOwners(input.DECISION_OWNERS),
+    owners: decisionOwnerParser.parse(input.DECISION_OWNERS),
     requireMapping: input.REQUIRE_DECISION_MAPPING
   };
   const recovered = recoverState(snapshot, [bot.id]);

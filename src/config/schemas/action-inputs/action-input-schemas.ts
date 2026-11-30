@@ -3,24 +3,10 @@ import { z } from "zod";
 export const FailOnSchema = z.enum(["not-approved", "incomplete", "never"]);
 export type FailOn = z.infer<typeof FailOnSchema>;
 
-const flag = z
+const BooleanFlagSchema = z
   .string()
   .default("false")
   .transform((value) => value.trim().toLowerCase() === "true");
-
-/** Parses `role: [login]` maps (JSON) or a plain login list, which maps every decision owner. */
-export function parseDecisionOwners(raw: string): Record<string, string[]> {
-  const text = raw.trim();
-  if (text === "") return {};
-  if (text.startsWith("{")) {
-    return z.record(z.string().min(1), z.array(z.string().min(1)).min(1)).parse(JSON.parse(text));
-  }
-  const logins = text
-    .split(/[\s,]+/)
-    .map((login) => login.replace(/^@/, "").trim())
-    .filter((login) => login !== "");
-  return logins.length === 0 ? {} : { "*": logins };
-}
 
 const BaseSchema = z.object({
   GITHUB_REPOSITORY: z.string().regex(/^[^/]+\/[^/]+$/),
@@ -37,7 +23,7 @@ export const GatherInputSchema = BaseSchema.extend({
   WORKSPACE: z.string().min(1),
   CONTEXT_PATH: z.string().min(1).default("CODE-REVIEW.md"),
   DECISION_OWNERS: z.string().default(""),
-  REQUIRE_DECISION_MAPPING: flag,
+  REQUIRE_DECISION_MAPPING: BooleanFlagSchema,
   SKIP_LABEL: z.string().default(""),
   EVENT_NAME: z.string().default(""),
   EXPECTED_HEAD_SHA: z.string().default(""),
@@ -49,12 +35,12 @@ export const GatherInputSchema = BaseSchema.extend({
 export type GatherInput = z.infer<typeof GatherInputSchema>;
 
 export const PostInputSchema = BaseSchema.extend({
-  REQUEST_CHANGES: flag,
-  APPROVE: flag,
+  REQUEST_CHANGES: BooleanFlagSchema,
+  APPROVE: BooleanFlagSchema,
   FAIL_ON: FailOnSchema.default("not-approved"),
   EXECUTION_FILE: z.string().default(""),
   CLAUDE_OUTCOME: z.string().default(""),
-  DRY_RUN: flag,
+  DRY_RUN: BooleanFlagSchema,
   GITHUB_STEP_SUMMARY: z.string().default(""),
   GITHUB_SERVER_URL: z.string().url().default("https://github.com"),
   GITHUB_RUN_ID: z.string().default(""),
