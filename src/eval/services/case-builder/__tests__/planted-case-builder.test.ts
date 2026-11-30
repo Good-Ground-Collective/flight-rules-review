@@ -1,12 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ProcessEvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
 import { LocalOriginRepository, type OriginCommits, type WrittenCaseOptions } from "#src/eval/services/case-builder/__tests__/fixtures/local-origin-repository.js";
 import {
   BaseShaMismatchError,
   CloneFailedError,
+  FetchFailedError,
   HeadShaMismatchError,
   IssueAnchorOutsideDiffError,
   IssueLineBeyondFileError,
@@ -24,8 +26,26 @@ describe("CachedClonePlantedCaseBuilder", () => {
   let origin: LocalOriginRepository;
   let commits: OriginCommits;
 
-  const builder = (remoteBaseUrl = origin.remoteBaseUrl) =>
-    new CachedClonePlantedCaseBuilder({ store: new DirectoryCaseStore({ directory: origin.casesDir }), cacheDir: origin.cacheDir, remoteBaseUrl });
+  const builder = (remoteBaseUrl = origin.remoteBaseUrl) => {
+    const { PATH, HOME } = new ProcessEvalEnvironment().evalInput();
+    return new CachedClonePlantedCaseBuilder({
+      store: new DirectoryCaseStore({ directory: origin.casesDir }),
+      cacheDir: origin.cacheDir,
+      remoteBaseUrl,
+      gitPassthrough: { PATH, HOME },
+    });
+  };
+
+  const deletionPatch = [
+    "diff --git a/quota.txt b/quota.txt",
+    "--- a/quota.txt",
+    "+++ b/quota.txt",
+    "@@ -9,3 +9,2 @@",
+    " entry 9",
+    "-entry 10",
+    " entry 11",
+    "",
+  ].join("\n");
 
   const recorded = (options: WrittenCaseOptions) => {
     origin.writeCase(options, commits);
@@ -92,6 +112,22 @@ describe("CachedClonePlantedCaseBuilder", () => {
     expect(() => builder().build("quota", { record: true })).toThrow(SourceCommitUnreachableError);
   });
 
+  it("keeps git's error when the cached clone cannot fetch a missing commit", () => {
+    origin.writeCase({ caseId: "quota" }, commits);
+    builder().build("quota", { record: true });
+    rmSync(join(origin.remoteBaseUrl, LocalOriginRepository.repo), { recursive: true, force: true });
+    origin.writeCase({ caseId: "other", sourceSha: "2".repeat(40) }, commits);
+
+    expect(() => builder().build("other", { record: true })).toThrow(FetchFailedError);
+    expect(() => builder().build("other", { record: true })).toThrow(/could not fetch acme\/widgets: .*fatal/s);
+  });
+
+  it("leaves no message file under the workspaces folder", () => {
+    const built = recorded({ caseId: "quota" });
+
+    expect(existsSync(`${built.workspace}.message`)).toBe(false);
+  });
+
   it("rejects a repository that cannot be cloned", () => {
     origin.writeCase({ caseId: "quota" }, commits);
 
@@ -100,6 +136,19 @@ describe("CachedClonePlantedCaseBuilder", () => {
 
   it("rejects an issue anchored on a line outside every changed hunk", () => {
     expect(() => recorded({ caseId: "quota", issues: [{ id: "i1", path: "quota.txt", line: 8, description: "d" }] })).toThrow(IssueAnchorOutsideDiffError);
+  });
+
+  it("accepts issues anchored on the lines on either side of a pure deletion", () => {
+    const issue = (line: number) => ({ id: "i1", path: "quota.txt", line, description: "d" });
+
+    expect(() => recorded({ caseId: "before", patch: deletionPatch, issues: [issue(9)] })).not.toThrow();
+    expect(() => recorded({ caseId: "after", patch: deletionPatch, issues: [issue(10)] })).not.toThrow();
+  });
+
+  it("rejects an issue anchored far from a pure deletion", () => {
+    expect(() => recorded({ caseId: "far", patch: deletionPatch, issues: [{ id: "i1", path: "quota.txt", line: 15, description: "d" }] })).toThrow(
+      IssueAnchorOutsideDiffError,
+    );
   });
 
   it("rejects an issue anchored past the end of its file", () => {

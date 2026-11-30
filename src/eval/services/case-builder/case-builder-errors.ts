@@ -12,6 +12,18 @@ export class CloneFailedError extends Error {
   }
 }
 
+const FetchFailedErrorPropsSchema = z.object({ repo: z.string(), detail: z.string() });
+export type FetchFailedErrorProps = z.input<typeof FetchFailedErrorPropsSchema>;
+
+/** The cached clone could not fetch from its origin. */
+export class FetchFailedError extends Error {
+  constructor(props: FetchFailedErrorProps) {
+    const { repo, detail } = FetchFailedErrorPropsSchema.parse(props);
+    super(`could not fetch ${repo}: ${detail}`);
+    this.name = "FetchFailedError";
+  }
+}
+
 const SourceCommitUnreachableErrorPropsSchema = z.object({ caseId: z.string(), repo: z.string(), sha: z.string() });
 export type SourceCommitUnreachableErrorProps = z.input<typeof SourceCommitUnreachableErrorPropsSchema>;
 

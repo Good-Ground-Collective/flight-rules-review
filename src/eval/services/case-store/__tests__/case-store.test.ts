@@ -83,6 +83,18 @@ describe("DirectoryCaseStore", () => {
     expect(() => store.load("alpha")).toThrow(CaseManifestInvalidError);
   });
 
+  it("raises CaseManifestInvalidError for a patch name that leaves the case directory", () => {
+    writeCase("alpha", manifest({ plant: { patch: "../x.patch", classes: ["missing-test"] } }));
+
+    expect(() => store.load("alpha")).toThrow(CaseManifestInvalidError);
+  });
+
+  it("raises CaseManifestInvalidError for a patch name that is the case directory itself", () => {
+    writeCase("alpha", manifest({ plant: { patch: ".", classes: ["missing-test"] } }));
+
+    expect(() => store.load("alpha")).toThrow(CaseManifestInvalidError);
+  });
+
   it("raises CaseIdMismatchError when the directory and the manifest disagree", () => {
     writeCase("beta", manifest());
 

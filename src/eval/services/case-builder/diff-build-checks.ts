@@ -11,7 +11,7 @@ import {
   PlantMarkerInPatchError,
 } from "#src/eval/services/case-builder/case-builder-errors.js";
 
-export interface RecordingCheckRequest {
+export interface BuildCheckRequest {
   plantedCase: PlantedCase;
   patch: string;
   /** The worktree checked out at the planted head. */
@@ -19,18 +19,18 @@ export interface RecordingCheckRequest {
   headSha: string;
 }
 
-/** The checks a case must pass before its head is recorded. */
-export interface RecordingChecks {
-  /** Throws the first rejection; a case that passes is safe to record. */
-  verify(request: RecordingCheckRequest): void;
+/** The checks a case must pass on every build, whether or not its head is being recorded. */
+export interface BuildChecks {
+  /** Throws the first rejection; a case that passes is a valid planted case. */
+  verify(request: BuildCheckRequest): void;
 }
 
 /** Checks the planted case against the diff the reviewer will be shown. */
-export class DiffRecordingChecks implements RecordingChecks {
+export class DiffBuildChecks implements BuildChecks {
   private static readonly plantMarker = /\b(BUG|PLANT|TODO)\b/i;
   private static readonly newSideOfHunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm;
 
-  verify(request: RecordingCheckRequest): void {
+  verify(request: BuildCheckRequest): void {
     const caseId = request.plantedCase.eval.id;
     const git = new LocalWorkspaceGit({ cwd: request.workspace });
     const patchedPaths = new Set(git.run(["diff", "--name-only", request.plantedCase.source.commitSha, request.headSha]).split("\n"));
@@ -43,12 +43,12 @@ export class DiffRecordingChecks implements RecordingChecks {
 
   private rejectPlantMarkers(caseId: string, patch: string): void {
     for (const line of patch.split("\n")) {
-      const marker = line.startsWith("+") && !line.startsWith("+++") ? DiffRecordingChecks.plantMarker.exec(line) : null;
+      const marker = line.startsWith("+") && !line.startsWith("+++") ? DiffBuildChecks.plantMarker.exec(line) : null;
       if (marker !== null) throw new PlantMarkerInPatchError({ caseId, marker: marker[1]!, line });
     }
   }
 
-  private verifyIssue(context: { caseId: string; issue: EvalIssue; git: WorkspaceGit; request: RecordingCheckRequest; patchedPaths: Set<string> }): void {
+  private verifyIssue(context: { caseId: string; issue: EvalIssue; git: WorkspaceGit; request: BuildCheckRequest; patchedPaths: Set<string> }): void {
     const { caseId, issue, git, request, patchedPaths } = context;
     const where = { caseId, issueId: issue.id, path: issue.path };
 
@@ -76,10 +76,10 @@ export class DiffRecordingChecks implements RecordingChecks {
   }
 
   /** The head-side lines of base..head hunks; a pure deletion counts as the two lines around it, which survive. */
-  private changedLines(git: WorkspaceGit, request: RecordingCheckRequest, path: string): Set<number> {
+  private changedLines(git: WorkspaceGit, request: BuildCheckRequest, path: string): Set<number> {
     const diff = git.run(["diff", "-U0", request.plantedCase.eval.base_sha, request.headSha, "--", path]);
     const changed = new Set<number>();
-    for (const hunk of diff.matchAll(DiffRecordingChecks.newSideOfHunk)) {
+    for (const hunk of diff.matchAll(DiffBuildChecks.newSideOfHunk)) {
       const start = Number(hunk[1]);
       const length = hunk[2] === undefined ? 1 : Number(hunk[2]);
       if (length === 0) {

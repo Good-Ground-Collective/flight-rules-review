@@ -35,5 +35,7 @@ export const EvalInputSchema = z.object({
   EVAL_CONTEXT_PATH: z.string().min(1).default("CODE-REVIEW.md").describe("The repository's own review rules file, read at each case's base."),
   EVAL_MAX_CHANGED_LINES: z.coerce.number().int().positive().default(20000),
   KIT_HOME: z.string().min(1).default("dist").describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
+  PATH: z.string().optional().describe("Handed to the git commands the case builder runs so they find their helpers."),
+  HOME: z.string().optional().describe("Handed to the git commands the case builder runs so they find their configuration."),
 });
 export type EvalInput = z.infer<typeof EvalInputSchema>;
