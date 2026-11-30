@@ -28205,87 +28205,25 @@ var FollowUpBundleSchema = external_exports.strictObject({
   entries: external_exports.array(FollowUpEntrySchema)
 });
 
-// src/authority.ts
-function ownersFor(policy, role) {
-  return policy.owners[role] ?? policy.owners["*"];
-}
-function describePolicy(policy, prAuthor) {
-  const roles = Object.entries(policy.owners).map(
-    ([role, logins]) => `- ${role === "*" ? "any decision owner" : `\`${role}\``}: ${logins.map((l) => `@${l}`).join(", ")}`
-  );
-  const fallback = policy.requireMapping ? "No fallback: a decision whose owner has no mapping stays open." : `Fallback (independent sign-off, not proof of policy ownership): a human with write, maintain or admin access who is not the PR author (@${prAuthor}).`;
-  return [
-    "Decision authority (trusted action configuration, never PR content):",
-    ...roles.length > 0 ? roles : ["- no explicit owner mapping"],
-    fallback,
-    "Bots never supply authorization."
-  ].join("\n");
-}
-async function commenterAuthority(client, repo, policy, prAuthorId, users) {
-  const mapped = new Set(Object.values(policy.owners).flat().map((login) => login.toLowerCase()));
-  const unique = [...new Map(users.map((user) => [user.id, user])).values()];
-  return Promise.all(
-    unique.map(async (user) => {
-      const human = user.type === "User";
-      const base = { login: user.login, id: user.id, human };
-      if (!human) return { ...base, decides: false, basis: "bot or app account" };
-      if (mapped.has(user.login.toLowerCase()))
-        return { ...base, decides: true, basis: "explicit decision-owner mapping (only for the roles it maps)" };
-      if (policy.requireMapping) return { ...base, decides: false, basis: "not in the required owner mapping" };
-      if (user.id === prAuthorId) return { ...base, decides: false, basis: "PR author" };
-      try {
-        const { permission } = await client.get(
-          `/repos/${repo}/collaborators/${encodeURIComponent(user.login)}/permission`
-        );
-        const writer = ["admin", "maintain", "write"].includes(permission);
-        return {
-          ...base,
-          decides: writer,
-          basis: writer ? `independent repository ${permission} access (fallback)` : `repository ${permission} access`
-        };
-      } catch {
-        return { ...base, decides: false, basis: "repository permission could not be read" };
-      }
-    })
-  );
-}
-var ActionReviewVerifier = class {
-  base;
-  policy;
-  inner;
-  constructor(props) {
-    this.policy = props.policy;
-    this.base = {
-      repo: props.repo,
-      prNumber: props.prNumber,
-      prAuthorId: props.prAuthorId,
-      requireMapping: props.policy.requireMapping,
-      api: {
-        get: (path) => props.client.get(path),
-        // GitHubReviewVerifier reads the raw GraphQL envelope (`result.data`).
-        graphql: async (query, variables) => ({
-          data: await props.client.graphql(query, variables)
-        })
-      }
-    };
-    this.inner = new GitHubReviewVerifier({ ...this.base, owners: {} });
+// src/authority/services/decision-authority/decision-authority.ts
+var PolicyDecisionAuthority = class {
+  ownersFor(policy, role) {
+    return policy.owners[role] ?? policy.owners["*"];
   }
-  verify(evidence, headSha) {
-    return this.inner.verify(evidence, headSha);
-  }
-  dismissal(evidence) {
-    return this.inner.dismissal(evidence);
-  }
-  authorize(answer, finding) {
-    if (finding.type !== "decide") return this.inner.authorize(answer, finding);
-    const owners = ownersFor(this.policy, finding.decision_owner);
-    const verifier = new GitHubReviewVerifier({
-      ...this.base,
-      owners: owners === void 0 ? {} : { [finding.decision_owner]: owners }
-    });
-    return verifier.authorize(answer, finding);
+  describePolicy(policy, prAuthor) {
+    const roles = Object.entries(policy.owners).map(
+      ([role, logins]) => `- ${role === "*" ? "any decision owner" : `\`${role}\``}: ${logins.map((l) => `@${l}`).join(", ")}`
+    );
+    const fallback = policy.requireMapping ? "No fallback: a decision whose owner has no mapping stays open." : `Fallback (independent sign-off, not proof of policy ownership): a human with write, maintain or admin access who is not the PR author (@${prAuthor}).`;
+    return [
+      "Decision authority (trusted action configuration, never PR content):",
+      ...roles.length > 0 ? roles : ["- no explicit owner mapping"],
+      fallback,
+      "Bots never supply authorization."
+    ].join("\n");
   }
 };
+var decisionAuthority = new PolicyDecisionAuthority();
 
 // src/checks.ts
 var CheckRunWireSchema = external_exports.object({
@@ -28766,10 +28704,9 @@ export {
   EvidenceReviewPlanner,
   JsonReviewCodec,
   FileReviewPolicy,
+  GitHubReviewVerifier,
   FlightRulesExtensionSchema,
-  describePolicy,
-  commenterAuthority,
-  ActionReviewVerifier,
+  decisionAuthority,
   GitHubHeadChecks,
   checksGreen,
   checksFile,

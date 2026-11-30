@@ -2,7 +2,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EvidenceReviewPlanner, reviewContract } from "@good-ground-collective/flight-rules/review";
 import type { FindingRecord, PriorFinding, Review, ReviewOutcome, StoredFinding } from "@good-ground-collective/flight-rules/review";
-import { ActionReviewVerifier } from "./authority.js";
+import { ActionReviewVerifier } from "#src/authority/services/review-verifier/review-verifier.js";
 import { checksGreen, GitHubHeadChecks } from "./checks.js";
 import { readStructuredOutput } from "./execution.js";
 import type { GatherState } from "./gather.js";

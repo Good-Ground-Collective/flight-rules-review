@@ -6,18 +6,66 @@ import {
   GitHubPullSnapshotSource,
   ProcessActionEnvironment,
   checksFile,
-  commenterAuthority,
-  describePolicy,
+  decisionAuthority,
   external_exports,
   quotableJson,
   recoverState,
   reviewerSchema
-} from "./chunks/chunk-AOKGS2CL.mjs";
+} from "./chunks/chunk-KXCK7GBC.mjs";
 
 // src/gather.ts
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+// src/pull-request/services/user-kind/user-kind.ts
+var GitHubUserKind = class {
+  isHuman(user) {
+    return user !== null && user.type === "User";
+  }
+};
+var userKind = new GitHubUserKind();
+
+// src/authority/services/commenters/commenter-authority-resolver.ts
+var GitHubCommenterAuthorityResolverPropsSchema = external_exports.object({
+  client: external_exports.custom((value) => typeof value === "object" && value !== null),
+  repo: external_exports.string().describe("The repository as owner/name."),
+  policy: external_exports.custom((value) => typeof value === "object" && value !== null)
+});
+var GitHubCommenterAuthorityResolver = class _GitHubCommenterAuthorityResolver {
+  static writerPermissions = ["admin", "maintain", "write"];
+  props;
+  constructor(props) {
+    this.props = GitHubCommenterAuthorityResolverPropsSchema.parse(props);
+  }
+  async resolve(prAuthorId, users) {
+    const mapped = new Set(Object.values(this.props.policy.owners).flat().map((login) => login.toLowerCase()));
+    const unique = [...new Map(users.map((user) => [user.id, user])).values()];
+    return Promise.all(unique.map((user) => this.resolveOne(user, prAuthorId, mapped)));
+  }
+  async resolveOne(user, prAuthorId, mapped) {
+    const human = userKind.isHuman(user);
+    const base = { login: user.login, id: user.id, human };
+    if (!human) return { ...base, decides: false, basis: "bot or app account" };
+    if (mapped.has(user.login.toLowerCase()))
+      return { ...base, decides: true, basis: "explicit decision-owner mapping (only for the roles it maps)" };
+    if (this.props.policy.requireMapping) return { ...base, decides: false, basis: "not in the required owner mapping" };
+    if (user.id === prAuthorId) return { ...base, decides: false, basis: "PR author" };
+    try {
+      const { permission } = await this.props.client.get(
+        `/repos/${this.props.repo}/collaborators/${encodeURIComponent(user.login)}/permission`
+      );
+      const writer = _GitHubCommenterAuthorityResolver.writerPermissions.includes(permission);
+      return {
+        ...base,
+        decides: writer,
+        basis: writer ? `independent repository ${permission} access (fallback)` : `repository ${permission} access`
+      };
+    } catch {
+      return { ...base, decides: false, basis: "repository permission could not be read" };
+    }
+  }
+};
 
 // src/config/services/decision-owners/decision-owner-parser.ts
 var DecisionOwnersSchema = external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)).min(1));
@@ -31,14 +79,6 @@ var TextDecisionOwnerParser = class {
   }
 };
 var decisionOwnerParser = new TextDecisionOwnerParser();
-
-// src/pull-request/services/user-kind/user-kind.ts
-var GitHubUserKind = class {
-  isHuman(user) {
-    return user !== null && user.type === "User";
-  }
-};
-var userKind = new GitHubUserKind();
 
 // src/gather.ts
 function output(file, name, value) {
@@ -194,7 +234,7 @@ ${source.contents}`)
     ...snapshot.reviewComments.map((comment) => comment.user),
     ...snapshot.reviews.map((review) => review.user)
   ].filter((user) => user !== null);
-  const authority = await commenterAuthority(client, repo, policy, pull.user.id, users);
+  const authority = await new GitHubCommenterAuthorityResolver({ client, repo, policy }).resolve(pull.user.id, users);
   const who = new Map(authority.map((entry) => [entry.id, entry]));
   const person = (user) => user === null ? null : who.get(user.id) ?? { login: user.login, id: user.id, human: userKind.isHuman(user), decides: false, basis: "unknown" };
   const lastSha = recovered.state?.sha;
@@ -283,7 +323,7 @@ ${source.contents}`)
   writeFileSync(join(contextDir, "checks.json"), JSON.stringify(checksFile(checks, headSha, (/* @__PURE__ */ new Date()).toISOString()), null, 2));
   writeFileSync(
     join(contextDir, "authority.md"),
-    `${describePolicy(policy, pull.user.login)}
+    `${decisionAuthority.describePolicy(policy, pull.user.login)}
 
 Commenters:
 ${authority.map((entry) => `- @${entry.login} (id ${entry.id}): ${entry.human ? "human" : "bot"}, ${entry.decides ? "can decide" : "cannot decide"} (${entry.basis})`).join("\n")}
