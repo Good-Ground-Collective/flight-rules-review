@@ -12,12 +12,13 @@ import {
   JsonReviewCodec,
   ProcessActionEnvironment,
   SUMMARY_MARKER,
+  UnifiedDiffChanges,
   checksVerdict,
   decisionAuthority,
   external_exports,
   reviewContract,
   strictMode
-} from "./chunks/chunk-G3EVSBIB.mjs";
+} from "./chunks/chunk-H4FDTUDP.mjs";
 
 // src/action-steps/services/review-posting/review-poster.ts
 import { appendFileSync } from "node:fs";
@@ -1010,6 +1011,10 @@ var ActionReviewPoster = class {
       console.error(`::error::${error.stack ?? String(error)}`);
       return 1;
     }
+  }
+  /** The lines changed since the last reviewed head, or `undefined` when that head was not trusted; consumed by the late-finding gate. */
+  changesSinceReview(gathered) {
+    return gathered.changesSinceReview === null ? void 0 : UnifiedDiffChanges.parse(gathered.changesSinceReview);
   }
   async post(input) {
     const repo = input.GITHUB_REPOSITORY;

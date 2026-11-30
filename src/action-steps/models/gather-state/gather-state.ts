@@ -31,5 +31,9 @@ export const GatherStateSchema = z.object({
     notes: z.array(z.string()).describe("Reconciled differences from a partial earlier post; worth reporting, not blocking."),
   }),
   summaryUrl: z.string(),
+  changesSinceReview: z
+    .string()
+    .nullable()
+    .describe("The `-U0` diff from the last reviewed head to the current head; empty when nothing changed, null when that head cannot be trusted (no recovered state, not a local ancestor, or an INCOMPLETE pass)."),
 });
 export type GatherState = z.output<typeof GatherStateSchema>;

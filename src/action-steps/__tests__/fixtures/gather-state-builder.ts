@@ -26,6 +26,7 @@ export class GatherStateBuilder {
         notes: [],
       },
       summaryUrl: "https://github.com/o/r/pull/7",
+      changesSinceReview: null,
       ...overrides,
     };
   }
