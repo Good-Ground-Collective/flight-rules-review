@@ -12,7 +12,11 @@ const PlantedSourceSchema = z
   .transform(({ commit_sha, pull_number, license }) => ({ commitSha: commit_sha, pullNumber: pull_number, license }));
 
 const PlantSchema = z.strictObject({
-  patch: z.string().min(1).describe("The patch file beside case.json, relative to the case directory."),
+  patch: z
+    .string()
+    .regex(/^[^/\\]+$/)
+    .refine((name) => name !== "." && name !== "..")
+    .describe("The name of the patch file beside case.json; a bare file name, so it cannot leave the case directory."),
   classes: z.array(z.string().min(1)).min(1).describe("The bug classes the patch plants, such as `swallowed-error`."),
 });
 

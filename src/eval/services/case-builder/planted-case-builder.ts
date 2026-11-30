@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { LocalWorkspaceGit, type WorkspaceGit } from "#src/action-steps/services/context-gathering/workspace-git.js";
@@ -7,11 +7,12 @@ import type { BuiltCase } from "#src/eval/models/built-case/built-case.js";
 import {
   BaseShaMismatchError,
   CloneFailedError,
+  FetchFailedError,
   HeadShaMismatchError,
   PatchDoesNotApplyError,
   SourceCommitUnreachableError,
 } from "#src/eval/services/case-builder/case-builder-errors.js";
-import { DiffRecordingChecks, type RecordingChecks } from "#src/eval/services/case-builder/recording-checks.js";
+import { DiffBuildChecks } from "#src/eval/services/case-builder/diff-build-checks.js";
 import type { CaseStore } from "#src/eval/services/case-store/case-store.js";
 
 export interface BuildOptions {
@@ -29,7 +30,10 @@ const CachedClonePlantedCaseBuilderPropsSchema = z.object({
   store: z.custom<CaseStore>((value) => typeof value === "object" && value !== null).describe("Where the cases are read from."),
   cacheDir: z.string().min(1).describe("Holds one blobless clone per source repository and one worktree per case."),
   remoteBaseUrl: z.string().min(1).default("https://github.com/").describe("Prefix of the source repository's clone URL, ending in a slash."),
-  recordingChecks: z.custom<RecordingChecks>((value) => typeof value === "object" && value !== null).default(() => new DiffRecordingChecks()),
+  gitPassthrough: z
+    .object({ PATH: z.string().optional(), HOME: z.string().optional() })
+    .default({})
+    .describe("The only inherited environment `commit-tree` sees; the rest is fixed so the head is reproducible."),
 });
 export type CachedClonePlantedCaseBuilderProps = z.input<typeof CachedClonePlantedCaseBuilderPropsSchema>;
 
@@ -38,6 +42,7 @@ export class CachedClonePlantedCaseBuilder implements PlantedCaseBuilder {
   private static readonly evalIdentity = { name: "flight-rules-review eval", email: "eval@flight-rules-review.invalid" };
 
   private readonly props: z.output<typeof CachedClonePlantedCaseBuilderPropsSchema>;
+  private readonly buildChecks = new DiffBuildChecks();
 
   constructor(props: CachedClonePlantedCaseBuilderProps) {
     this.props = CachedClonePlantedCaseBuilderPropsSchema.parse(props);
@@ -64,7 +69,7 @@ export class CachedClonePlantedCaseBuilder implements PlantedCaseBuilder {
     }
     git.run(["reset", "--hard", headSha]);
 
-    this.props.recordingChecks.verify({ plantedCase, patch: readFileSync(patchPath, "utf8"), workspace, headSha });
+    this.buildChecks.verify({ plantedCase, patch: readFileSync(patchPath, "utf8"), workspace, headSha });
     if (options.record) this.props.store.recordHeadSha(caseId, headSha);
 
     return { workspace, baseSha, headSha, pull: plantedCase.pull };
@@ -96,8 +101,8 @@ export class CachedClonePlantedCaseBuilder implements PlantedCaseBuilder {
 
     try {
       cache.run(["fetch", "--filter=blob:none", "origin"]);
-    } catch {
-      throw new SourceCommitUnreachableError({ caseId, repo, sha });
+    } catch (error) {
+      throw new FetchFailedError({ repo, detail: error instanceof Error ? error.message : String(error) });
     }
     if (!cache.hasCommit(sha)) throw new SourceCommitUnreachableError({ caseId, repo, sha });
   }
@@ -124,15 +129,16 @@ export class CachedClonePlantedCaseBuilder implements PlantedCaseBuilder {
     const { git, workspace, cache, sourceSha, baseSha } = context;
     const { name, email } = CachedClonePlantedCaseBuilder.evalIdentity;
     const date = `@${cache.run(["log", "-1", "--format=%ct", sourceSha])} +0000`;
-    const messageFile = `${workspace}.message`;
-    writeFileSync(messageFile, `${cache.run(["log", "-1", "--format=%B", sourceSha])}\n`);
+    const { PATH, HOME } = this.props.gitPassthrough;
+    const inherited = { ...(PATH === undefined ? {} : { PATH }), ...(HOME === undefined ? {} : { HOME }) };
 
     return execFileSync(
       "git",
-      ["-C", workspace, "-c", "commit.gpgSign=false", "commit-tree", "--no-gpg-sign", git.run(["write-tree"]), "-p", baseSha, "-F", messageFile],
+      ["-C", workspace, "-c", "commit.gpgSign=false", "commit-tree", "--no-gpg-sign", git.run(["write-tree"]), "-p", baseSha, "-F", "-"],
       {
         encoding: "utf8",
-        env: { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email, GIT_COMMITTER_DATE: date },
+        input: `${cache.run(["log", "-1", "--format=%B", sourceSha])}\n`,
+        env: { ...inherited, GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email, GIT_COMMITTER_DATE: date },
       },
     ).trim();
   }
