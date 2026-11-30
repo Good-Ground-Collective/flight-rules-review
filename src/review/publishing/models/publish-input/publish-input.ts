@@ -1,5 +1,5 @@
 import type { FindingRecord, PriorFinding, ReviewOutcome } from "@good-ground-collective/flight-rules/review";
-import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 import type { LocatedRecord } from "#src/review/state/models/recovered-state/recovered-state.js";
 import type { PublishedRecord, Transition } from "#src/review/publishing/models/summary-input/summary-input.js";
 

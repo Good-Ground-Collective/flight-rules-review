@@ -2,7 +2,7 @@ import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import type { FindingRecord, PriorFinding } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
 import type { GitHubClient } from "#src/github/services/client/client.js";
-import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 import type { PublishState } from "#src/review/publishing/models/publish-state/publish-state.js";
 import { reviewBodyChunker } from "#src/review/publishing/services/body-chunks/review-body-chunker.js";
 import type { LocatedRecord } from "#src/review/state/models/recovered-state/recovered-state.js";

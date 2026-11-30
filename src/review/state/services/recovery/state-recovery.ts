@@ -1,6 +1,7 @@
 import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import type { ReviewState } from "@good-ground-collective/flight-rules/review";
-import type { IssueComment, PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { IssueComment } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 import {
   SUMMARY_MARKER,
   type ActionableEntry,

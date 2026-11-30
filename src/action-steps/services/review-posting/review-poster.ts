@@ -13,7 +13,7 @@ import { GitHubHeadChecksSource } from "#src/ci/services/head-checks/head-checks
 import type { PostInput } from "#src/config/schemas/action-inputs/action-input-schemas.js";
 import type { ActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { FetchGitHubClient, type GitHubClient } from "#src/github/services/client/client.js";
-import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 import { GitHubPullSnapshotSource, type PullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import type { PublishResult } from "#src/review/publishing/models/publish-input/publish-input.js";
 import { GitHubFollowUpComment, type FollowUpComment } from "#src/review/publishing/services/follow-up-comment/follow-up-comment.js";

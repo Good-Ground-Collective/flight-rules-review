@@ -48,13 +48,13 @@ var GitChangeHistory = class _GitChangeHistory {
   }
 };
 
-// src/pull-request/services/user-kind/user-kind.ts
-var GitHubUserKind = class {
+// src/pull-request/services/account-classifier/account-classifier.ts
+var GitHubAccountClassifier = class {
   isHuman(user) {
     return user !== null && user.type === "User";
   }
 };
-var userKind = new GitHubUserKind();
+var accountClassifier = new GitHubAccountClassifier();
 
 // src/action-steps/services/context-gathering/commenter-directory.ts
 var AuthorityCommenterDirectoryPropsSchema = external_exports.object({
@@ -68,7 +68,7 @@ var AuthorityCommenterDirectory = class {
   }
   person(user) {
     if (user === null) return null;
-    return this.byId.get(user.id) ?? { login: user.login, id: user.id, human: userKind.isHuman(user), decides: false, basis: "unknown" };
+    return this.byId.get(user.id) ?? { login: user.login, id: user.id, human: accountClassifier.isHuman(user), decides: false, basis: "unknown" };
   }
 };
 
@@ -385,7 +385,7 @@ var GitHubCommenterAuthorityResolver = class _GitHubCommenterAuthorityResolver {
     return Promise.all(unique.map((user) => this.resolveOne(user, prAuthorId, mapped)));
   }
   async resolveOne(user, prAuthorId, mapped) {
-    const human = userKind.isHuman(user);
+    const human = accountClassifier.isHuman(user);
     const base = { login: user.login, id: user.id, human };
     if (!human) return { ...base, decides: false, basis: "bot or app account" };
     if (mapped.has(user.login.toLowerCase()))
