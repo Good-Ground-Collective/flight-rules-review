@@ -161,7 +161,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           pin="$(grep -oE 'anthropics/claude-code-action@[0-9a-f]{40}' action.yml | head -n1 | cut -d@ -f2)"
-          version="$(gh api "repos/anthropics/claude-code-action/contents/base-action/action.yml?ref=$pin" --jq .content | base64 -d | grep -m1 -oE 'CLAUDE_CODE_VERSION="[0-9.]+"' | cut -d'"' -f2)"
+          base_action="$(gh api -H 'Accept: application/vnd.github.raw' "repos/anthropics/claude-code-action/contents/base-action/action.yml?ref=$pin")"
+          version="$(sed -n 's/.*CLAUDE_CODE_VERSION="\([0-9.]*\)".*/\1/p' <<<"$base_action" | sed -n 1p)"
           test -n "$version"
           curl -fsSL https://claude.ai/install.sh | bash -s -- "$version"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
