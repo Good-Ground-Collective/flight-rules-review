@@ -81,6 +81,8 @@ Output: `outcome` is `APPROVED`, `CHANGES_NEEDED`, `ESCALATE` or `INCOMPLETE`, o
 | `ESCALATE` | A blocking `decide` is open | `REQUEST_CHANGES` | fails |
 | `INCOMPLETE` | The review, recovery, evidence check or publication did not finish | Left as it was | fails |
 
+When Claude refuses the reviewer session because the subscription behind `claude-code-oauth-token` hit a usage limit, the pass ends `INCOMPLETE` and the summary comment says so. It names the limit, gives the reset time in UTC when Claude Code reports one, and links the run so someone can choose **Re-run all jobs** after the reset. Open findings from earlier passes stay as they were.
+
 ## Security
 
 - Runs only on same-repository PRs; fork PRs are skipped. A skipped job counts as passing a required check, so pair a required `review` check with restricted fork contributions. Comment-triggered runs require write access.

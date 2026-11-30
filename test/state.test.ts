@@ -114,6 +114,25 @@ describe("renderSummary", () => {
     expect(body).toContain("state write failed");
     expect(body.length).toBeLessThanOrEqual(SUMMARY_BUDGET);
   });
+
+  it("explains a usage limit with its reset time and a rerun link, keeping the state marker", () => {
+    const body = renderSummary({
+      outcome: "INCOMPLETE",
+      headSha: HEAD,
+      problems: [],
+      notes: [],
+      records: [],
+      informational: [],
+      transitions: [],
+      runUrl: "https://github.com/o/r/actions/runs/11",
+      usageLimit: { resetsAt: new Date("2026-11-30T07:00:00Z"), limitType: "five_hour" },
+    });
+    expect(body).toContain("> **Incomplete: Claude usage limit reached.**");
+    expect(body).toContain("> **Resets:** 2026-11-30 07:00 UTC");
+    expect(body).toContain("> [**Rerun the review**](https://github.com/o/r/actions/runs/11) once the limit resets");
+    expect(body).not.toContain("after fixing the cause");
+    expect(codec.readState({ body, authorId: 1, trustedAuthorIds: [1] })?.outcome).toBe("INCOMPLETE");
+  });
 });
 
 describe("chunkBodies and change-request state", () => {

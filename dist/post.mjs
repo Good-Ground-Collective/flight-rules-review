@@ -69,6 +69,63 @@ var ActionReviewVerifier = class {
 
 // src/execution.ts
 import { existsSync, readFileSync } from "node:fs";
+
+// src/review/result/schemas/transcript/transcript-message-schemas.ts
+var EpochSchema = external_exports.number().positive().transform((value) => new Date(value > 1e12 ? value : value * 1e3));
+var RateLimitEventWireSchema = external_exports.object({
+  type: external_exports.literal("rate_limit_event"),
+  rate_limit_info: external_exports.object({
+    status: external_exports.string(),
+    resetsAt: EpochSchema.optional(),
+    rateLimitType: external_exports.string().optional()
+  })
+}).transform((event) => ({
+  status: event.rate_limit_info.status,
+  resetsAt: event.rate_limit_info.resetsAt,
+  limitType: event.rate_limit_info.rateLimitType
+}));
+var AssistantErrorWireSchema = external_exports.object({ type: external_exports.literal("assistant"), error: external_exports.string() }).transform((message) => ({ error: message.error }));
+var ResultMessageWireSchema = external_exports.object({
+  type: external_exports.literal("result"),
+  subtype: external_exports.string().optional(),
+  is_error: external_exports.boolean().optional(),
+  result: external_exports.string().optional()
+}).transform((message) => ({
+  subtype: message.subtype,
+  isError: message.is_error ?? false,
+  text: message.result
+}));
+
+// src/review/result/services/usage-limit/usage-limit-detector.ts
+var ClaudeUsageLimitDetector = class _ClaudeUsageLimitDetector {
+  static limitWording = /hit your (?:usage )?limit|usage limit reached/i;
+  static legacyEpoch = /usage limit reached\|(\d{9,13})/i;
+  static resetWording = /\bresets\s+(?:at\s+)?([^\n·|]{1,60})/i;
+  detect(messages) {
+    const rejected = messages.map((message) => RateLimitEventWireSchema.safeParse(message)).flatMap((parsed) => parsed.success && parsed.data.status === "rejected" ? [parsed.data] : []).at(-1);
+    const assistantLimited = messages.some((message) => {
+      const parsed = AssistantErrorWireSchema.safeParse(message);
+      return parsed.success && parsed.data.error === "rate_limit";
+    });
+    const resultText = this.resultText(messages);
+    const textLimited = resultText !== void 0 && _ClaudeUsageLimitDetector.limitWording.test(resultText);
+    if (rejected === void 0 && !assistantLimited && !textLimited) return void 0;
+    const legacy = resultText?.match(_ClaudeUsageLimitDetector.legacyEpoch)?.[1];
+    const resetsAt = rejected?.resetsAt ?? (legacy === void 0 ? void 0 : EpochSchema.parse(Number(legacy)));
+    const resetText = resetsAt === void 0 ? resultText?.match(_ClaudeUsageLimitDetector.resetWording)?.[1]?.trim() : void 0;
+    return { resetsAt, resetText: resetText || void 0, limitType: rejected?.limitType };
+  }
+  resultText(messages) {
+    for (const message of [...messages].reverse()) {
+      const parsed = ResultMessageWireSchema.safeParse(message);
+      if (parsed.success) return parsed.data.text;
+    }
+    return void 0;
+  }
+};
+var usageLimitDetector = new ClaudeUsageLimitDetector();
+
+// src/execution.ts
 function readStructuredOutput(file) {
   if (file === "" || !existsSync(file)) return { ok: false, reason: "the reviewer produced no execution transcript" };
   let messages;
@@ -78,14 +135,21 @@ function readStructuredOutput(file) {
     return { ok: false, reason: "the reviewer transcript is not valid JSON" };
   }
   if (!Array.isArray(messages)) return { ok: false, reason: "the reviewer transcript is not a message list" };
+  const failed = (reason) => {
+    const usageLimit = usageLimitDetector.detect(messages);
+    return usageLimit === void 0 ? { ok: false, reason } : { ok: false, reason, usageLimit };
+  };
   const result = [...messages].reverse().find(
     (message) => typeof message === "object" && message !== null && message.type === "result"
   );
-  if (result === void 0) return { ok: false, reason: "the reviewer did not finish (no result message)" };
-  if (result.is_error || result.subtype && result.subtype !== "success")
-    return { ok: false, reason: `the reviewer ended with ${result.subtype ?? "an error"}` };
+  if (result === void 0) return failed("the reviewer did not finish (no result message)");
+  if (result.subtype && result.subtype !== "success") return failed(`the reviewer ended with ${result.subtype}`);
+  if (result.is_error) {
+    const detail = typeof result.result === "string" ? result.result.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+    return failed(`the reviewer session ended with an error${detail === "" ? "" : `: ${detail}`}`);
+  }
   if (result.structured_output === void 0 || result.structured_output === null)
-    return { ok: false, reason: "the reviewer returned no structured review" };
+    return failed("the reviewer returned no structured review");
   return { ok: true, output: result.structured_output };
 }
 
@@ -443,6 +507,42 @@ async function resolveThreads(client, threadIds) {
   return problems;
 }
 
+// src/review/result/services/usage-limit/usage-limit-notice.ts
+var MarkdownUsageLimitNotice = class _MarkdownUsageLimitNotice {
+  static limitNames = {
+    five_hour: "five-hour",
+    seven_day: "weekly",
+    seven_day_opus: "weekly Opus",
+    seven_day_sonnet: "weekly Sonnet",
+    seven_day_overage_included: "weekly",
+    overage: "extra-usage"
+  };
+  title = "Incomplete: Claude usage limit reached";
+  describe(limit) {
+    const reset = this.resetPhrase(limit);
+    return `the reviewer hit the Claude ${this.limitName(limit)} limit${reset === void 0 ? "" : `; it resets ${reset}`}`;
+  }
+  render(limit, runUrl) {
+    const reset = this.resetPhrase(limit);
+    return [
+      `The Claude subscription behind this review hit its ${this.limitName(limit)} limit before the reviewer could finish, so this pass reviewed nothing. Open findings below still stand.`,
+      "",
+      `**Resets:** ${reset ?? "unknown. Claude Code did not report a reset time"}`,
+      "",
+      runUrl === void 0 ? "**Rerun** the review workflow once the limit resets." : `[**Rerun the review**](${runUrl}) once the limit resets: open the run and choose **Re-run all jobs**.`
+    ];
+  }
+  limitName(limit) {
+    const name = limit.limitType === void 0 ? void 0 : _MarkdownUsageLimitNotice.limitNames[limit.limitType];
+    return name === void 0 ? "usage" : `${name} usage`;
+  }
+  resetPhrase(limit) {
+    if (limit.resetsAt !== void 0) return `${limit.resetsAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+    return limit.resetText;
+  }
+};
+var usageLimitNotice = new MarkdownUsageLimitNotice();
+
 // src/summary.ts
 var SUMMARY_BUDGET = 6e4;
 var OUTCOME_ALERT = {
@@ -507,7 +607,10 @@ function renderSummary(input) {
   const questions = blocking.filter((entry) => entry.record.finding.type === "clarify");
   const optional = open.filter((entry) => !entry.record.finding.blocking);
   const alert = OUTCOME_ALERT[input.outcome];
-  const reason = input.outcome === "INCOMPLETE" ? `${input.problems.length > 0 ? input.problems.map((problem) => `- ${problem}`).join("\n> ") : alert.fallback}
+  const problemList = input.problems.map((problem) => `- ${problem}`).join("\n> ");
+  const usageLimit = input.outcome === "INCOMPLETE" ? input.usageLimit : void 0;
+  const title = usageLimit === void 0 ? alert.title : usageLimitNotice.title;
+  const reason = usageLimit !== void 0 ? [...usageLimitNotice.render(usageLimit, input.runUrl), ...input.problems.length > 0 ? ["", "Also:", problemList] : []].join("\n> ") : input.outcome === "INCOMPLETE" ? `${input.problems.length > 0 ? problemList : alert.fallback}
 >
 > Re-run the review workflow after fixing the cause. Open findings below still stand.` : input.outcomeReason ?? alert.fallback;
   const head = [
@@ -515,7 +618,7 @@ function renderSummary(input) {
     "## flight-rules review",
     "",
     `> [!${alert.kind}]
-> **${alert.title}.** ${input.outcome === "INCOMPLETE" ? "\n> " : ""}${reason}`,
+> **${title}.** ${input.outcome === "INCOMPLETE" ? "\n> " : ""}${reason}`,
     "",
     `Reviewed \`${input.headSha.slice(0, 7)}\` in strict comprehensive mode \xB7 ${blocking.length} blocking \xB7 ${optional.length} optional${input.model ? ` \xB7 ${input.model}` : ""}${input.runUrl ? ` \xB7 [run](${input.runUrl})` : ""}`
   ];
@@ -624,9 +727,13 @@ async function main() {
   let records = recovered.records.map((entry) => entry.record);
   let added = [];
   let outcome = "INCOMPLETE";
+  let usageLimit;
   if (gathered.incompleteReason === "") {
     const execution = readStructuredOutput(input.EXECUTION_FILE);
-    if (!execution.ok) problems.push(execution.reason);
+    if (!execution.ok && execution.usageLimit !== void 0) {
+      usageLimit = execution.usageLimit;
+      log(`::warning::${usageLimitNotice.describe(usageLimit)}`);
+    } else if (!execution.ok) problems.push(execution.reason);
     else {
       try {
         const candidate = reviewContract.parse(execution.output);
@@ -676,7 +783,7 @@ async function main() {
   });
   problems.push(...result.problems);
   const published = result.records;
-  const finalOutcome = problems.length > 0 ? "INCOMPLETE" : outcome;
+  const finalOutcome = problems.length > 0 || usageLimit !== void 0 ? "INCOMPLETE" : outcome;
   const coverage = FlightRulesExtensionSchema.safeParse(review?.extensions?.flight_rules);
   const runUrl = input.GITHUB_RUN_ID ? `${input.GITHUB_SERVER_URL}/${repo}/actions/runs/${input.GITHUB_RUN_ID}` : void 0;
   const render = (shown) => renderSummary({
@@ -694,7 +801,8 @@ async function main() {
     coverage: coverage.success ? coverage.data : void 0,
     trustedRef: gathered.trustedRef || void 0,
     runUrl,
-    model: input.MODEL || void 0
+    model: input.MODEL || void 0,
+    usageLimit
   });
   let summaryId = recovered.summaryCommentId;
   const saveSummary = async (body) => {
