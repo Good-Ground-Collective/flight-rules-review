@@ -3,9 +3,9 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { LocalWorkspaceGit } from "#src/action-steps/services/context-gathering/workspace-git.js";
 import { MalformedDiffStatError, UnknownChangeStatusError } from "#src/pull-request/services/git-changes/git-change-set-errors.js";
 import { LocalGitChangeSet } from "#src/pull-request/services/git-changes/git-change-set.js";
+import { LocalWorkspaceGit } from "#src/pull-request/services/workspace-git/workspace-git.js";
 
 describe("LocalGitChangeSet", () => {
   let workspace: string;

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { WorkspaceHeadMismatchError } from "#src/action-steps/services/context-gathering/gather-errors.js";
 import { HistoricMissingCommitError } from "#src/action-steps/services/historic-gathering/historic-gather-errors.js";
 import { GitHistoricReviewContextGatherer } from "#src/action-steps/services/historic-gathering/historic-review-context-gatherer.js";
-import { RepositoryDist } from "#src/review/result/services/strict-mode/__tests__/fixtures/repository-dist.js";
+import { RepositoryDist } from "#src/review/__tests__/fixtures/repository-dist.js";
 
 describe("GitHistoricReviewContextGatherer", () => {
   const kitHome = new RepositoryDist().path;
@@ -101,7 +101,7 @@ describe("GitHistoricReviewContextGatherer", () => {
     expect(contextJson("checks.json")).toMatchObject({
       head_sha: head,
       available: false,
-      note: expect.stringContaining("CI results are not collected when reviewing a recorded head"),
+      note: expect.stringContaining("CI results were not collected: this review covers a recorded head, not a live pull request."),
       check_runs: [],
     });
   });
@@ -132,6 +132,6 @@ describe("GitHistoricReviewContextGatherer", () => {
   it("names a base commit the workspace history lacks", () => {
     const missing = "f".repeat(40);
 
-    expect(() => gatherer({ baseSha: missing }).gather()).toThrow(new HistoricMissingCommitError({ sha: missing, role: "base" }));
+    expect(() => gatherer({ baseSha: missing }).gather()).toThrow(new HistoricMissingCommitError({ sha: missing }));
   });
 });

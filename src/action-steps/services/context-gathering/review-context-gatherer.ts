@@ -10,7 +10,6 @@ import { ReviewerContextFiles, type ContextFiles } from "#src/action-steps/servi
 import { ManualReviewRefusedError, MissingCommitError, WorkspaceHeadMismatchError } from "#src/action-steps/services/context-gathering/gather-errors.js";
 import { ThreadedPriorFindings } from "#src/action-steps/services/context-gathering/prior-findings.js";
 import { skipReasons } from "#src/action-steps/services/context-gathering/skip-reasons.js";
-import { LocalWorkspaceGit, type WorkspaceGit } from "#src/action-steps/services/context-gathering/workspace-git.js";
 import { JsonGatherStateFile, type GatherStateFile } from "#src/action-steps/services/gather-state/gather-state-file.js";
 import { jsonQuoter } from "#src/action-steps/services/json-quoting/json-quoter.js";
 import { reviewerPrompt } from "#src/action-steps/services/prompt-rendering/reviewer-prompt.js";
@@ -28,6 +27,7 @@ import type { GitHubUser, IssueComment } from "#src/pull-request/models/wire/pul
 import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import { GitReviewedChanges, type ReviewedChanges } from "#src/pull-request/services/reviewed-changes/reviewed-changes.js";
+import { LocalWorkspaceGit, type WorkspaceGit } from "#src/pull-request/services/workspace-git/workspace-git.js";
 import { FOLLOW_UP_MARKER } from "#src/review/publishing/models/follow-up-marker/follow-up-marker.js";
 import { stateRecovery } from "#src/review/state/services/recovery/state-recovery.js";
 import { strictMode } from "#src/review/result/services/strict-mode/strict-mode.js";

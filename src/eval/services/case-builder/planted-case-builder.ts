@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { LocalWorkspaceGit, type WorkspaceGit } from "#src/action-steps/services/context-gathering/workspace-git.js";
 import type { BuiltCase } from "#src/eval/models/built-case/built-case.js";
 import {
   BaseShaMismatchError,
@@ -14,6 +13,7 @@ import {
 } from "#src/eval/services/case-builder/case-builder-errors.js";
 import { DiffBuildChecks } from "#src/eval/services/case-builder/diff-build-checks.js";
 import type { CaseStore } from "#src/eval/services/case-store/case-store.js";
+import { LocalWorkspaceGit, type WorkspaceGit } from "#src/pull-request/services/workspace-git/workspace-git.js";
 
 export interface BuildOptions {
   /** Writes the rebuilt head into the case instead of requiring it to match the recorded one. */

@@ -48,6 +48,8 @@ export type ChecksFileContent = z.output<typeof ChecksFileSchema>;
 export interface ChecksFile {
   /** A load error yields an explicit "unavailable" file instead of stopping the review. */
   build(checks: HeadChecks | Error, sha: string, fetchedAt: string): ChecksFileContent;
+  /** CI was deliberately left out of the review; `reason` says why. */
+  notCollected(reason: string, sha: string, fetchedAt: string): ChecksFileContent;
 }
 
 /**
@@ -59,12 +61,20 @@ export class ReviewerChecksFile implements ChecksFile {
     return checks instanceof Error ? this.unavailable(checks, sha, fetchedAt) : this.available(checks, sha, fetchedAt);
   }
 
+  notCollected(reason: string, sha: string, fetchedAt: string): ChecksFileContent {
+    return this.unverified(`CI results were not collected: ${reason}.`, sha, fetchedAt);
+  }
+
   private unavailable(error: Error, sha: string, fetchedAt: string): ChecksFileContent {
+    return this.unverified(`CI state could not be fetched (${error.message}).`, sha, fetchedAt);
+  }
+
+  private unverified(cause: string, sha: string, fetchedAt: string): ChecksFileContent {
     return ChecksFileSchema.parse({
       headSha: sha,
       fetchedAt,
       available: false,
-      note: `CI state could not be fetched (${error.message}). Treat every CI outcome as unverified.`,
+      note: `${cause} Treat every CI outcome as unverified.`,
       pending: 0,
       checkRuns: [],
       commitStatus: { state: "unknown", statuses: [] },

@@ -1,7 +1,6 @@
 import type { EvalIssue } from "@good-ground-collective/flight-rules/review/eval";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LocalWorkspaceGit, type WorkspaceGit } from "#src/action-steps/services/context-gathering/workspace-git.js";
 import type { PlantedCase } from "#src/eval/schemas/planted-case/planted-case-schema.js";
 import {
   IssueAnchorOutsideDiffError,
@@ -10,6 +9,7 @@ import {
   IssuePathUntouchedByPatchError,
   PlantMarkerInPatchError,
 } from "#src/eval/services/case-builder/case-builder-errors.js";
+import { LocalWorkspaceGit, type WorkspaceGit } from "#src/pull-request/services/workspace-git/workspace-git.js";
 
 export interface BuildCheckRequest {
   plantedCase: PlantedCase;

@@ -231,29 +231,6 @@ var MissingCommitError = class extends Error {
   }
 };
 
-// src/action-steps/services/context-gathering/workspace-git.ts
-import { execFileSync } from "node:child_process";
-var LocalWorkspaceGitPropsSchema = external_exports.object({
-  cwd: external_exports.string().describe("The checked-out repository.")
-});
-var LocalWorkspaceGit = class {
-  props;
-  constructor(props) {
-    this.props = LocalWorkspaceGitPropsSchema.parse(props);
-  }
-  run(args) {
-    return execFileSync("git", args, { cwd: this.props.cwd, encoding: "utf8", maxBuffer: 2e8 }).trim();
-  }
-  hasCommit(sha) {
-    try {
-      this.run(["cat-file", "-e", `${sha}^{commit}`]);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-};
-
 // src/action-steps/services/prompt-rendering/reviewer-prompt.ts
 import { readFileSync } from "node:fs";
 import { join as join2 } from "node:path";
@@ -316,12 +293,18 @@ var ReviewerChecksFile = class {
   build(checks, sha, fetchedAt) {
     return checks instanceof Error ? this.unavailable(checks, sha, fetchedAt) : this.available(checks, sha, fetchedAt);
   }
+  notCollected(reason, sha, fetchedAt) {
+    return this.unverified(`CI results were not collected: ${reason}.`, sha, fetchedAt);
+  }
   unavailable(error, sha, fetchedAt) {
+    return this.unverified(`CI state could not be fetched (${error.message}).`, sha, fetchedAt);
+  }
+  unverified(cause, sha, fetchedAt) {
     return ChecksFileSchema.parse({
       headSha: sha,
       fetchedAt,
       available: false,
-      note: `CI state could not be fetched (${error.message}). Treat every CI outcome as unverified.`,
+      note: `${cause} Treat every CI outcome as unverified.`,
       pending: 0,
       checkRuns: [],
       commitStatus: { state: "unknown", statuses: [] }
@@ -357,13 +340,36 @@ var ReviewerChecksFile = class {
 };
 var checksFile = new ReviewerChecksFile();
 
+// src/pull-request/services/workspace-git/workspace-git.ts
+import { execFileSync } from "node:child_process";
+var LocalWorkspaceGitPropsSchema = external_exports.object({
+  cwd: external_exports.string().describe("The checked-out repository.")
+});
+var LocalWorkspaceGit = class {
+  props;
+  constructor(props) {
+    this.props = LocalWorkspaceGitPropsSchema.parse(props);
+  }
+  run(args) {
+    return execFileSync("git", args, { cwd: this.props.cwd, encoding: "utf8", maxBuffer: 2e8 }).trim();
+  }
+  hasCommit(sha) {
+    try {
+      this.run(["cat-file", "-e", `${sha}^{commit}`]);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+};
+
 export {
   GitChangeHistory,
   ReviewerContextFiles,
   ManualReviewRefusedError,
   WorkspaceHeadMismatchError,
   MissingCommitError,
-  LocalWorkspaceGit,
   reviewerPrompt,
-  checksFile
+  checksFile,
+  LocalWorkspaceGit
 };

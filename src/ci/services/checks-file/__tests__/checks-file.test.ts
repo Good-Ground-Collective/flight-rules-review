@@ -28,4 +28,11 @@ describe("ReviewerChecksFile", () => {
     expect(file).toMatchObject({ available: false, check_runs: [], commit_status: { state: "unknown" } });
     expect(file.note).toMatch(/could not be fetched \(403 Resource not accessible by integration\)/);
   });
+
+  it("states a deliberate omission as not collected rather than a failed fetch", () => {
+    const file = checksFile.notCollected("this review covers a recorded head", "abc", "now");
+
+    expect(file).toMatchObject({ head_sha: "abc", fetched_at: "now", available: false, check_runs: [], commit_status: { state: "unknown" } });
+    expect(file.note).toBe("CI results were not collected: this review covers a recorded head. Treat every CI outcome as unverified.");
+  });
 });
