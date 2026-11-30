@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FakeAuthorityClient } from "#src/authority/__tests__/fixtures/fake-authority-client.js";
-import { GitHubCommenterAuthorityResolver } from "#src/authority/services/commenters/commenter-authority-resolver.js";
+import { GitHubCommenterAuthorityResolver } from "#src/authority/services/commenter-authority-resolver/commenter-authority-resolver.js";
 import type { AuthorityPolicy } from "#src/authority/models/policy/authority-policy.js";
 import { GitHubError } from "#src/github/services/client/client-errors.js";
 
@@ -45,23 +45,21 @@ describe("GitHubCommenterAuthorityResolver", () => {
   });
 
   it("lets a writer decide through the permission API", async () => {
-    const client = new FakeAuthorityClient();
-    client.routes[permissionPath("ann%20b")] = { permission: "maintain" };
+    const client = new FakeAuthorityClient({ routes: { [permissionPath("ann%20b")]: { permission: "maintain" } } });
     const entry = await resolveOne(open, { id: 8, login: "ann b", type: "User" }, client);
     expect(entry).toMatchObject({ decides: true, basis: "independent repository maintain access (fallback)" });
     expect(client.gets).toEqual([permissionPath("ann%20b")]);
   });
 
   it("refuses a read-only user", async () => {
-    const client = new FakeAuthorityClient();
-    client.routes[permissionPath("ann")] = { permission: "read" };
+    const client = new FakeAuthorityClient({ routes: { [permissionPath("ann")]: { permission: "read" } } });
     const entry = await resolveOne(open, { id: 9, login: "ann", type: "User" }, client);
     expect(entry).toMatchObject({ decides: false, basis: "repository read access" });
   });
 
   it("refuses a user whose permission lookup fails", async () => {
-    const client = new FakeAuthorityClient();
-    client.routes[permissionPath("ann")] = new GitHubError({ status: 404, method: "GET", path: "x", detail: "missing" });
+    const missing = new GitHubError({ status: 404, method: "GET", path: "x", detail: "missing" });
+    const client = new FakeAuthorityClient({ routes: { [permissionPath("ann")]: missing } });
     const entry = await resolveOne(open, { id: 9, login: "ann", type: "User" }, client);
     expect(entry).toMatchObject({ decides: false, basis: "repository permission could not be read" });
   });

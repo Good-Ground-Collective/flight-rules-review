@@ -367,7 +367,7 @@ var LocalWorkspaceGit = class {
   }
 };
 
-// src/authority/services/commenters/commenter-authority-resolver.ts
+// src/authority/services/commenter-authority-resolver/commenter-authority-resolver.ts
 var GitHubCommenterAuthorityResolverPropsSchema = external_exports.object({
   client: external_exports.custom((value) => typeof value === "object" && value !== null),
   repo: external_exports.string().describe("The repository as owner/name."),
