@@ -2,6 +2,9 @@
   "name": "flight-rules-review",
   "private": true,
   "type": "module",
+  "imports": {
+    "#src/*.js": "./src/*.ts"
+  },
   "description": "Strict flight-rules code review for GitHub pull requests, run by Claude Code with a Claude OAuth token",
   "license": "MIT",
   "engines": {
