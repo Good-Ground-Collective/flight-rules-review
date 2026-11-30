@@ -5,7 +5,8 @@ import { FileReviewPolicy } from "@good-ground-collective/flight-rules/review";
 import { commenterAuthority, describePolicy, type AuthorityPolicy } from "./authority.js";
 import { checksFile, GitHubHeadChecks, type HeadChecks } from "./checks.js";
 import { FetchGitHubClient } from "#src/github/services/client/client.js";
-import { GatherInputSchema, parseDecisionOwners } from "./inputs.js";
+import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
+import { decisionOwnerParser } from "#src/config/services/decision-owners/decision-owner-parser.js";
 import { isHuman, loadSnapshot, type GitHubUser, type PullSnapshot } from "./pull-request.js";
 import { recoverState, type RecoveredState } from "./recover.js";
 import { quotableJson, reviewerSchema } from "./strict.js";
@@ -57,7 +58,7 @@ function skipReason(snapshot: PullSnapshot, repo: string, skipLabel: string, exp
 }
 
 async function main(): Promise<void> {
-  const input = GatherInputSchema.parse(process.env);
+  const input = new ProcessActionEnvironment().gatherInput();
   const repo = input.GITHUB_REPOSITORY;
   const client = new FetchGitHubClient({ token: input.GH_TOKEN, apiUrl: input.GITHUB_API_URL, graphqlUrl: input.GITHUB_GRAPHQL_URL });
   const contextDir = join(input.OUT_DIR, "context");
@@ -76,7 +77,7 @@ async function main(): Promise<void> {
   const pull = snapshot.pull;
   const headSha = pull.head.sha;
   const policy: AuthorityPolicy = {
-    owners: parseDecisionOwners(input.DECISION_OWNERS),
+    owners: decisionOwnerParser.parse(input.DECISION_OWNERS),
     requireMapping: input.REQUIRE_DECISION_MAPPING,
   };
   const recovered = recoverState(snapshot, [bot.id]);

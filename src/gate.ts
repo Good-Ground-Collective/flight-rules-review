@@ -1,5 +1,5 @@
 import type { ReviewOutcome } from "@good-ground-collective/flight-rules/review";
-import type { FailOn } from "./inputs.js";
+import type { FailOn } from "#src/config/schemas/action-inputs/action-input-schemas.js";
 
 /** Exit status for the review job, which a ruleset can require as a status check. */
 export function gateExitCode(outcome: ReviewOutcome, failOn: FailOn): number {

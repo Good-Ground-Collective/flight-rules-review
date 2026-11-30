@@ -7,7 +7,6 @@ import { commentableLines, hunkIndex, place } from "../src/diff.js";
 import { readStructuredOutput } from "../src/execution.js";
 import { gateExitCode } from "../src/gate.js";
 import type { GitHubClient } from "#src/github/services/client/client.js";
-import { parseDecisionOwners } from "../src/inputs.js";
 import { quotableJson, reviewerSchema, strictProblems } from "../src/strict.js";
 import { PATCH, snapshot } from "./fixtures.js";
 
@@ -28,15 +27,6 @@ describe("diff placement", () => {
   it("puts findings on removed files in the body", () => {
     const files = hunkIndex([{ filename: "gone.ts", status: "removed", additions: 0, deletions: 3, patch: PATCH }]);
     expect(place({ path: "gone.ts", line: 1 }, files)).toEqual({ kind: "body" });
-  });
-});
-
-describe("inputs", () => {
-  it("parses owner maps and login lists", () => {
-    expect(parseDecisionOwners("")).toEqual({});
-    expect(parseDecisionOwners("@alice, bob")).toEqual({ "*": ["alice", "bob"] });
-    expect(parseDecisionOwners('{"security owner":["carol"]}')).toEqual({ "security owner": ["carol"] });
-    expect(() => parseDecisionOwners('{"x":[]}')).toThrow();
   });
 });
 

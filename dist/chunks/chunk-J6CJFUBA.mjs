@@ -28546,18 +28546,9 @@ var FetchGitHubClient = class {
   }
 };
 
-// src/inputs.ts
+// src/config/schemas/action-inputs/action-input-schemas.ts
 var FailOnSchema = external_exports.enum(["not-approved", "incomplete", "never"]);
-var flag = external_exports.string().default("false").transform((value) => value.trim().toLowerCase() === "true");
-function parseDecisionOwners(raw) {
-  const text = raw.trim();
-  if (text === "") return {};
-  if (text.startsWith("{")) {
-    return external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)).min(1)).parse(JSON.parse(text));
-  }
-  const logins = text.split(/[\s,]+/).map((login) => login.replace(/^@/, "").trim()).filter((login) => login !== "");
-  return logins.length === 0 ? {} : { "*": logins };
-}
+var BooleanFlagSchema = external_exports.string().default("false").transform((value) => value.trim().toLowerCase() === "true");
 var BaseSchema = external_exports.object({
   GITHUB_REPOSITORY: external_exports.string().regex(/^[^/]+\/[^/]+$/),
   GH_TOKEN: external_exports.string().min(1),
@@ -28572,7 +28563,7 @@ var GatherInputSchema = BaseSchema.extend({
   WORKSPACE: external_exports.string().min(1),
   CONTEXT_PATH: external_exports.string().min(1).default("CODE-REVIEW.md"),
   DECISION_OWNERS: external_exports.string().default(""),
-  REQUIRE_DECISION_MAPPING: flag,
+  REQUIRE_DECISION_MAPPING: BooleanFlagSchema,
   SKIP_LABEL: external_exports.string().default(""),
   EVENT_NAME: external_exports.string().default(""),
   EXPECTED_HEAD_SHA: external_exports.string().default(""),
@@ -28582,18 +28573,35 @@ var GatherInputSchema = BaseSchema.extend({
   GITHUB_OUTPUT: external_exports.string().min(1)
 });
 var PostInputSchema = BaseSchema.extend({
-  REQUEST_CHANGES: flag,
-  APPROVE: flag,
+  REQUEST_CHANGES: BooleanFlagSchema,
+  APPROVE: BooleanFlagSchema,
   FAIL_ON: FailOnSchema.default("not-approved"),
   EXECUTION_FILE: external_exports.string().default(""),
   CLAUDE_OUTCOME: external_exports.string().default(""),
-  DRY_RUN: flag,
+  DRY_RUN: BooleanFlagSchema,
   GITHUB_STEP_SUMMARY: external_exports.string().default(""),
   GITHUB_SERVER_URL: external_exports.string().url().default("https://github.com"),
   GITHUB_RUN_ID: external_exports.string().default(""),
   GITHUB_OUTPUT: external_exports.string().default(""),
   MODEL: external_exports.string().default("")
 });
+
+// src/config/services/action-environment/action-environment.ts
+var ProcessActionEnvironmentPropsSchema = external_exports.object({
+  env: external_exports.record(external_exports.string(), external_exports.string().optional()).default(() => process.env).describe("The variables to read; defaults to the process environment.")
+});
+var ProcessActionEnvironment = class {
+  props;
+  constructor(props = {}) {
+    this.props = ProcessActionEnvironmentPropsSchema.parse(props);
+  }
+  gatherInput() {
+    return GatherInputSchema.parse(this.props.env);
+  }
+  postInput() {
+    return PostInputSchema.parse(this.props.env);
+  }
+};
 
 // src/pull-request.ts
 var THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!,$cursor:String){
@@ -28733,6 +28741,7 @@ function quotableJson(value) {
 }
 
 export {
+  external_exports,
   reviewContract,
   EvidenceReviewPlanner,
   JsonReviewCodec,
@@ -28746,9 +28755,7 @@ export {
   checksFile,
   GitHubError,
   FetchGitHubClient,
-  parseDecisionOwners,
-  GatherInputSchema,
-  PostInputSchema,
+  ProcessActionEnvironment,
   loadPull,
   loadSnapshot,
   isHuman,

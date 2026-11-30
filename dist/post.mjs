@@ -7,14 +7,14 @@ import {
   GitHubError,
   GitHubHeadChecks,
   JsonReviewCodec,
-  PostInputSchema,
+  ProcessActionEnvironment,
   SUMMARY_MARKER,
   checksGreen,
   loadPull,
   loadSnapshot,
   reviewContract,
   strictProblems
-} from "./chunks/chunk-DBLQDLWE.mjs";
+} from "./chunks/chunk-J6CJFUBA.mjs";
 
 // src/post.ts
 import { appendFileSync, readFileSync as readFileSync2 } from "node:fs";
@@ -552,7 +552,7 @@ function renderSummary(input) {
 
 // src/post.ts
 async function main() {
-  const input = PostInputSchema.parse(process.env);
+  const input = new ProcessActionEnvironment().postInput();
   const repo = input.GITHUB_REPOSITORY;
   const log = (line2) => console.log(line2);
   const client = new FetchGitHubClient({
