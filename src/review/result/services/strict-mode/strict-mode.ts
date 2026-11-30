@@ -12,8 +12,6 @@ export interface StrictMode {
    * Kept draft-07 because Claude Code validates structured output with Ajv.
    */
   reviewerSchema(kitHome: string): Record<string, unknown>;
-  /** JSON text safe inside a single-quoted shell-style argument: apostrophes become JSON escapes. */
-  quotableJson(value: unknown): string;
 }
 
 /**
@@ -37,10 +35,6 @@ export class FlightRulesStrictMode implements StrictMode {
       readFileSync(join(kitHome, "flight-rules", "contracts", "code-review", "review.v1.transport.schema.json"), "utf8"),
     );
     return this.extensions.withExtension(transport);
-  }
-
-  quotableJson(value: unknown): string {
-    return JSON.stringify(value).replaceAll("'", "\\u0027");
   }
 }
 

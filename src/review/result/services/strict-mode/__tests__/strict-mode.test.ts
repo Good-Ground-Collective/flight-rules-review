@@ -1,5 +1,5 @@
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { RepositoryDist } from "./fixtures/repository-dist.js";
 import { StrictCoverage } from "./fixtures/strict-coverage.js";
 import { strictMode } from "#src/review/result/services/strict-mode/strict-mode.js";
 
@@ -26,19 +26,17 @@ describe("FlightRulesStrictMode", () => {
     expect(strictMode.problems({ review: { review_complete: true, extensions: { flight_rules: withFiles } }, tierA: ["M-1", "M-2"], charters: ["coding-charter"] })).toEqual([]);
   });
 
-  it("builds a draft-07 reviewer schema that requires the extension and survives single quotes", () => {
-    const schema = strictMode.reviewerSchema(join(import.meta.dirname, "..", "..", "..", "..", "..", "..", "dist"));
+  it("builds a draft-07 reviewer schema that requires the extension", () => {
+    const schema = strictMode.reviewerSchema(new RepositoryDist().path);
     expect(schema.$schema).toBe("http://json-schema.org/draft-07/schema#");
     expect((schema.required as string[]).includes("extensions")).toBe(true);
     const extension = (schema.properties as any).extensions;
     expect(extension.required).toEqual(["flight_rules"]);
-    expect(extension.properties.flight_rules.properties.lint.properties.status.enum).toEqual(["absent"]);
-    expect(extension.properties.flight_rules.properties.charterCoverage.properties.mandates.items.properties.state.enum).toEqual(["reviewed", "waived", "not_applicable"]);
-    expect(extension.properties.flight_rules.$schema).toBeUndefined();
-    expect(extension.properties.flight_rules.properties.coverage.properties.files.type).toBe("array");
-    expect(extension.properties.flight_rules.required).not.toContain("coverage");
-    const text = strictMode.quotableJson({ description: "it's" });
-    expect(text).not.toContain("'");
-    expect(JSON.parse(text)).toEqual({ description: "it's" });
+    const flightRules = extension.properties.flight_rules;
+    expect(flightRules.properties.lint.properties.status.enum).toEqual(["absent"]);
+    expect(flightRules.properties.charterCoverage.properties.mandates.items.properties.state.enum).toEqual(["reviewed", "waived", "not_applicable"]);
+    expect(flightRules.$schema).toBeUndefined();
+    expect(flightRules.properties.coverage.properties.files.type).toBe("array");
+    expect(flightRules.required).not.toContain("coverage");
   });
 });
