@@ -12,7 +12,7 @@ import {
   decisionAuthority,
   external_exports,
   strictMode
-} from "./chunks/chunk-G3EVSBIB.mjs";
+} from "./chunks/chunk-H4FDTUDP.mjs";
 
 // src/action-steps/services/context-gathering/review-context-gatherer.ts
 import { mkdirSync, readFileSync } from "node:fs";
@@ -504,6 +504,46 @@ var TextDecisionOwnerParser = class {
 };
 var decisionOwnerParser = new TextDecisionOwnerParser();
 
+// src/pull-request/services/reviewed-changes/reviewed-changes.ts
+import { execFileSync as execFileSync2 } from "node:child_process";
+var GitReviewedChangesPropsSchema = external_exports.strictObject({
+  cwd: external_exports.string().min(1).describe("The checkout holding the reviewed and current heads.")
+});
+var ShaSchema = external_exports.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
+var GitReviewedChanges = class _GitReviewedChanges {
+  static maxGitOutputBytes = 2e8;
+  props;
+  constructor(props) {
+    this.props = GitReviewedChangesPropsSchema.parse(props);
+  }
+  diff(last, head) {
+    const lastSha = ShaSchema.safeParse(last);
+    const headSha = ShaSchema.safeParse(head);
+    if (!lastSha.success || !headSha.success) return null;
+    if (!this.succeeds(["cat-file", "-e", `${lastSha.data}^{commit}`])) return null;
+    if (!this.succeeds(["merge-base", "--is-ancestor", lastSha.data, headSha.data])) return null;
+    let text;
+    try {
+      text = this.run(["diff", "--src-prefix=a/", "--dst-prefix=b/", "--no-color", "--no-ext-diff", "-U0", "--find-renames", lastSha.data, headSha.data]);
+    } catch {
+      return null;
+    }
+    return text === "" || text.endsWith("\n") ? text : `${text}
+`;
+  }
+  run(args) {
+    return execFileSync2("git", args, { cwd: this.props.cwd, encoding: "utf8", maxBuffer: _GitReviewedChanges.maxGitOutputBytes, stdio: ["ignore", "pipe", "pipe"] });
+  }
+  succeeds(args) {
+    try {
+      this.run(args);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+};
+
 // src/review/state/services/recovery/state-recovery.ts
 var MarkerStateRecovery = class {
   codec = new JsonReviewCodec();
@@ -640,6 +680,7 @@ var ActionReviewContextGatherer = class {
       bot,
       contextDir,
       state: this.initialState(input, snapshot, bot),
+      reviewedChanges: new GitReviewedChanges({ cwd: input.WORKSPACE }),
       files: new ReviewerContextFiles({ directory: contextDir }),
       output: new GitHubStepOutput({ file: input.GITHUB_OUTPUT }),
       stateFile: new JsonGatherStateFile({ directory: input.OUT_DIR })
@@ -648,6 +689,7 @@ var ActionReviewContextGatherer = class {
       console.log(`Skipping review: ${run.state.skipReason}`);
       return this.finish(run);
     }
+    run.state.changesSinceReview = this.changesSinceReview(run);
     run.state.incompleteReason = this.incompleteReason(snapshot, input.MAX_CHANGED_LINES);
     if (run.state.incompleteReason !== "") return this.finish(run);
     await this.writeContext(run);
@@ -686,8 +728,15 @@ var ActionReviewContextGatherer = class {
       tierA: [],
       policy,
       recovered,
-      summaryUrl: summary?.html_url ?? pull.html_url
+      summaryUrl: summary?.html_url ?? pull.html_url,
+      changesSinceReview: null
     };
+  }
+  /** A head recorded by an INCOMPLETE pass is never trusted: the reviewer may not have run, so no code is known to have been seen. */
+  changesSinceReview(run) {
+    const last = run.state.recovered.state;
+    if (last === void 0 || last.outcome === "INCOMPLETE") return null;
+    return run.reviewedChanges.diff(last.sha, run.snapshot.pull.head.sha);
   }
   incompleteReason(snapshot, maxChangedLines) {
     const pull = snapshot.pull;

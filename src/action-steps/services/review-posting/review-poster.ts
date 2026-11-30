@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import { FlightRulesExtensionSchema } from "@good-ground-collective/flight-rules/review";
+import { FlightRulesExtensionSchema, UnifiedDiffChanges } from "@good-ground-collective/flight-rules/review";
 import type { ReviewOutcome } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
 import type { EvaluatedReview } from "#src/action-steps/models/evaluated-review/evaluated-review.js";
@@ -58,6 +58,11 @@ export class ActionReviewPoster implements ReviewPoster {
       console.error(`::error::${(error as Error).stack ?? String(error)}`);
       return 1;
     }
+  }
+
+  /** The lines changed since the last reviewed head, or `undefined` when that head was not trusted; consumed by the late-finding gate. */
+  changesSinceReview(gathered: GatherState): UnifiedDiffChanges | undefined {
+    return gathered.changesSinceReview === null ? undefined : UnifiedDiffChanges.parse(gathered.changesSinceReview);
   }
 
   private async post(input: PostInput): Promise<number> {

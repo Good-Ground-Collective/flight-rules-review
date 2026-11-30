@@ -7,6 +7,9 @@ import { FakeGitHubApi } from "#src/action-steps/__tests__/fixtures/fake-github-
 import { ActionReviewContextGatherer } from "#src/action-steps/services/context-gathering/review-context-gatherer.js";
 import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
+import { summaryRenderer } from "#src/review/publishing/services/summary/summary-renderer.js";
+import { SUMMARY_MARKER } from "#src/review/state/models/recovered-state/recovered-state.js";
+import { JsonReviewCodec, type ReviewOutcome } from "@good-ground-collective/flight-rules/review";
 
 describe("ActionReviewContextGatherer", () => {
   const botPath = "/users/app%5Bbot%5D";
@@ -132,5 +135,52 @@ describe("ActionReviewContextGatherer", () => {
 
     expect(code).toBe(1);
     expect(errors).toEqual([`::error::commit ${"f".repeat(40)} is missing from the checkout; check out with fetch-depth: 0`]);
+  });
+
+  describe("changes since the last review", () => {
+    const git = (...args: string[]): string =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: workspace, encoding: "utf8" }).trim();
+
+    const reviewedAt = (sha: string, outcome: ReviewOutcome): void => {
+      const index = new JsonReviewCodec().state(summaryRenderer.stateIndex({ headSha: sha, outcome, records: [], informational: [] }));
+      api.routes.set("/repos/o/r/issues/7/comments", [reviewFixtures.summaryComment(`${SUMMARY_MARKER}\n${index}`)]);
+    };
+
+    let reviewed = "";
+    let head = "";
+
+    beforeEach(() => {
+      git("init", "-q");
+      writeFileSync(join(workspace, "a.ts"), "1\n2\n3\n");
+      git("add", "-A");
+      git("commit", "-q", "-m", "first");
+      reviewed = git("rev-parse", "HEAD");
+      writeFileSync(join(workspace, "a.ts"), "1\n2\nthree\n");
+      git("commit", "-q", "-a", "-m", "second");
+      head = git("rev-parse", "HEAD");
+      serve({ head: { sha: head, ref: "feature", repo: { full_name: "o/r" } }, changed_files: 3001 });
+    });
+
+    it("saves null when nothing was recovered", async () => {
+      await gatherer().run();
+
+      expect(savedState()).toMatchObject({ changesSinceReview: null });
+    });
+
+    it("saves the diff from the last reviewed head when its pass completed", async () => {
+      reviewedAt(reviewed, "CHANGES_NEEDED");
+
+      await gatherer().run();
+
+      expect(savedState()).toMatchObject({ changesSinceReview: expect.stringContaining("+three") });
+    });
+
+    it("saves null when the last reviewed head came from an INCOMPLETE pass, even though it is an ancestor", async () => {
+      reviewedAt(reviewed, "INCOMPLETE");
+
+      await gatherer().run();
+
+      expect(savedState()).toMatchObject({ changesSinceReview: null });
+    });
   });
 });

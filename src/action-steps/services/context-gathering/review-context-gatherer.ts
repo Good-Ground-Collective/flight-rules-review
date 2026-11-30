@@ -24,6 +24,7 @@ import { decisionOwnerParser } from "#src/config/services/decision-owners/decisi
 import { FetchGitHubClient, type GitHubClient } from "#src/github/services/client/client.js";
 import type { GitHubUser, PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
 import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
+import { GitReviewedChanges, type ReviewedChanges } from "#src/pull-request/services/reviewed-changes/reviewed-changes.js";
 import { stateRecovery } from "#src/review/state/services/recovery/state-recovery.js";
 import { strictMode } from "#src/review/result/services/strict-mode/strict-mode.js";
 
@@ -34,6 +35,7 @@ interface GatherRun {
   bot: GitHubUser;
   contextDir: string;
   state: GatherState;
+  reviewedChanges: ReviewedChanges;
   files: ContextFiles;
   output: StepOutput;
   stateFile: GatherStateFile;
@@ -84,6 +86,7 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
       bot,
       contextDir,
       state: this.initialState(input, snapshot, bot),
+      reviewedChanges: new GitReviewedChanges({ cwd: input.WORKSPACE }),
       files: new ReviewerContextFiles({ directory: contextDir }),
       output: new GitHubStepOutput({ file: input.GITHUB_OUTPUT }),
       stateFile: new JsonGatherStateFile({ directory: input.OUT_DIR }),
@@ -93,6 +96,7 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
       console.log(`Skipping review: ${run.state.skipReason}`);
       return this.finish(run);
     }
+    run.state.changesSinceReview = this.changesSinceReview(run);
     run.state.incompleteReason = this.incompleteReason(snapshot, input.MAX_CHANGED_LINES);
     if (run.state.incompleteReason !== "") return this.finish(run);
 
@@ -136,7 +140,15 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
       policy,
       recovered,
       summaryUrl: summary?.html_url ?? pull.html_url,
+      changesSinceReview: null,
     };
+  }
+
+  /** A head recorded by an INCOMPLETE pass is never trusted: the reviewer may not have run, so no code is known to have been seen. */
+  private changesSinceReview(run: GatherRun): string | null {
+    const last = run.state.recovered.state;
+    if (last === undefined || last.outcome === "INCOMPLETE") return null;
+    return run.reviewedChanges.diff(last.sha, run.snapshot.pull.head.sha);
   }
 
   private incompleteReason(snapshot: PullSnapshot, maxChangedLines: number): string {

@@ -78,4 +78,12 @@ describe("ActionReviewPoster", () => {
     expect(logs).toEqual([`::notice::PR head moved from ${reviewFixtures.HEAD.slice(0, 7)} to ddddddd; discarding this stale pass`]);
     expect(api.requests).toEqual(["GET /repos/o/r/pulls/7"]);
   });
+
+  it("indexes the changes since the last review, and none when that head was not trusted", () => {
+    const changes = poster().changesSinceReview(gatherStates.state({ changesSinceReview: "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -3 +3 @@\n-3\n+three\n" }));
+
+    expect(changes?.touches("a.ts", 3)).toBe(true);
+    expect(changes?.touches("a.ts", 1)).toBe(false);
+    expect(poster().changesSinceReview(gatherStates.state({ changesSinceReview: null }))).toBeUndefined();
+  });
 });
