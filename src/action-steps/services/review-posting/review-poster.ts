@@ -13,12 +13,15 @@ import { GitHubHeadChecksSource } from "#src/ci/services/head-checks/head-checks
 import type { PostInput } from "#src/config/schemas/action-inputs/action-input-schemas.js";
 import type { ActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { FetchGitHubClient, type GitHubClient } from "#src/github/services/client/client.js";
+import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
 import { GitHubPullSnapshotSource, type PullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import type { PublishResult } from "#src/review/publishing/models/publish-input/publish-input.js";
+import { GitHubFollowUpComment, type FollowUpComment } from "#src/review/publishing/services/follow-up-comment/follow-up-comment.js";
 import { GitHubReviewPublisher, type ReviewPublisher } from "#src/review/publishing/services/publisher/review-publisher.js";
 import { summaryRenderer } from "#src/review/publishing/services/summary/summary-renderer.js";
 import { threadResolver } from "#src/review/publishing/services/thread-resolution/thread-resolver.js";
 import { reviewGate } from "#src/review/result/services/gate/review-gate.js";
+import { lateFindings } from "#src/review/result/services/late-findings/late-findings.js";
 
 interface PostRun {
   input: PostInput;
@@ -30,6 +33,16 @@ interface PostRun {
   client: GitHubClient;
   pulls: PullSnapshotSource;
   saver: SummarySaver;
+}
+
+interface FollowUpRun {
+  input: PostInput;
+  gathered: GatherState;
+  evaluated: EvaluatedReview;
+  snapshot: PullSnapshot;
+  client: GitHubClient;
+  repo: string;
+  log: (line: string) => void;
 }
 
 /** The last workflow step: publishes the review pass and decides whether the job fails. */
@@ -78,7 +91,14 @@ export class ActionReviewPoster implements ReviewPoster {
 
     const problems = [...gathered.recovered.problems];
     if (gathered.incompleteReason !== "") problems.push(gathered.incompleteReason);
-    const evaluated = await new TranscriptReviewEvaluator({ client, repo, pulls, log }).evaluate(gathered, input.EXECUTION_FILE);
+    const evaluated = await new TranscriptReviewEvaluator({
+      client,
+      repo,
+      pulls,
+      log,
+      lateFindings,
+      lateFindingThreshold: input.LATE_FINDING_THRESHOLD,
+    }).evaluate(gathered, input.EXECUTION_FILE, this.changesSinceReview(gathered));
     problems.push(...evaluated.problems);
 
     if (await this.headMoved(pulls, gathered, log)) return 0;
@@ -96,6 +116,7 @@ export class ActionReviewPoster implements ReviewPoster {
       summaryUrl: gathered.summaryUrl,
     });
     problems.push(...published.problems);
+    problems.push(...(await this.saveFollowUps({ input, gathered, evaluated, snapshot, client, repo, log })));
 
     const saver = new GitHubSummarySaver({ client, repo, prNumber: gathered.prNumber, summaryCommentId: gathered.recovered.summaryCommentId });
     const run: PostRun = { input, gathered, evaluated, published, problems, log, client, pulls, saver };
@@ -138,6 +159,26 @@ export class ActionReviewPoster implements ReviewPoster {
     if (current.head.sha === gathered.headSha) return false;
     log(`::notice::PR head moved from ${gathered.headSha.slice(0, 7)} to ${current.head.sha.slice(0, 7)}; discarding this stale pass`);
     return true;
+  }
+
+  /** Merges the deferred findings into the follow-up comment, writing only when the merged bundle differs; problems are returned, not thrown. */
+  private async saveFollowUps(run: FollowUpRun): Promise<string[]> {
+    const { input, gathered, evaluated, snapshot, log } = run;
+    if (evaluated.deferred.length === 0) return [];
+
+    const comment: FollowUpComment = new GitHubFollowUpComment({ client: run.client, repo: run.repo, botId: gathered.botId });
+    const existing = comment.read(snapshot);
+    if (existing.unreadable) return existing.problems;
+
+    const merge = lateFindings.merge(existing.bundle, evaluated.deferred);
+    if (!merge.changed) return [];
+    if (input.DRY_RUN) {
+      log(`::notice::dry run: would write the follow-up comment with ${evaluated.deferred.length} deferred finding(s): ${merge.fingerprints.join(", ")}`);
+      return [];
+    }
+
+    const saved = await comment.save(gathered.prNumber, existing.commentId, merge.bundle);
+    return saved.saved ? [] : [saved.problem];
   }
 
   private async saveSummary(run: PostRun, body: string): Promise<boolean> {

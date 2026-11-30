@@ -22,9 +22,10 @@ import type { GatherInput } from "#src/config/schemas/action-inputs/action-input
 import type { ActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { decisionOwnerParser } from "#src/config/services/decision-owners/decision-owner-parser.js";
 import { FetchGitHubClient, type GitHubClient } from "#src/github/services/client/client.js";
-import type { GitHubUser, PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { GitHubUser, IssueComment, PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
 import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import { GitReviewedChanges, type ReviewedChanges } from "#src/pull-request/services/reviewed-changes/reviewed-changes.js";
+import { FOLLOW_UP_MARKER } from "#src/review/publishing/models/follow-up-marker/follow-up-marker.js";
 import { stateRecovery } from "#src/review/state/services/recovery/state-recovery.js";
 import { strictMode } from "#src/review/result/services/strict-mode/strict-mode.js";
 
@@ -187,7 +188,7 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
     files.writePriorFindings(new ThreadedPriorFindings().build({ snapshot, recovered: state.recovered, directory, commitsSince }));
     files.writeConversation({
       issueComments: snapshot.issueComments
-        .filter((comment) => comment.id !== state.recovered.summaryCommentId)
+        .filter((comment) => comment.id !== state.recovered.summaryCommentId && !this.isFollowUpComment(comment, bot.id))
         .map((comment) => ({
           commentId: comment.id,
           url: comment.html_url,
@@ -220,6 +221,10 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
     });
     files.writeChecks(checksFile.build(await this.loadChecks(client, input, headSha), headSha, new Date().toISOString()));
     files.writeAuthority({ policyDescription: decisionAuthority.describePolicy(state.policy, pull.user.login), commenters: authority });
+  }
+
+  private isFollowUpComment(comment: IssueComment, botId: number): boolean {
+    return comment.user?.id === botId && (comment.body ?? "").trimStart().startsWith(FOLLOW_UP_MARKER);
   }
 
   private async verifyCheckout(git: WorkspaceGit, client: GitHubClient, run: GatherRun): Promise<string> {

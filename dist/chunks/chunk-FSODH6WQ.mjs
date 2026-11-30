@@ -27086,63 +27086,6 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
-// src/config/schemas/action-inputs/action-input-schemas.ts
-var FailOnSchema = external_exports.enum(["not-approved", "incomplete", "never"]);
-var BooleanFlagSchema = external_exports.string().default("false").transform((value) => value.trim().toLowerCase() === "true");
-var BaseSchema = external_exports.object({
-  GITHUB_REPOSITORY: external_exports.string().regex(/^[^/]+\/[^/]+$/),
-  GH_TOKEN: external_exports.string().min(1),
-  GITHUB_API_URL: external_exports.string().url().default("https://api.github.com"),
-  GITHUB_GRAPHQL_URL: external_exports.string().url().default("https://api.github.com/graphql"),
-  PR_NUMBER: external_exports.coerce.number().int().positive(),
-  APP_SLUG: external_exports.string().min(1),
-  KIT_HOME: external_exports.string().min(1),
-  OUT_DIR: external_exports.string().min(1)
-});
-var GatherInputSchema = BaseSchema.extend({
-  WORKSPACE: external_exports.string().min(1),
-  CONTEXT_PATH: external_exports.string().min(1).default("CODE-REVIEW.md"),
-  DECISION_OWNERS: external_exports.string().default(""),
-  REQUIRE_DECISION_MAPPING: BooleanFlagSchema,
-  SKIP_LABEL: external_exports.string().default(""),
-  EVENT_NAME: external_exports.string().default(""),
-  EXPECTED_HEAD_SHA: external_exports.string().default(""),
-  SENDER_LOGIN: external_exports.string().default(""),
-  MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4),
-  GITHUB_RUN_ID: external_exports.string().default(""),
-  GITHUB_OUTPUT: external_exports.string().min(1)
-});
-var PostInputSchema = BaseSchema.extend({
-  REQUEST_CHANGES: BooleanFlagSchema,
-  APPROVE: BooleanFlagSchema,
-  FAIL_ON: FailOnSchema.default("not-approved"),
-  EXECUTION_FILE: external_exports.string().default(""),
-  CLAUDE_OUTCOME: external_exports.string().default(""),
-  DRY_RUN: BooleanFlagSchema,
-  GITHUB_STEP_SUMMARY: external_exports.string().default(""),
-  GITHUB_SERVER_URL: external_exports.string().url().default("https://github.com"),
-  GITHUB_RUN_ID: external_exports.string().default(""),
-  GITHUB_OUTPUT: external_exports.string().default(""),
-  MODEL: external_exports.string().default("")
-});
-
-// src/config/services/action-environment/action-environment.ts
-var ProcessActionEnvironmentPropsSchema = external_exports.object({
-  env: external_exports.record(external_exports.string(), external_exports.string().optional()).default(() => process.env).describe("The variables to read; defaults to the process environment.")
-});
-var ProcessActionEnvironment = class {
-  props;
-  constructor(props = {}) {
-    this.props = ProcessActionEnvironmentPropsSchema.parse(props);
-  }
-  gatherInput() {
-    return GatherInputSchema.parse(this.props.env);
-  }
-  postInput() {
-    return PostInputSchema.parse(this.props.env);
-  }
-};
-
 // node_modules/@good-ground-collective/flight-rules/dist/review.js
 import { randomBytes } from "node:crypto";
 import { createHash } from "node:crypto";
@@ -27157,6 +27100,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { createHash as createHash3 } from "node:crypto";
 var reviewContractVersion = 1;
 var reviewSchemaRevision = 1;
 var ReviewOutcomeSchema = external_exports.enum(["APPROVED", "CHANGES_NEEDED", "ESCALATE", "INCOMPLETE"]);
@@ -28498,6 +28442,28 @@ var VerdictSchema = external_exports.strictObject({
     path: ["reason"]
   }
 );
+var LateFindingGate = class _LateFindingGate {
+  classify(finding, options) {
+    const parsed = NewFindingSchema.parse(finding);
+    const threshold = SeveritySchema.parse(options.threshold ?? "critical");
+    if (options.changes === void 0 || parsed.line <= 0) {
+      return "post";
+    }
+    if (options.changes.touches(parsed.path, parsed.line, parsed.start_line)) {
+      return "post";
+    }
+    if ("severity" in parsed && _LateFindingGate.RANK[parsed.severity] >= _LateFindingGate.RANK[threshold]) {
+      return "post";
+    }
+    return "defer";
+  }
+  static RANK = {
+    critical: 3,
+    major: 2,
+    minor: 1,
+    trivial: 0
+  };
+};
 var FollowUpEntrySchema = external_exports.strictObject({
   fingerprint: external_exports.string().regex(/^[a-f0-9]{16}$/).describe("Stable across passes for the same path, category and subject."),
   path: ReviewPathSchema,
@@ -28514,6 +28480,108 @@ var FollowUpBundleSchema = external_exports.strictObject({
   version: external_exports.literal(1),
   entries: external_exports.array(FollowUpEntrySchema)
 });
+var FollowUpBundles = class {
+  fingerprint(finding) {
+    const parsed = NewFindingSchema.parse(finding);
+    const subject = parsed.subject.trim().toLowerCase().replace(/\s+/g, " ");
+    return createHash3("sha256").update(`${parsed.path}|${parsed.category ?? ""}|${subject}`).digest("hex").slice(0, 16);
+  }
+  entry(finding) {
+    const parsed = NewFindingSchema.parse(finding);
+    return FollowUpEntrySchema.parse({
+      fingerprint: this.fingerprint(parsed),
+      path: parsed.path,
+      ...parsed.start_line === void 0 ? {} : { start_line: parsed.start_line },
+      line: parsed.line,
+      ..."severity" in parsed ? { severity: parsed.severity } : {},
+      ...parsed.category === void 0 ? {} : { category: parsed.category },
+      subject: parsed.subject,
+      details: parsed.details ?? parsed.discussion
+    });
+  }
+  merge(existing, incoming) {
+    const bundle = FollowUpBundleSchema.parse(existing);
+    const entries = new Map(
+      bundle.entries.map((entry) => [entry.fingerprint, entry])
+    );
+    for (const fresh of external_exports.array(FollowUpEntrySchema).parse(incoming)) {
+      const seen = entries.get(fresh.fingerprint);
+      if (seen === void 0) {
+        entries.set(fresh.fingerprint, fresh);
+        continue;
+      }
+      entries.set(fresh.fingerprint, {
+        fingerprint: seen.fingerprint,
+        path: seen.path,
+        line: fresh.line,
+        ...fresh.start_line === void 0 ? {} : { start_line: fresh.start_line },
+        ...fresh.severity === void 0 ? {} : { severity: fresh.severity },
+        ...seen.category === void 0 ? {} : { category: seen.category },
+        subject: seen.subject,
+        ...seen.details === void 0 ? {} : { details: seen.details }
+      });
+    }
+    return { version: 1, entries: [...entries.values()] };
+  }
+};
+
+// src/config/schemas/action-inputs/action-input-schemas.ts
+var FailOnSchema = external_exports.enum(["not-approved", "incomplete", "never"]);
+var BooleanFlagSchema = external_exports.string().default("false").transform((value) => value.trim().toLowerCase() === "true");
+var BaseSchema = external_exports.object({
+  GITHUB_REPOSITORY: external_exports.string().regex(/^[^/]+\/[^/]+$/),
+  GH_TOKEN: external_exports.string().min(1),
+  GITHUB_API_URL: external_exports.string().url().default("https://api.github.com"),
+  GITHUB_GRAPHQL_URL: external_exports.string().url().default("https://api.github.com/graphql"),
+  PR_NUMBER: external_exports.coerce.number().int().positive(),
+  APP_SLUG: external_exports.string().min(1),
+  KIT_HOME: external_exports.string().min(1),
+  OUT_DIR: external_exports.string().min(1)
+});
+var GatherInputSchema = BaseSchema.extend({
+  WORKSPACE: external_exports.string().min(1),
+  CONTEXT_PATH: external_exports.string().min(1).default("CODE-REVIEW.md"),
+  DECISION_OWNERS: external_exports.string().default(""),
+  REQUIRE_DECISION_MAPPING: BooleanFlagSchema,
+  SKIP_LABEL: external_exports.string().default(""),
+  EVENT_NAME: external_exports.string().default(""),
+  EXPECTED_HEAD_SHA: external_exports.string().default(""),
+  SENDER_LOGIN: external_exports.string().default(""),
+  MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4),
+  GITHUB_RUN_ID: external_exports.string().default(""),
+  GITHUB_OUTPUT: external_exports.string().min(1)
+});
+var PostInputSchema = BaseSchema.extend({
+  REQUEST_CHANGES: BooleanFlagSchema,
+  APPROVE: BooleanFlagSchema,
+  FAIL_ON: FailOnSchema.default("not-approved"),
+  LATE_FINDING_THRESHOLD: SeveritySchema.default("critical"),
+  EXECUTION_FILE: external_exports.string().default(""),
+  CLAUDE_OUTCOME: external_exports.string().default(""),
+  DRY_RUN: BooleanFlagSchema,
+  GITHUB_STEP_SUMMARY: external_exports.string().default(""),
+  GITHUB_SERVER_URL: external_exports.string().url().default("https://github.com"),
+  GITHUB_RUN_ID: external_exports.string().default(""),
+  GITHUB_OUTPUT: external_exports.string().default(""),
+  MODEL: external_exports.string().default("")
+});
+
+// src/config/services/action-environment/action-environment.ts
+var ProcessActionEnvironmentPropsSchema = external_exports.object({
+  env: external_exports.record(external_exports.string(), external_exports.string().optional()).default(() => process.env).describe("The variables to read; defaults to the process environment.")
+});
+var ProcessActionEnvironment = class {
+  props;
+  constructor(props = {}) {
+    this.props = ProcessActionEnvironmentPropsSchema.parse(props);
+  }
+  gatherInput() {
+    return GatherInputSchema.parse(this.props.env);
+  }
+  postInput() {
+    return PostInputSchema.parse(this.props.env);
+  }
+};
 
 // src/action-steps/services/gather-state/gather-state-file.ts
 import { readFileSync as readFileSync3, writeFileSync } from "node:fs";
@@ -28877,6 +28945,9 @@ var GitHubPullSnapshotSource = class _GitHubPullSnapshotSource {
   }
 };
 
+// src/review/publishing/models/follow-up-marker/follow-up-marker.ts
+var FOLLOW_UP_MARKER = "<!-- flight-rules-review:potential-follow-up-issue -->";
+
 // src/review/result/services/strict-mode/strict-mode.ts
 import { readFileSync as readFileSync4 } from "node:fs";
 import { join as join4 } from "node:path";
@@ -28905,6 +28976,7 @@ var SUMMARY_MARKER = "<!-- flight-rules-review:summary -->";
 
 export {
   external_exports,
+  SeveritySchema,
   reviewContract,
   EvidenceReviewPlanner,
   JsonReviewCodec,
@@ -28912,6 +28984,9 @@ export {
   GitHubReviewVerifier,
   UnifiedDiffChanges,
   FlightRulesExtensionSchema,
+  LateFindingGate,
+  FollowUpBundleSchema,
+  FollowUpBundles,
   JsonGatherStateFile,
   GitHubStepOutput,
   decisionAuthority,
@@ -28920,6 +28995,7 @@ export {
   GitHubError,
   FetchGitHubClient,
   GitHubPullSnapshotSource,
+  FOLLOW_UP_MARKER,
   SUMMARY_MARKER,
   strictMode,
   ProcessActionEnvironment

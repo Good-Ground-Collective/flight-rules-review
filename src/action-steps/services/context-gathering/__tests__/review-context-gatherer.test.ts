@@ -8,6 +8,7 @@ import { ActionReviewContextGatherer } from "#src/action-steps/services/context-
 import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
 import { summaryRenderer } from "#src/review/publishing/services/summary/summary-renderer.js";
+import { GitHubFollowUpComment } from "#src/review/publishing/services/follow-up-comment/follow-up-comment.js";
 import { SUMMARY_MARKER } from "#src/review/state/models/recovered-state/recovered-state.js";
 import { JsonReviewCodec, type ReviewOutcome } from "@good-ground-collective/flight-rules/review";
 
@@ -181,6 +182,36 @@ describe("ActionReviewContextGatherer", () => {
       await gatherer().run();
 
       expect(savedState()).toMatchObject({ changesSinceReview: null });
+    });
+  });
+
+  describe("the reviewer's view of the conversation", () => {
+    const git = (...args: string[]): string =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: workspace, encoding: "utf8" }).trim();
+
+    const conversation = (): { issue_comments: { comment_id: number }[] } =>
+      JSON.parse(readFileSync(join(outDir, "context", "conversation.json"), "utf8")) as { issue_comments: { comment_id: number }[] };
+
+    it("leaves out the follow-up comment the App wrote, but keeps a lookalike from anyone else", async () => {
+      writeFileSync(join(workspace, "a.ts"), "1\n");
+      git("init", "-q");
+      git("add", "-A");
+      git("commit", "-q", "-m", "first");
+      const head = git("rev-parse", "HEAD");
+      serve({ head: { sha: head, ref: "feature", repo: { full_name: "o/r" } }, base: { sha: head, ref: "main", repo: { full_name: "o/r", default_branch: "main" } }, changed_files: 1 });
+      const body = `${GitHubFollowUpComment.marker}\nlater`;
+      api.routes.set("/repos/o/r/issues/7/comments", [
+        reviewFixtures.followUpComment(31, body),
+        reviewFixtures.followUpComment(32, body, reviewFixtures.AUTHOR),
+        { ...reviewFixtures.followUpComment(33, "a human note", reviewFixtures.AUTHOR) },
+      ]);
+      api.routes.set("/repos/o/r/branches/main", { commit: { sha: head } });
+
+      const code = await gatherer({ KIT_HOME: join(import.meta.dirname, "..", "..", "..", "..", "..", "dist") }).run();
+
+      expect(errors).toEqual([]);
+      expect(code).toBe(0);
+      expect(conversation().issue_comments.map((comment) => comment.comment_id)).toEqual([32, 33]);
     });
   });
 });

@@ -1,5 +1,6 @@
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
+  FOLLOW_UP_MARKER,
   FetchGitHubClient,
   FileReviewPolicy,
   GitHubHeadChecksSource,
@@ -12,7 +13,7 @@ import {
   decisionAuthority,
   external_exports,
   strictMode
-} from "./chunks/chunk-H4FDTUDP.mjs";
+} from "./chunks/chunk-FSODH6WQ.mjs";
 
 // src/action-steps/services/context-gathering/review-context-gatherer.ts
 import { mkdirSync, readFileSync } from "node:fs";
@@ -769,7 +770,7 @@ var ActionReviewContextGatherer = class {
     const commitsSince = await new GitHubCommitsSince({ client, repo }).describe(state.recovered.state?.sha, headSha);
     files.writePriorFindings(new ThreadedPriorFindings().build({ snapshot, recovered: state.recovered, directory, commitsSince }));
     files.writeConversation({
-      issueComments: snapshot.issueComments.filter((comment) => comment.id !== state.recovered.summaryCommentId).map((comment) => ({
+      issueComments: snapshot.issueComments.filter((comment) => comment.id !== state.recovered.summaryCommentId && !this.isFollowUpComment(comment, bot.id)).map((comment) => ({
         commentId: comment.id,
         url: comment.html_url,
         createdAt: comment.created_at,
@@ -799,6 +800,9 @@ var ActionReviewContextGatherer = class {
     });
     files.writeChecks(checksFile.build(await this.loadChecks(client, input, headSha), headSha, (/* @__PURE__ */ new Date()).toISOString()));
     files.writeAuthority({ policyDescription: decisionAuthority.describePolicy(state.policy, pull.user.login), commenters: authority });
+  }
+  isFollowUpComment(comment, botId) {
+    return comment.user?.id === botId && (comment.body ?? "").trimStart().startsWith(FOLLOW_UP_MARKER);
   }
   async verifyCheckout(git, client, run) {
     const pull = run.snapshot.pull;
