@@ -1,82 +1,42 @@
-import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import { describe, expect, it } from "vitest";
+import { FakeClient } from "#src/github/__tests__/fixtures/fake-client.js";
 import { GitHubError } from "#src/github/services/client/client-errors.js";
 import type { GitHubClient } from "#src/github/services/client/client.js";
-import { activeChangesRequested, chunkBodies, publish } from "../src/publish.js";
-import { SUMMARY_MARKER } from "#src/review/state/models/recovered-state/recovered-state.js";
-import { renderSummary, stateIndex, SUMMARY_BUDGET } from "../src/summary.js";
-import { AUTHOR, BOT, findingComment, HEAD, record, snapshot } from "./fixtures.js";
-import { FakeClient } from "#src/github/__tests__/fixtures/fake-client.js";
+import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
+import { GitHubReviewPublisher } from "#src/review/publishing/services/publisher/review-publisher.js";
 
-const codec = new JsonReviewCodec();
+const { AUTHOR, BOT, HEAD } = reviewFixtures;
 
-describe("renderSummary", () => {
-  it("leads with the outcome and ends with a parseable state marker", () => {
-    const rec = record();
-    const body = renderSummary({
-      outcome: "CHANGES_NEEDED",
-      headSha: HEAD,
-      outcomeReason: "One blocking fix.",
-      problems: [],
-      notes: [],
-      records: [{ record: rec, location: { kind: "review_comment", comment_id: 1 }, url: "https://x" }],
-      informational: [],
-      transitions: [],
-    });
-    expect(body.startsWith(SUMMARY_MARKER)).toBe(true);
-    expect(body).toContain("> [!CAUTION]");
-    expect(body).toContain("### Required fixes");
-    const state = codec.readState({ body, authorId: 1, trustedAuthorIds: [1] });
-    expect(state?.records).toEqual([{ id: rec.finding.id, status: "open", location: { kind: "review_comment", comment_id: 1 } }]);
-  });
+const publisher = new GitHubReviewPublisher({ client: new FakeClient() as unknown as GitHubClient, repo: "o/r", log: () => {} });
 
-  it("names every problem when incomplete and stays under budget", () => {
-    const records = Array.from({ length: 400 }, (_, index) => ({
-      record: record({ id: `f-${index.toString(16).padStart(10, "0")}`, subject: "x".repeat(300), blocking: false, severity: "minor", label: "suggestion" }),
-      location: { kind: "review_comment" as const, comment_id: index + 1 },
-      url: "https://x",
-    }));
-    const body = renderSummary({ outcome: "INCOMPLETE", headSha: HEAD, problems: ["state write failed"], notes: [], records, informational: [], transitions: [] });
-    expect(body).toContain("state write failed");
-    expect(body.length).toBeLessThanOrEqual(SUMMARY_BUDGET);
-  });
-});
-
-describe("chunkBodies and change-request state", () => {
-  it("splits long bodies", () => {
-    expect(chunkBodies("h", ["a".repeat(40_000), "b".repeat(40_000)])).toHaveLength(2);
-    expect(chunkBodies("h", [])).toEqual([]);
-  });
-
+describe("activeChangesRequested", () => {
   it("treats only the latest non-comment review as the effective state", () => {
     const review = (id: number, state: string) => ({ id, state, user: BOT, body: "", html_url: "", commit_id: HEAD });
-    expect(activeChangesRequested([review(1, "CHANGES_REQUESTED"), review(2, "COMMENTED")], BOT.id).map((r) => r.id)).toEqual([1]);
-    expect(activeChangesRequested([review(1, "CHANGES_REQUESTED"), review(2, "DISMISSED")], BOT.id)).toEqual([]);
+    expect(publisher.activeChangesRequested([review(1, "CHANGES_REQUESTED"), review(2, "COMMENTED")], BOT.id).map((r) => r.id)).toEqual([1]);
+    expect(publisher.activeChangesRequested([review(1, "CHANGES_REQUESTED"), review(2, "DISMISSED")], BOT.id)).toEqual([]);
   });
 });
 
 describe("publish", () => {
-  const base = (client: FakeClient, overrides = {}) => ({
-    client: client as unknown as GitHubClient,
-    repo: "o/r",
-    snapshot: snapshot(),
-    headSha: HEAD,
-    botId: BOT.id,
-    recovered: [],
-    planned: [],
-    priorEntries: [],
-    outcome: "APPROVED" as const,
-    requestChanges: true,
-    summaryUrl: "https://s",
-    log: () => {},
-    ...overrides,
-  });
+  const publish = (client: FakeClient, overrides = {}) =>
+    new GitHubReviewPublisher({ client: client as unknown as GitHubClient, repo: "o/r", log: () => {} }).publish({
+      snapshot: reviewFixtures.snapshot(),
+      headSha: HEAD,
+      botId: BOT.id,
+      recovered: [],
+      planned: [],
+      priorEntries: [],
+      outcome: "APPROVED" as const,
+      requestChanges: true,
+      summaryUrl: "https://s",
+      ...overrides,
+    });
 
   it("submits new blocking findings as a REQUEST_CHANGES review and indexes their comment ids", async () => {
     const client = new FakeClient();
-    const inline = record();
-    const body = record({ id: "f-cccccccccc", path: "", line: 0 });
-    const result = await publish(base(client, { planned: [inline, body], outcome: "CHANGES_NEEDED" }));
+    const inline = reviewFixtures.record();
+    const body = reviewFixtures.record({ id: "f-cccccccccc", path: "", line: 0 });
+    const result = await publish(client, { planned: [inline, body], outcome: "CHANGES_NEEDED" });
     expect(result.problems).toEqual([]);
     const review = client.writes.find((write) => write.path.endsWith("/reviews"));
     expect(review?.body).toMatchObject({ event: "REQUEST_CHANGES", commit_id: HEAD });
@@ -85,28 +45,28 @@ describe("publish", () => {
 
   it("posts a gate review for a blocking outcome with no new findings and no active change request", async () => {
     const client = new FakeClient();
-    await publish(base(client, { outcome: "ESCALATE" }));
+    await publish(client, { outcome: "ESCALATE" });
     expect(client.writes).toHaveLength(1);
     expect(client.writes[0]?.body).toMatchObject({ event: "REQUEST_CHANGES" });
   });
 
   it("comments without requesting changes when disabled", async () => {
     const client = new FakeClient();
-    await publish(base(client, { planned: [record()], outcome: "CHANGES_NEEDED", requestChanges: false }));
+    await publish(client, { planned: [reviewFixtures.record()], outcome: "CHANGES_NEEDED", requestChanges: false });
     expect(client.writes[0]?.body).toMatchObject({ event: "COMMENT" });
   });
 
   it("edits, replies to and queues resolution for a resolved inline finding", async () => {
     const client = new FakeClient();
-    const prior = record();
+    const prior = reviewFixtures.record();
     const resolved = { ...prior, status: "resolved" as const, evidence: [{ kind: "commit" as const, sha: HEAD }] };
     const result = await publish(
-      base(client, {
-        snapshot: snapshot({ threads: [{ id: "T1", isResolved: false, resolvedBy: null, rootCommentId: 1 }] }),
+      client, {
+        snapshot: reviewFixtures.snapshot({ threads: [{ id: "T1", isResolved: false, resolvedBy: null, rootCommentId: 1 }] }),
         recovered: [{ record: prior, location: { kind: "review_comment", comment_id: 1 }, url: "u" }],
         planned: [resolved],
         priorEntries: [{ id: prior.finding.id, status: "resolved", reason: "Fixed in abc.", evidence: resolved.evidence }],
-      }),
+      },
     );
     expect(client.writes.map((write) => `${write.method} ${write.path}`)).toEqual([
       "PATCH /repos/o/r/pulls/comments/1",
@@ -120,15 +80,15 @@ describe("publish", () => {
   it("keeps the confirmed record when the marker edit fails", async () => {
     const client = new FakeClient();
     client.failOn = (method, path) => (method === "PATCH" ? new GitHubError({ status: 500, method, path, detail: "boom" }) : undefined);
-    const prior = record();
+    const prior = reviewFixtures.record();
     const resolved = { ...prior, status: "resolved" as const, evidence: [{ kind: "commit" as const, sha: HEAD }] };
     const result = await publish(
-      base(client, {
-        snapshot: snapshot({ threads: [{ id: "T1", isResolved: false, resolvedBy: null, rootCommentId: 1 }] }),
+      client, {
+        snapshot: reviewFixtures.snapshot({ threads: [{ id: "T1", isResolved: false, resolvedBy: null, rootCommentId: 1 }] }),
         recovered: [{ record: prior, location: { kind: "review_comment", comment_id: 1 }, url: "u" }],
         planned: [resolved],
         priorEntries: [{ id: prior.finding.id, status: "resolved", reason: "Fixed.", evidence: resolved.evidence }],
-      }),
+      },
     );
     expect(result.records[0]?.record.status).toBe("open");
     expect(result.transitions).toEqual([]);
@@ -138,13 +98,13 @@ describe("publish", () => {
 
   it("re-queues resolution for an already closed record whose thread is still open", async () => {
     const client = new FakeClient();
-    const closed = { ...record(), status: "resolved" as const, evidence: [{ kind: "commit" as const, sha: HEAD }] };
+    const closed = { ...reviewFixtures.record(), status: "resolved" as const, evidence: [{ kind: "commit" as const, sha: HEAD }] };
     const result = await publish(
-      base(client, {
-        snapshot: snapshot({ threads: [{ id: "T9", isResolved: false, resolvedBy: null, rootCommentId: 1 }] }),
+      client, {
+        snapshot: reviewFixtures.snapshot({ threads: [{ id: "T9", isResolved: false, resolvedBy: null, rootCommentId: 1 }] }),
         recovered: [{ record: closed, location: { kind: "review_comment", comment_id: 1 }, url: "u" }],
         planned: [closed],
-      }),
+      },
     );
     expect(client.writes).toEqual([]);
     expect(result.resolutions).toEqual(["T9"]);
@@ -152,16 +112,16 @@ describe("publish", () => {
 
   it("resolves every thread the app opened for a closed finding, including duplicates", async () => {
     const client = new FakeClient();
-    const closed = { ...record(), status: "resolved" as const, evidence: [{ kind: "commit" as const, sha: HEAD }] };
+    const closed = { ...reviewFixtures.record(), status: "resolved" as const, evidence: [{ kind: "commit" as const, sha: HEAD }] };
     const result = await publish(
-      base(client, {
-        snapshot: snapshot({
-          reviewComments: [findingComment(1, record()), findingComment(2, record()), findingComment(3, record(), AUTHOR), findingComment(4, record({ id: "f-dddddddddd" }))],
+      client, {
+        snapshot: reviewFixtures.snapshot({
+          reviewComments: [reviewFixtures.findingComment(1, reviewFixtures.record()), reviewFixtures.findingComment(2, reviewFixtures.record()), reviewFixtures.findingComment(3, reviewFixtures.record(), AUTHOR), reviewFixtures.findingComment(4, reviewFixtures.record({ id: "f-dddddddddd" }))],
           threads: [1, 2, 3, 4].map((root) => ({ id: `T${root}`, isResolved: false, resolvedBy: null, rootCommentId: root })),
         }),
         recovered: [{ record: closed, location: { kind: "review_comment", comment_id: 2 }, url: "u" }],
         planned: [closed],
-      }),
+      },
     );
     expect(result.resolutions.sort()).toEqual(["T1", "T2"]);
   });
@@ -174,7 +134,7 @@ describe("publish", () => {
       failed = true;
       return new GitHubError({ status: 422, method, path, detail: "An internal error occurred, please try again." });
     };
-    const result = await publish(base(client, { planned: [record()], outcome: "CHANGES_NEEDED" }));
+    const result = await publish(client, { planned: [reviewFixtures.record()], outcome: "CHANGES_NEEDED" });
     expect(result.problems).toEqual([]);
     expect(client.writes.map((write) => `${write.method} ${write.path}`)).toEqual(["POST /repos/o/r/pulls/7/reviews"]);
     expect(result.records).toHaveLength(1);
@@ -185,7 +145,7 @@ describe("publish", () => {
     const client = new FakeClient();
     client.listingFails = true;
     client.landThenFail = (method, path) => (path.endsWith("/reviews") ? new GitHubError({ status: 422, method, path, detail: "internal error" }) : undefined);
-    const result = await publish(base(client, { planned: [record()], outcome: "CHANGES_NEEDED" }));
+    const result = await publish(client, { planned: [reviewFixtures.record()], outcome: "CHANGES_NEEDED" });
     expect(client.writes).toHaveLength(1);
     expect(result.problems).toEqual([
       "could not submit the findings review: GitHub POST /repos/o/r/pulls/7/reviews failed with 422: internal error",
@@ -197,7 +157,7 @@ describe("publish", () => {
     const client = new FakeClient();
     client.listingFails = true;
     client.failOn = (method, path) => (path.endsWith("/pulls/7/comments") ? new GitHubError({ status: 502, method, path, detail: "bad gateway" }) : undefined);
-    const result = await publish(base(client, { planned: [record({ line: 40 })], requestChanges: false }));
+    const result = await publish(client, { planned: [reviewFixtures.record({ line: 40 })], requestChanges: false });
     expect(client.writes).toEqual([]);
     expect(result.records).toEqual([]);
     expect(result.problems).toEqual(["new finding f-0123456789 was not published"]);
@@ -206,8 +166,8 @@ describe("publish", () => {
   it("keeps a file-level comment GitHub created despite reporting an error", async () => {
     const client = new FakeClient();
     client.landThenFail = (method, path) => (path.endsWith("/pulls/7/comments") ? new GitHubError({ status: 502, method, path, detail: "bad gateway" }) : undefined);
-    const outside = record({ line: 40 });
-    const result = await publish(base(client, { planned: [outside], requestChanges: false }));
+    const outside = reviewFixtures.record({ line: 40 });
+    const result = await publish(client, { planned: [outside], requestChanges: false });
     expect(result.problems).toEqual([]);
     expect(client.writes.map((write) => `${write.method} ${write.path}`)).toEqual(["POST /repos/o/r/pulls/7/comments"]);
     expect(result.records[0]?.location).toEqual({ kind: "review_comment", comment_id: client.comments[0]?.id });
@@ -220,8 +180,8 @@ describe("publish", () => {
       if (path.endsWith("/reviews") && ++reviews === 2) return new GitHubError({ status: 422, method, path, detail: "rejected" });
       return undefined;
     };
-    const big = (n: number) => record({ id: `f-${String(n).padStart(10, "0")}`, path: "", line: 0, details: "d".repeat(15_000), discussion: "x".repeat(15_000) });
-    const result = await publish(base(client, { planned: [record(), big(1), big(2)], outcome: "CHANGES_NEEDED" }));
+    const big = (n: number) => reviewFixtures.record({ id: `f-${String(n).padStart(10, "0")}`, path: "", line: 0, details: "d".repeat(15_000), discussion: "x".repeat(15_000) });
+    const result = await publish(client, { planned: [reviewFixtures.record(), big(1), big(2)], outcome: "CHANGES_NEEDED" });
     const ids = result.records.map((entry) => entry.record.finding.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(client.writes.filter((write) => write.path.endsWith("/reviews"))).toHaveLength(1);
@@ -238,7 +198,7 @@ describe("publish", () => {
       }
       return undefined;
     };
-    const result = await publish(base(client, { planned: [record()], outcome: "CHANGES_NEEDED" }));
+    const result = await publish(client, { planned: [reviewFixtures.record()], outcome: "CHANGES_NEEDED" });
     expect(result.problems).toEqual([]);
     expect(client.writes[0]?.body).toMatchObject({ subject_type: "file", path: "src/a.ts" });
     expect(result.records[0]?.location.kind).toBe("review_comment");

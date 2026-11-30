@@ -7,7 +7,7 @@ export class ReviewFixtures {
   readonly HEAD = "a".repeat(40);
   readonly BOT = { id: 900, login: "flight-rules-review[bot]", type: "Bot" };
   readonly AUTHOR = { id: 10, login: "author", type: "User" };
-  private static readonly PATCH = "@@ -1,2 +1,4 @@\n line1\n+line2\n+line3\n line4";
+  readonly PATCH = "@@ -1,2 +1,4 @@\n line1\n+line2\n+line3\n line4";
 
   record(overrides: Partial<FindingRecord["finding"]> = {}, status: FindingRecord["status"] = "open"): FindingRecord {
     return {
@@ -49,7 +49,7 @@ export class ReviewFixtures {
         deletions: 0,
         changed_files: 1,
       },
-      files: [{ filename: "src/a.ts", status: "modified", additions: 2, deletions: 0, patch: ReviewFixtures.PATCH }],
+      files: [{ filename: "src/a.ts", status: "modified", additions: 2, deletions: 0, patch: this.PATCH }],
       issueComments: [],
       reviewComments: [],
       reviews: [],
