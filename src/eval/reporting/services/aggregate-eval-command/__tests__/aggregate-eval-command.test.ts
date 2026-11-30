@@ -60,6 +60,16 @@ describe("DirectoryAggregateEvalCommand", () => {
     expect(stdout.join("")).toContain("::warning title=Evaluation truncated::stopped at usage-limit");
   });
 
+  it("exits 1 when a shard was interrupted before it finished", async () => {
+    writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })]));
+    writeShard("eval-shard-1", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 1, recall: 1 })], { stopReason: "interrupted" }));
+
+    const exitCode = await command({ EVAL_EXPECTED_SHARDS: "2" }).run();
+
+    expect(exitCode).toBe(1);
+    expect(metrics().meta).toMatchObject({ truncated: true, stop_reason: "interrupted" });
+  });
+
   it("reports planned shards that uploaded nothing as missing and exits 1", async () => {
     writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })]));
 

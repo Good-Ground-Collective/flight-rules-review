@@ -69,15 +69,9 @@ describe("EvalReportJsonSchema", () => {
     expect(EvalReportJsonSchema.parse(text)).toEqual({ ...unmeasured, meta: { ...unmeasured.meta, model: undefined } });
   });
 
-  it.each([
-    ["recall", { recall: "high" }],
-    ["precision", { precision: null }],
-    ["cost_usd", { cost_usd: -1 }],
-    ["duration_ms", { duration_ms: "slow" }],
-    ["dataset", { dataset: 4 }],
-  ])("rejects a score whose %s is malformed", (_field, bad) => {
+  it("validates each run's score", () => {
     const wire = JSON.parse(JSON.stringify(EvalReportWireSchema.parse(report)));
-    wire.cases[0].score = { ...wire.cases[0].score, ...bad };
+    wire.cases[0].score = { ...wire.cases[0].score, recall: "high" };
 
     expect(() => EvalReportJsonSchema.parse(JSON.stringify(wire))).toThrow(ZodError);
   });

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { ReviewEvalScorer } from "@good-ground-collective/flight-rules/review/eval";
 import { z } from "zod";
@@ -93,7 +93,9 @@ export class OfflineEvalRunner implements EvalRunner {
     if (reportFile === undefined) return;
 
     mkdirSync(dirname(reportFile), { recursive: true });
-    writeFileSync(reportFile, `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}\n`);
+    const partial = `${reportFile}.partial`;
+    writeFileSync(partial, `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}\n`);
+    renameSync(partial, reportFile);
   }
 
   private async review(caseId: string, run: number): Promise<{ entry: EvalCaseRun; costUsd: number }> {

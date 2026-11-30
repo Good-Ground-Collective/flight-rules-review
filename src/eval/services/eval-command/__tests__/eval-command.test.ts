@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { EvalInputSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
+import { ProcessEvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
 import { FakeClaudeBinary } from "#src/eval/__tests__/fixtures/fake-claude-binary.js";
 import { EvalReportJsonSchema } from "#src/eval/reporting/schemas/eval-report-file/eval-report-file-schema.js";
 import { LocalOriginRepository, type OriginCommits } from "#src/eval/services/case-builder/__tests__/fixtures/local-origin-repository.js";
@@ -18,6 +19,7 @@ describe("EnvironmentEvalCommand", () => {
   const kitHome = new RepositoryDist().path;
   const sameVerdict = JSON.stringify({ type: "result", total_cost_usd: 0.25, structured_output: { same: true, reason: "Same defect." } });
   const usageLimit = JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "You've hit your limit · resets 7am (UTC)" });
+  const { PATH, HOME } = new ProcessEvalEnvironment().evalInput();
   let commits: OriginCommits;
   let runCount = 0;
 
@@ -33,8 +35,8 @@ describe("EnvironmentEvalCommand", () => {
       EVAL_CLAUDE_BIN: claudeBin,
       EVAL_REVIEWER: "oracle",
       KIT_HOME: kitHome,
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
+      PATH,
+      HOME,
       ...env,
     });
     return { claudeBin, run: () => new EnvironmentEvalCommand({ environment: { evalInput: () => input } }).run() };
@@ -49,7 +51,7 @@ describe("EnvironmentEvalCommand", () => {
       store: new DirectoryCaseStore({ directory: origin.casesDir }),
       cacheDir: origin.cacheDir,
       remoteBaseUrl: origin.remoteBaseUrl,
-      gitPassthrough: { PATH: process.env.PATH, HOME: process.env.HOME },
+      gitPassthrough: { PATH, HOME },
     });
     for (const caseId of ["case-a", "case-b"]) {
       origin.writeCase({ caseId }, commits);

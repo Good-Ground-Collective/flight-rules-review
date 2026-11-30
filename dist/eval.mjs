@@ -1969,7 +1969,7 @@ var DirectoryAggregateEvalCommand = class {
 `);
     process.stdout.write(`Merged ${merged.receivedShards} shards (${merged.missingShards} missing), ${merged.report.cases.length} runs, ${merged.report.invalidRuns} invalid, ${state}. Metrics: ${join4(outDir, "metrics.json")}
 `);
-    return merged.missingShards > 0 || stopReason === "usage-limit" ? 1 : 0;
+    return merged.missingShards > 0 || stopReason === "usage-limit" || stopReason === "interrupted" ? 1 : 0;
   }
 };
 
@@ -2615,7 +2615,7 @@ var ClaudeCliSession = class {
 };
 
 // src/eval/services/eval-runner/offline-eval-runner.ts
-import { mkdirSync as mkdirSync8, writeFileSync as writeFileSync7 } from "node:fs";
+import { mkdirSync as mkdirSync8, renameSync, writeFileSync as writeFileSync7 } from "node:fs";
 import { dirname as dirname4 } from "node:path";
 var OfflineEvalRunnerPropsSchema = external_exports.object({
   store: external_exports.custom((value) => typeof value === "object" && value !== null).describe("The cases to review."),
@@ -2664,8 +2664,10 @@ var OfflineEvalRunner = class {
     const { reportFile } = this.props;
     if (reportFile === void 0) return;
     mkdirSync8(dirname4(reportFile), { recursive: true });
-    writeFileSync7(reportFile, `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
+    const partial = `${reportFile}.partial`;
+    writeFileSync7(partial, `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
 `);
+    renameSync(partial, reportFile);
   }
   async review(caseId, run) {
     const plantedCase = this.props.store.load(caseId);
