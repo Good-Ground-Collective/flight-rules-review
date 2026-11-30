@@ -4,11 +4,11 @@ import type { EvalEnvironment } from "#src/config/services/eval-environment/eval
 import type { LabelledPair } from "#src/eval/agreement/models/labelled-pair/labelled-pair.js";
 import { AgreementResultWireSchema } from "#src/eval/agreement/schemas/agreement-result/agreement-result-schema.js";
 import type { Disagreement } from "#src/eval/agreement/schemas/disagreement/disagreement-schema.js";
+import { MixedJudgesError } from "#src/eval/agreement/schemas/judgement-record/judgement-record-errors.js";
 import { PairVerdictSchema, type PairVerdict } from "#src/eval/agreement/schemas/pair-verdict/pair-verdict-schema.js";
 import { VerdictMissingError } from "#src/eval/agreement/services/agree-eval-command/agree-eval-command-errors.js";
 import { jsonlFile } from "#src/eval/agreement/services/jsonl-file/jsonl-file.js";
 import { agreementPublisher } from "#src/eval/agreement/services/judge-agreement/agreement-publisher.js";
-import { MixedJudgesError } from "#src/eval/agreement/services/judge-agreement/judge-agreement-errors.js";
 import { labelledPairs } from "#src/eval/agreement/services/labelled-pairs/labelled-pairs.js";
 import type { EvalCommand } from "#src/eval/services/eval-command/eval-command.js";
 

@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RatedPair } from "#src/eval/agreement/models/rated-pair/rated-pair.js";
 import { AgreementResultWireSchema } from "#src/eval/agreement/schemas/agreement-result/agreement-result-schema.js";
 import { RejudgeResultWireSchema } from "#src/eval/agreement/schemas/rejudge-result/rejudge-result-schema.js";
 import { agreementPublisher } from "#src/eval/agreement/services/judge-agreement/agreement-publisher.js";
@@ -11,7 +12,7 @@ describe("FileAgreementPublisher", () => {
   let root: string;
   let stdout: string[];
 
-  const publication = (overrides: Partial<Parameters<typeof agreementPublisher.publish>[0]> = {}) => ({
+  const publication = (overrides: { ratings?: readonly RatedPair[]; threshold?: number } = {}) => ({
     judgeModel: "jm",
     judgePromptSha256: "abc",
     ratings: [
@@ -52,7 +53,7 @@ describe("FileAgreementPublisher", () => {
   });
 
   it("writes the extra fields through the result schema and prints the notes", () => {
-    agreementPublisher.publish(publication({ resultSchema: RejudgeResultWireSchema, extraFields: { repeats: 3, flippedPairIds: ["p-2"], selfFlipRate: 0.5 }, notes: ["Self-flip rate 0.500"] }));
+    agreementPublisher.publish({ ...publication(), resultSchema: RejudgeResultWireSchema, extraFields: { repeats: 3, flippedPairIds: ["p-2"], selfFlipRate: 0.5 }, notes: ["Self-flip rate 0.500"] });
 
     expect(JSON.parse(readFileSync(join(root, "nested", "result.json"), "utf8"))).toMatchObject({ repeats: 3, flipped_pair_ids: ["p-2"], self_flip_rate: 0.5 });
     expect(stdout.join("")).toContain("Self-flip rate 0.500");
@@ -60,6 +61,7 @@ describe("FileAgreementPublisher", () => {
 
   it("throws NoRatedPairsError and writes nothing for no ratings", () => {
     expect(() => agreementPublisher.publish(publication({ ratings: [] }))).toThrow(NoRatedPairsError);
+    expect(existsSync(join(root, "nested", "result.json"))).toBe(false);
     expect(stdout).toEqual([]);
   });
 });

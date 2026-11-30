@@ -141,6 +141,16 @@ var AgreementResultWireSchema = AgreementResultObjectSchema.transform((result) =
   disagreements: result.disagreements.map((disagreement) => DisagreementWireSchema.parse(disagreement))
 }));
 
+// src/eval/agreement/schemas/judgement-record/judgement-record-errors.ts
+var MixedJudgesErrorPropsSchema = external_exports.object({ judges: external_exports.array(external_exports.string()).min(2) });
+var MixedJudgesError = class extends Error {
+  constructor(props) {
+    const { judges } = MixedJudgesErrorPropsSchema.parse(props);
+    super(`the verdicts come from ${judges.length} judges: ${judges.join("; ")}`);
+    this.name = "MixedJudgesError";
+  }
+};
+
 // src/eval/agreement/schemas/json-line/json-line-schema.ts
 var JsonLineSchema = external_exports.string().transform((text, context) => {
   try {
@@ -280,14 +290,6 @@ var NoRatedPairsError = class extends Error {
     this.name = "NoRatedPairsError";
   }
 };
-var MixedJudgesErrorPropsSchema = external_exports.object({ judges: external_exports.array(external_exports.string()).min(2) });
-var MixedJudgesError = class extends Error {
-  constructor(props) {
-    const { judges } = MixedJudgesErrorPropsSchema.parse(props);
-    super(`the verdicts come from ${judges.length} judges: ${judges.join("; ")}`);
-    this.name = "MixedJudgesError";
-  }
-};
 
 // src/eval/agreement/services/judge-agreement/judge-agreement.ts
 var CohenJudgeAgreement = class {
@@ -323,7 +325,7 @@ var FileAgreementPublisher = class {
     const { judgeModel, judgePromptSha256, threshold, disagreements, resultPath } = publication;
     const measure = judgeAgreement.measure(publication.ratings);
     const { pairs, agreed, rawAgreement, kappa, confusion } = measure;
-    const result = publication.resultSchema.parse({ judgeModel, judgePromptSha256, pairs, agreed, rawAgreement, kappa, threshold, passed: rawAgreement >= threshold, confusion, disagreements, ...publication.extraFields });
+    const result = publication.resultSchema.parse({ ...publication.extraFields, judgeModel, judgePromptSha256, pairs, agreed, rawAgreement, kappa, threshold, passed: rawAgreement >= threshold, confusion, disagreements });
     mkdirSync2(dirname2(resultPath), { recursive: true });
     writeFileSync2(resultPath, `${JSON.stringify(result, null, 2)}
 `);
