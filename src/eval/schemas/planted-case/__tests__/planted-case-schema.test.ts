@@ -1,12 +1,10 @@
-import { globSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { evalCaseFixtures } from "#src/eval/__tests__/fixtures/eval-case-fixtures.js";
 import { PlantedCaseSchema } from "#src/eval/schemas/planted-case/planted-case-schema.js";
 
 describe("PlantedCaseSchema plant.patch", () => {
-  const casesDir = fileURLToPath(new URL("../../../../../eval/datasets/planted-bugs/cases", import.meta.url));
-  const manifest = JSON.parse(readFileSync(join(casesDir, globSync("*/case.json", { cwd: casesDir }).sort()[0]!), "utf8")) as { plant: { patch: string } };
+  const plantedCase = evalCaseFixtures.plantedCase();
+  const manifest = { ...plantedCase, source: { commit_sha: plantedCase.source.commitSha, pull_number: plantedCase.source.pullNumber, license: plantedCase.source.license } };
   const withPatch = (patch: string) => PlantedCaseSchema.safeParse({ ...manifest, plant: { ...manifest.plant, patch } });
 
   it("accepts a bare file name", () => {

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -26,13 +26,13 @@ describe("CachedClonePlantedCaseBuilder", () => {
   let origin: LocalOriginRepository;
   let commits: OriginCommits;
 
-  const builder = (remoteBaseUrl = origin.remoteBaseUrl) => {
+  const builder = (remoteBaseUrl = origin.remoteBaseUrl, home?: string) => {
     const { PATH, HOME } = new ProcessEvalEnvironment().evalInput();
     return new CachedClonePlantedCaseBuilder({
       store: new DirectoryCaseStore({ directory: origin.casesDir }),
       cacheDir: origin.cacheDir,
       remoteBaseUrl,
-      gitPassthrough: { PATH, HOME },
+      gitPassthrough: { PATH, HOME: home ?? HOME },
     });
   };
 
@@ -86,6 +86,15 @@ describe("CachedClonePlantedCaseBuilder", () => {
     expect(git("log", "-1", "--format=%an %ae %cn")).toBe("flight-rules-review eval eval@flight-rules-review.invalid flight-rules-review eval");
     expect(git("log", "-1", "--format=%at")).toBe(git("log", "-1", "--format=%ct", commits.sourceSha));
     expect(built.pull).toEqual({ title: "Rename the first entry", body: "Renames it." });
+  });
+
+  it("rebuilds the recorded head when the user's git configuration sets another commit encoding", () => {
+    origin.writeCase({ caseId: "quota" }, commits);
+    const recordedHead = builder().build("quota", { record: true }).headSha;
+    const home = mkdtempSync(join(root, "home-"));
+    writeFileSync(join(home, ".gitconfig"), "[i18n]\n\tcommitEncoding = ISO-8859-1\n");
+
+    expect(builder(origin.remoteBaseUrl, home).build("quota").headSha).toBe(recordedHead);
   });
 
   it("rejects a rebuilt head that differs from the recorded one", () => {
