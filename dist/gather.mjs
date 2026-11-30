@@ -2,51 +2,34 @@ import { createRequire as __cr } from 'node:module'; const require = __cr(import
 import {
   FOLLOW_UP_MARKER,
   FetchGitHubClient,
-  FileReviewPolicy,
   GitHubHeadChecksSource,
   GitHubPullSnapshotSource,
   GitHubStepOutput,
   JsonGatherStateFile,
-  JsonReviewCodec,
   ProcessActionEnvironment,
-  SUMMARY_MARKER,
+  SUMMARY_MARKER
+} from "./chunks/chunk-XFX6C6HO.mjs";
+import {
+  GitChangeHistory,
+  LocalWorkspaceGit,
+  ManualReviewRefusedError,
+  MissingCommitError,
+  ReviewerContextFiles,
+  WorkspaceHeadMismatchError,
+  checksFile,
+  reviewerPrompt
+} from "./chunks/chunk-6XGR6WSG.mjs";
+import {
+  FileReviewPolicy,
+  JsonReviewCodec,
   decisionAuthority,
   external_exports,
   strictMode
-} from "./chunks/chunk-W3FZEZ5W.mjs";
+} from "./chunks/chunk-DGDYEIGX.mjs";
 
 // src/action-steps/services/context-gathering/review-context-gatherer.ts
 import { mkdirSync } from "node:fs";
-import { join as join3 } from "node:path";
-
-// src/action-steps/services/context-gathering/change-history.ts
-var GitChangeHistoryPropsSchema = external_exports.object({
-  git: external_exports.custom((value) => typeof value === "object" && value !== null)
-});
-var GitChangeHistory = class _GitChangeHistory {
-  static maxFiles = 200;
-  props;
-  constructor(props) {
-    this.props = GitChangeHistoryPropsSchema.parse(props);
-  }
-  collect(request) {
-    const { git } = this.props;
-    const { mergeBase, headSha } = request;
-    const commitLog = git.run(["log", "--no-color", "--stat", "--format=commit %H%nAuthor: %an%nDate: %ad%n%n%B", `${mergeBase}..${headSha}`]);
-    const files = request.files.filter((file) => file.status !== "added").slice(0, _GitChangeHistory.maxFiles).map((file) => {
-      const path = file.previous_filename ?? file.filename;
-      return { path, log: this.fileLog(path, mergeBase) };
-    });
-    return { mergeBase, headSha, commitLog, files };
-  }
-  fileLog(path, mergeBase) {
-    try {
-      return this.props.git.run(["log", "--no-color", "-n", "5", "--format=%h %ad %s", "--date=short", mergeBase, "--", path]);
-    } catch {
-      return "";
-    }
-  }
-};
+import { join } from "node:path";
 
 // src/pull-request/services/account-classifier/account-classifier.ts
 var GitHubAccountClassifier = class {
@@ -92,205 +75,6 @@ var GitHubCommitsSince = class {
     } catch {
       return `history was rewritten since ${lastReviewedSha}; that commit is no longer reachable`;
     }
-  }
-};
-
-// src/action-steps/services/context-gathering/context-files.ts
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-
-// src/action-steps/schemas/context-files/context-file-schemas.ts
-var PersonSchema = external_exports.object({ login: external_exports.string(), id: external_exports.number(), human: external_exports.boolean(), decides: external_exports.boolean(), basis: external_exports.string() }).nullable();
-var ReplySchema = external_exports.object({ commentId: external_exports.number(), url: external_exports.string(), createdAt: external_exports.string(), author: PersonSchema, body: external_exports.string().nullable() }).transform((reply) => ({
-  comment_id: reply.commentId,
-  url: reply.url,
-  created_at: reply.createdAt,
-  author: reply.author,
-  body: reply.body
-}));
-var CommitsSinceSchema = external_exports.union([external_exports.string(), external_exports.array(external_exports.object({ sha: external_exports.string(), message: external_exports.string() }))]);
-var PriorRecordSchema = external_exports.object({
-  id: external_exports.string(),
-  status: external_exports.string(),
-  record: external_exports.custom(),
-  artifact: external_exports.custom(),
-  thread: external_exports.object({ threadId: external_exports.string(), resolved: external_exports.boolean(), resolvedBy: external_exports.unknown() }).transform((thread) => ({ thread_id: thread.threadId, resolved: thread.resolved, resolved_by: thread.resolvedBy })).optional(),
-  replies: external_exports.union([external_exports.string(), external_exports.array(ReplySchema)])
-}).transform((entry) => ({
-  id: entry.id,
-  status: entry.status,
-  record: entry.record,
-  artifact: entry.artifact,
-  thread: entry.thread,
-  replies: entry.replies
-}));
-var PriorFindingsFileSchema = external_exports.object({
-  lastReviewedSha: external_exports.string().optional(),
-  commitsSince: CommitsSinceSchema,
-  recoveryNotes: external_exports.array(external_exports.string()),
-  records: external_exports.array(PriorRecordSchema)
-}).transform((file) => ({
-  last_reviewed_sha: file.lastReviewedSha ?? null,
-  commits_since: file.commitsSince,
-  recovery_notes: file.recoveryNotes,
-  records: file.records
-}));
-var ConversationFileSchema = external_exports.object({
-  issueComments: external_exports.array(ReplySchema),
-  reviews: external_exports.array(
-    external_exports.object({ reviewId: external_exports.number(), state: external_exports.string(), url: external_exports.string(), author: PersonSchema, body: external_exports.string().nullable() }).transform((review) => ({
-      review_id: review.reviewId,
-      state: review.state,
-      url: review.url,
-      author: review.author,
-      body: review.body
-    }))
-  )
-}).transform((file) => ({ issue_comments: file.issueComments, reviews: file.reviews }));
-var PullRequestFileSchema = external_exports.object({
-  repository: external_exports.string(),
-  number: external_exports.number(),
-  url: external_exports.string(),
-  title: external_exports.string(),
-  body: external_exports.string().nullable(),
-  author: external_exports.object({ login: external_exports.string(), id: external_exports.number() }),
-  head: external_exports.object({ ref: external_exports.string(), sha: external_exports.string() }),
-  base: external_exports.object({ ref: external_exports.string(), sha: external_exports.string(), mergeBase: external_exports.string(), defaultBranch: external_exports.string() }),
-  stacked: external_exports.boolean(),
-  changedLines: external_exports.number(),
-  files: external_exports.array(
-    external_exports.object({
-      filename: external_exports.string(),
-      status: external_exports.string(),
-      additions: external_exports.number(),
-      deletions: external_exports.number(),
-      previousFilename: external_exports.string().optional()
-    })
-  )
-}).transform((file) => ({
-  repository: file.repository,
-  number: file.number,
-  url: file.url,
-  title: file.title,
-  body: file.body,
-  author: file.author,
-  head: file.head,
-  base: { ref: file.base.ref, sha: file.base.sha, merge_base: file.base.mergeBase, default_branch: file.base.defaultBranch },
-  stacked: file.stacked,
-  changed_lines: file.changedLines,
-  files: file.files.map(({ filename, status, additions, deletions, previousFilename }) => ({
-    filename,
-    status,
-    additions,
-    deletions,
-    ...previousFilename ? { previous_filename: previousFilename } : {}
-  }))
-}));
-var TierAFileSchema = external_exports.array(
-  external_exports.object({ charter: external_exports.string(), language: external_exports.string().nullable(), appliesTo: external_exports.array(external_exports.string()), tierA: external_exports.array(external_exports.string()) })
-);
-
-// src/action-steps/services/context-gathering/context-files.ts
-var ReviewerContextFilesPropsSchema = external_exports.object({
-  directory: external_exports.string().describe("The directory the reviewer is given read access to.")
-});
-var ReviewerContextFiles = class {
-  props;
-  constructor(props) {
-    this.props = ReviewerContextFilesPropsSchema.parse(props);
-  }
-  writeDiff(patch) {
-    this.write("diff.patch", `${patch}
-`);
-  }
-  writeHistory(input) {
-    const lines = [
-      `# Commits in this PR (${input.mergeBase.slice(0, 12)}..${input.headSha.slice(0, 12)})`,
-      input.commitLog,
-      "",
-      "# Recent history of each changed file before this PR",
-      ...input.files.map((file) => `## ${file.path}
-${file.log || "(no history)"}`)
-    ];
-    this.write("history.txt", `${lines.join("\n")}
-`);
-  }
-  writeReviewMaterials(policy) {
-    this.write("method.md", policy.method);
-    this.write("contract.md", policy.contract);
-    this.write("charters.md", policy.charter);
-    const charters = policy.charters.map((charter) => ({
-      charter: charter.id,
-      language: charter.language,
-      appliesTo: charter.appliesTo,
-      tierA: charter.tierA
-    }));
-    this.writeJson("tier-a.json", TierAFileSchema.parse(charters));
-  }
-  writeRepositoryRules(input) {
-    const { rules } = input;
-    const lines = [
-      `# Repository rules at trusted commit ${input.trustedRef} (${input.defaultBranch})`,
-      "",
-      rules.missing.length > 0 ? `Missing: ${rules.missing.join(", ")}` : "Missing: none",
-      ...rules.sources.map((source) => `
-## ${source.path}
-
-${source.contents}`)
-    ];
-    this.write("repo-rules.md", lines.join("\n"));
-  }
-  writePriorFindings(input) {
-    this.writeJson("prior-findings.json", PriorFindingsFileSchema.parse(input));
-  }
-  writeConversation(input) {
-    this.writeJson("conversation.json", ConversationFileSchema.parse(input));
-  }
-  writePullRequest(input) {
-    this.writeJson("pull-request.json", PullRequestFileSchema.parse(input));
-  }
-  writeChecks(content) {
-    this.writeJson("checks.json", content);
-  }
-  writeAuthority(input) {
-    const commenters = input.commenters.map((entry) => `- @${entry.login} (id ${entry.id}): ${entry.human ? "human" : "bot"}, ${entry.decides ? "can decide" : "cannot decide"} (${entry.basis})`).join("\n");
-    this.write("authority.md", `${input.policyDescription}
-
-Commenters:
-${commenters}
-`);
-  }
-  write(name, contents) {
-    writeFileSync(join(this.props.directory, name), contents);
-  }
-  writeJson(name, value) {
-    this.write(name, JSON.stringify(value, null, 2));
-  }
-};
-
-// src/action-steps/services/context-gathering/gather-errors.ts
-var ManualReviewRefusedErrorPropsSchema = external_exports.object({ login: external_exports.string(), permission: external_exports.string() });
-var ManualReviewRefusedError = class extends Error {
-  constructor(props) {
-    const { login, permission } = ManualReviewRefusedErrorPropsSchema.parse(props);
-    super(`@${login} lacks write access (${permission}); refusing a manual review`);
-    this.name = "ManualReviewRefusedError";
-  }
-};
-var WorkspaceHeadMismatchErrorPropsSchema = external_exports.object({ headSha: external_exports.string() });
-var WorkspaceHeadMismatchError = class extends Error {
-  constructor(props) {
-    const { headSha } = WorkspaceHeadMismatchErrorPropsSchema.parse(props);
-    super(`workspace is not checked out at the PR head ${headSha}`);
-    this.name = "WorkspaceHeadMismatchError";
-  }
-};
-var MissingCommitErrorPropsSchema = external_exports.object({ sha: external_exports.string() });
-var MissingCommitError = class extends Error {
-  constructor(props) {
-    const { sha } = MissingCommitErrorPropsSchema.parse(props);
-    super(`commit ${sha} is missing from the checkout; check out with fetch-depth: 0`);
-    this.name = "MissingCommitError";
   }
 };
 
@@ -344,29 +128,6 @@ var PullSkipReasons = class {
 };
 var skipReasons = new PullSkipReasons();
 
-// src/action-steps/services/context-gathering/workspace-git.ts
-import { execFileSync } from "node:child_process";
-var LocalWorkspaceGitPropsSchema = external_exports.object({
-  cwd: external_exports.string().describe("The checked-out repository.")
-});
-var LocalWorkspaceGit = class {
-  props;
-  constructor(props) {
-    this.props = LocalWorkspaceGitPropsSchema.parse(props);
-  }
-  run(args) {
-    return execFileSync("git", args, { cwd: this.props.cwd, encoding: "utf8", maxBuffer: 2e8 }).trim();
-  }
-  hasCommit(sha) {
-    try {
-      this.run(["cat-file", "-e", `${sha}^{commit}`]);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-};
-
 // src/action-steps/services/json-quoting/json-quoter.ts
 var ShellJsonQuoter = class {
   quote(value) {
@@ -374,25 +135,6 @@ var ShellJsonQuoter = class {
   }
 };
 var jsonQuoter = new ShellJsonQuoter();
-
-// src/action-steps/services/prompt-rendering/reviewer-prompt.ts
-import { readFileSync } from "node:fs";
-import { join as join2 } from "node:path";
-var ReviewerPromptRequestSchema = external_exports.object({
-  kitHome: external_exports.string().describe("The directory holding `prompts/reviewer.md`."),
-  prNumber: external_exports.number(),
-  repository: external_exports.string().describe("The repository as owner/name."),
-  contextDir: external_exports.string().describe("The directory the reviewer reads."),
-  trustedRef: external_exports.string(),
-  headSha: external_exports.string()
-});
-var TemplateReviewerPrompt = class {
-  render(request) {
-    const { kitHome, prNumber, repository, contextDir, trustedRef, headSha } = ReviewerPromptRequestSchema.parse(request);
-    return readFileSync(join2(kitHome, "prompts", "reviewer.md"), "utf8").replaceAll("{{PR_NUMBER}}", String(prNumber)).replaceAll("{{REPOSITORY}}", repository).replaceAll("{{CONTEXT_DIR}}", contextDir).replaceAll("{{TRUSTED_REF}}", trustedRef).replaceAll("{{HEAD_SHA}}", headSha);
-  }
-};
-var reviewerPrompt = new TemplateReviewerPrompt();
 
 // src/authority/services/commenter-authority-resolver/commenter-authority-resolver.ts
 var GitHubCommenterAuthorityResolverPropsSchema = external_exports.object({
@@ -435,90 +177,6 @@ var GitHubCommenterAuthorityResolver = class _GitHubCommenterAuthorityResolver {
   }
 };
 
-// src/ci/services/checks-file/checks-file.ts
-var ChecksFileSchema = external_exports.object({
-  headSha: external_exports.string(),
-  fetchedAt: external_exports.string(),
-  available: external_exports.boolean(),
-  note: external_exports.string(),
-  pending: external_exports.number(),
-  checkRuns: external_exports.array(
-    external_exports.object({
-      checkRunId: external_exports.number(),
-      name: external_exports.string(),
-      app: external_exports.string().nullable(),
-      status: external_exports.string(),
-      conclusion: external_exports.string().nullable(),
-      url: external_exports.string().nullable(),
-      completedAt: external_exports.string().nullable()
-    })
-  ),
-  commitStatus: external_exports.object({
-    state: external_exports.string(),
-    statuses: external_exports.array(external_exports.object({ context: external_exports.string(), state: external_exports.string(), description: external_exports.string().nullable(), url: external_exports.string().nullable() }))
-  })
-}).transform((file) => ({
-  head_sha: file.headSha,
-  fetched_at: file.fetchedAt,
-  available: file.available,
-  note: file.note,
-  pending: file.pending,
-  check_runs: file.checkRuns.map((run) => ({
-    check_run_id: run.checkRunId,
-    name: run.name,
-    app: run.app,
-    status: run.status,
-    conclusion: run.conclusion,
-    url: run.url,
-    completed_at: run.completedAt
-  })),
-  commit_status: file.commitStatus
-}));
-var ReviewerChecksFile = class {
-  build(checks, sha, fetchedAt) {
-    return checks instanceof Error ? this.unavailable(checks, sha, fetchedAt) : this.available(checks, sha, fetchedAt);
-  }
-  unavailable(error, sha, fetchedAt) {
-    return ChecksFileSchema.parse({
-      headSha: sha,
-      fetchedAt,
-      available: false,
-      note: `CI state could not be fetched (${error.message}). Treat every CI outcome as unverified.`,
-      pending: 0,
-      checkRuns: [],
-      commitStatus: { state: "unknown", statuses: [] }
-    });
-  }
-  available(checks, sha, fetchedAt) {
-    return ChecksFileSchema.parse({
-      headSha: sha,
-      fetchedAt,
-      available: true,
-      note: "Snapshot taken before the review started; CI often runs alongside this review, so pending entries are normal. Only a check run with status completed and conclusion success can be cited, as check_run evidence with its check_run_id. This review's own jobs are excluded.",
-      pending: checks.runs.filter((run) => run.status !== "completed").length + checks.status.statuses.filter((status) => status.state === "pending").length,
-      checkRuns: checks.runs.map((run) => ({
-        checkRunId: run.id,
-        name: run.name,
-        app: run.app,
-        status: run.status,
-        conclusion: run.conclusion,
-        url: run.htmlUrl ?? run.detailsUrl,
-        completedAt: run.completedAt
-      })),
-      commitStatus: {
-        state: checks.status.totalCount > 0 ? checks.status.state : "none",
-        statuses: checks.status.statuses.map((status) => ({
-          context: status.context,
-          state: status.state,
-          description: status.description,
-          url: status.targetUrl
-        }))
-      }
-    });
-  }
-};
-var checksFile = new ReviewerChecksFile();
-
 // src/config/services/decision-owners/decision-owner-parser.ts
 var INPUT_NAME = "decision-owners";
 var OwnerMapSchema = external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)).min(1));
@@ -547,7 +205,7 @@ var TextDecisionOwnerParser = class {
 var decisionOwnerParser = new TextDecisionOwnerParser();
 
 // src/pull-request/services/reviewed-changes/reviewed-changes.ts
-import { execFileSync as execFileSync2 } from "node:child_process";
+import { execFileSync } from "node:child_process";
 var GitReviewedChangesPropsSchema = external_exports.strictObject({
   cwd: external_exports.string().min(1).describe("The checkout holding the reviewed and current heads.")
 });
@@ -574,7 +232,7 @@ var GitReviewedChanges = class _GitReviewedChanges {
 `;
   }
   run(args) {
-    return execFileSync2("git", args, { cwd: this.props.cwd, encoding: "utf8", maxBuffer: _GitReviewedChanges.maxGitOutputBytes, stdio: ["ignore", "pipe", "pipe"] });
+    return execFileSync("git", args, { cwd: this.props.cwd, encoding: "utf8", maxBuffer: _GitReviewedChanges.maxGitOutputBytes, stdio: ["ignore", "pipe", "pipe"] });
   }
   succeeds(args) {
     try {
@@ -710,7 +368,7 @@ var ActionReviewContextGatherer = class {
   async gather(input) {
     const repo = input.GITHUB_REPOSITORY;
     const client = new FetchGitHubClient({ token: input.GH_TOKEN, apiUrl: input.GITHUB_API_URL, graphqlUrl: input.GITHUB_GRAPHQL_URL });
-    const contextDir = join3(input.OUT_DIR, "context");
+    const contextDir = join(input.OUT_DIR, "context");
     mkdirSync(contextDir, { recursive: true });
     await this.requireWriteAccessForManualReview(client, input);
     const bot = await client.get(`/users/${encodeURIComponent(`${input.APP_SLUG}[bot]`)}`);
@@ -857,7 +515,7 @@ var ActionReviewContextGatherer = class {
   }
   writeReviewPolicy(run, defaultBranch) {
     const { input, state, snapshot, files } = run;
-    const policy = new FileReviewPolicy({ home: join3(input.KIT_HOME, "flight-rules") });
+    const policy = new FileReviewPolicy({ home: join(input.KIT_HOME, "flight-rules") });
     const loaded = policy.load({ paths: snapshot.files.map((file) => file.filename) });
     state.charters = loaded.charters.map((charter) => charter.id);
     state.tierA = loaded.tierA;

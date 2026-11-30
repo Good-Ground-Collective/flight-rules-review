@@ -28,14 +28,14 @@ export class ClaudeTranscriptReader implements TranscriptReader {
     const transcript: unknown[] = messages;
     const result = this.finalResult(transcript);
     if (result === undefined) return this.failed(transcript, "the reviewer did not finish (no result message)");
-    if (result.subtype && result.subtype !== "success") return this.failed(transcript, `the reviewer ended with ${result.subtype}`);
+    if (result.subtype && result.subtype !== "success") return this.failed(transcript, `the reviewer ended with ${result.subtype}`, result);
     if (result.isError) {
       const detail = (result.text ?? "").replace(/[`<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
-      return this.failed(transcript, `the reviewer session ended with an error${detail === "" ? "" : `: \`${detail}\``}`);
+      return this.failed(transcript, `the reviewer session ended with an error${detail === "" ? "" : `: \`${detail}\``}`, result);
     }
     if (result.structuredOutput === undefined || result.structuredOutput === null)
-      return this.failed(transcript, "the reviewer returned no structured review");
-    return { ok: true, output: result.structuredOutput };
+      return this.failed(transcript, "the reviewer returned no structured review", result);
+    return { ok: true, output: result.structuredOutput, totalCostUsd: result.totalCostUsd, durationMs: result.durationMs, numTurns: result.numTurns };
   }
 
   private finalResult(transcript: unknown[]): ResultMessage | undefined {
@@ -46,9 +46,10 @@ export class ClaudeTranscriptReader implements TranscriptReader {
     return undefined;
   }
 
-  private failed(transcript: unknown[], reason: string): ExecutionResult {
+  private failed(transcript: unknown[], reason: string, result?: ResultMessage): ExecutionResult {
     const usageLimit = usageLimitDetector.detect(transcript);
-    return usageLimit === undefined ? { ok: false, reason } : { ok: false, reason, usageLimit };
+    const failure = { ok: false as const, reason, totalCostUsd: result?.totalCostUsd };
+    return usageLimit === undefined ? failure : { ...failure, usageLimit };
   }
 }
 

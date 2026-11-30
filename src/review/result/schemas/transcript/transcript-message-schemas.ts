@@ -34,6 +34,9 @@ export const ResultMessageWireSchema = z
     result: z.string().optional(),
     errors: z.array(z.string()).optional().catch(undefined),
     structured_output: z.unknown().optional(),
+    total_cost_usd: z.number().nonnegative().optional().catch(undefined),
+    duration_ms: z.number().nonnegative().optional().catch(undefined),
+    num_turns: z.number().int().nonnegative().optional().catch(undefined),
   })
   .transform((message) => ({
     subtype: message.subtype,
@@ -41,5 +44,8 @@ export const ResultMessageWireSchema = z
     text: message.result,
     errors: message.errors ?? [],
     structuredOutput: message.structured_output,
+    totalCostUsd: message.total_cost_usd,
+    durationMs: message.duration_ms,
+    numTurns: message.num_turns,
   }));
 export type ResultMessage = z.output<typeof ResultMessageWireSchema>;
