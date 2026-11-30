@@ -28287,7 +28287,25 @@ var ActionReviewVerifier = class {
   }
 };
 
-// src/checks.ts
+// src/ci/services/verdict/checks-verdict.ts
+var GitHubChecksVerdict = class _GitHubChecksVerdict {
+  static passedConclusions = ["success", "neutral", "skipped"];
+  isOwnRun(run, runId) {
+    return runId !== "" && (run.detailsUrl?.includes(`/actions/runs/${runId}/`) ?? false);
+  }
+  isGreen(checks) {
+    const pending = checks.runs.filter((run) => run.status !== "completed");
+    if (pending.length > 0) return { green: false, reason: `${pending.map((run) => run.name).join(", ")} still running` };
+    const failed = checks.runs.filter((run) => !_GitHubChecksVerdict.passedConclusions.includes(run.conclusion ?? ""));
+    if (failed.length > 0) return { green: false, reason: `${failed.map((run) => run.name).join(", ")} did not pass` };
+    if (checks.status.totalCount > 0 && checks.status.state !== "success")
+      return { green: false, reason: `commit status is ${checks.status.state}` };
+    return { green: true, reason: "" };
+  }
+};
+var checksVerdict = new GitHubChecksVerdict();
+
+// src/ci/schemas/check-runs/check-run-wire-schemas.ts
 var CheckRunWireSchema = external_exports.object({
   id: external_exports.number(),
   name: external_exports.string(),
@@ -28315,16 +28333,17 @@ var CombinedStatusWireSchema = external_exports.object({
     external_exports.object({ context: external_exports.string(), state: external_exports.string(), description: external_exports.string().nullable(), target_url: external_exports.string().nullable() }).transform((status) => ({ context: status.context, state: status.state, description: status.description, targetUrl: status.target_url }))
   )
 }).transform((combined) => ({ state: combined.state, totalCount: combined.total_count, statuses: combined.statuses }));
-var GitHubHeadChecksPropsSchema = external_exports.object({
-  client: external_exports.custom((value) => typeof value === "object" && value !== null && "get" in value),
-  repo: external_exports.string().regex(/^[^/]+\/[^/]+$/),
-  /** This workflow run's id; its own jobs are left out. Empty keeps every run. */
-  runId: external_exports.string().default("")
+
+// src/ci/services/head-checks/head-checks-source.ts
+var GitHubHeadChecksSourcePropsSchema = external_exports.object({
+  client: external_exports.custom((value) => typeof value === "object" && value !== null),
+  repo: external_exports.string().regex(/^[^/]+\/[^/]+$/).describe("The repository as owner/name."),
+  runId: external_exports.string().default("").describe("This workflow run's id; its own jobs are left out. Empty keeps every run.")
 });
-var GitHubHeadChecks = class {
+var GitHubHeadChecksSource = class {
   props;
   constructor(props) {
-    this.props = GitHubHeadChecksPropsSchema.parse(props);
+    this.props = GitHubHeadChecksSourcePropsSchema.parse(props);
   }
   async load(sha) {
     const { client, repo, runId } = this.props;
@@ -28337,97 +28356,9 @@ var GitHubHeadChecks = class {
       if (checkRuns.length === 0 || runs.length >= totalCount) break;
     }
     const status = CombinedStatusWireSchema.parse(await client.get(`/repos/${repo}/commits/${sha}/status?per_page=100`));
-    return { runs: runs.filter((run) => !ownRun(run, runId)), status };
+    return { runs: runs.filter((run) => !checksVerdict.isOwnRun(run, runId)), status };
   }
 };
-var PASSED = ["success", "neutral", "skipped"];
-function ownRun(run, runId) {
-  return runId !== "" && (run.detailsUrl?.includes(`/actions/runs/${runId}/`) ?? false);
-}
-function checksGreen(checks) {
-  const pending = checks.runs.filter((run) => run.status !== "completed");
-  if (pending.length > 0) return { green: false, reason: `${pending.map((run) => run.name).join(", ")} still running` };
-  const failed = checks.runs.filter((run) => !PASSED.includes(run.conclusion ?? ""));
-  if (failed.length > 0) return { green: false, reason: `${failed.map((run) => run.name).join(", ")} did not pass` };
-  if (checks.status.totalCount > 0 && checks.status.state !== "success")
-    return { green: false, reason: `commit status is ${checks.status.state}` };
-  return { green: true, reason: "" };
-}
-var ChecksFileSchema = external_exports.object({
-  headSha: external_exports.string(),
-  fetchedAt: external_exports.string(),
-  available: external_exports.boolean(),
-  note: external_exports.string(),
-  pending: external_exports.number(),
-  checkRuns: external_exports.array(
-    external_exports.object({
-      checkRunId: external_exports.number(),
-      name: external_exports.string(),
-      app: external_exports.string().nullable(),
-      status: external_exports.string(),
-      conclusion: external_exports.string().nullable(),
-      url: external_exports.string().nullable(),
-      completedAt: external_exports.string().nullable()
-    })
-  ),
-  commitStatus: external_exports.object({
-    state: external_exports.string(),
-    statuses: external_exports.array(external_exports.object({ context: external_exports.string(), state: external_exports.string(), description: external_exports.string().nullable(), url: external_exports.string().nullable() }))
-  })
-}).transform((file2) => ({
-  head_sha: file2.headSha,
-  fetched_at: file2.fetchedAt,
-  available: file2.available,
-  note: file2.note,
-  pending: file2.pending,
-  check_runs: file2.checkRuns.map((run) => ({
-    check_run_id: run.checkRunId,
-    name: run.name,
-    app: run.app,
-    status: run.status,
-    conclusion: run.conclusion,
-    url: run.url,
-    completed_at: run.completedAt
-  })),
-  commit_status: file2.commitStatus
-}));
-function checksFile(checks, sha, fetchedAt) {
-  if (checks instanceof Error)
-    return ChecksFileSchema.parse({
-      headSha: sha,
-      fetchedAt,
-      available: false,
-      note: `CI state could not be fetched (${checks.message}). Treat every CI outcome as unverified.`,
-      pending: 0,
-      checkRuns: [],
-      commitStatus: { state: "unknown", statuses: [] }
-    });
-  return ChecksFileSchema.parse({
-    headSha: sha,
-    fetchedAt,
-    available: true,
-    note: "Snapshot taken before the review started; CI often runs alongside this review, so pending entries are normal. Only a check run with status completed and conclusion success can be cited, as check_run evidence with its check_run_id. This review's own jobs are excluded.",
-    pending: checks.runs.filter((run) => run.status !== "completed").length + checks.status.statuses.filter((status) => status.state === "pending").length,
-    checkRuns: checks.runs.map((run) => ({
-      checkRunId: run.id,
-      name: run.name,
-      app: run.app,
-      status: run.status,
-      conclusion: run.conclusion,
-      url: run.htmlUrl ?? run.detailsUrl,
-      completedAt: run.completedAt
-    })),
-    commitStatus: {
-      state: checks.status.totalCount > 0 ? checks.status.state : "none",
-      statuses: checks.status.statuses.map((status) => ({
-        context: status.context,
-        state: status.state,
-        description: status.description,
-        url: status.targetUrl
-      }))
-    }
-  });
-}
 
 // src/github/services/client/client-errors.ts
 var GitHubErrorPropsSchema = external_exports.object({
@@ -28770,9 +28701,8 @@ export {
   describePolicy,
   commenterAuthority,
   ActionReviewVerifier,
-  GitHubHeadChecks,
-  checksGreen,
-  checksFile,
+  checksVerdict,
+  GitHubHeadChecksSource,
   GitHubError,
   FetchGitHubClient,
   ProcessActionEnvironment,
