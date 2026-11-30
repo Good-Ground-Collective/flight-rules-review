@@ -31,6 +31,7 @@ export class ActionReviewVerifier implements ReviewVerifier {
 
   constructor(props: ActionReviewVerifierProps) {
     this.props = ActionReviewVerifierPropsSchema.parse(props);
+
     const { client } = this.props;
     this.base = {
       repo: this.props.repo,
@@ -44,6 +45,7 @@ export class ActionReviewVerifier implements ReviewVerifier {
         }),
       },
     };
+
     this.inner = new GitHubReviewVerifier({ ...this.base, owners: {} });
   }
 

@@ -31,24 +31,27 @@ describe("ActionReviewVerifier", () => {
   });
 
   const verifierFor = (logins: string[], commenter: { login: string; id: number }) => {
-    const client = new FakeAuthorityClient();
-    client.routes["/repos/o/r/issues/comments/55"] = comment(commenter.login, commenter.id);
+    const client = new FakeAuthorityClient({
+      routes: { "/repos/o/r/issues/comments/55": comment(commenter.login, commenter.id) },
+    });
     const policy = { owners: { "*": logins }, requireMapping: true };
-    return new ActionReviewVerifier({ client, repo: "o/r", prNumber: 7, prAuthorId: 1, policy });
+    const verifier = new ActionReviewVerifier({ client, repo: "o/r", prNumber: 7, prAuthorId: 1, policy });
+    return { client, verifier };
   };
 
   it("routes a decide finding through the wildcard mapping", async () => {
-    const verifier = verifierFor(["Sam"], { login: "sam", id: 6 });
+    const { verifier } = verifierFor(["Sam"], { login: "sam", id: 6 });
     await expect(verifier.authorize(answer, finding)).resolves.toBe(true);
   });
 
   it("rejects an answer from a login the wildcard does not map", async () => {
-    const verifier = verifierFor(["wendy"], { login: "sam", id: 6 });
+    const { verifier } = verifierFor(["wendy"], { login: "sam", id: 6 });
     await expect(verifier.authorize(answer, finding)).resolves.toBe(false);
   });
 
   it("verifies document evidence without reading GitHub", async () => {
-    const verifier = verifierFor(["sam"], { login: "sam", id: 6 });
+    const { client, verifier } = verifierFor(["sam"], { login: "sam", id: 6 });
     await expect(verifier.verify({ kind: "document", url: "https://example.com/doc" }, "a".repeat(40))).resolves.toBe(true);
+    expect(client.gets).toEqual([]);
   });
 });

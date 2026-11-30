@@ -14,7 +14,7 @@ import { LocalWorkspaceGit, type WorkspaceGit } from "#src/action-steps/services
 import { JsonGatherStateFile, type GatherStateFile } from "#src/action-steps/services/gather-state/gather-state-file.js";
 import { GitHubStepOutput, type StepOutput } from "#src/action-steps/services/step-output/step-output.js";
 import type { AuthorityPolicy } from "#src/authority/models/policy/authority-policy.js";
-import { GitHubCommenterAuthorityResolver } from "#src/authority/services/commenters/commenter-authority-resolver.js";
+import { GitHubCommenterAuthorityResolver } from "#src/authority/services/commenter-authority-resolver/commenter-authority-resolver.js";
 import { decisionAuthority } from "#src/authority/services/decision-authority/decision-authority.js";
 import { checksFile } from "#src/ci/services/checks-file/checks-file.js";
 import { GitHubHeadChecksSource, type HeadChecks } from "#src/ci/services/head-checks/head-checks-source.js";
