@@ -14,8 +14,8 @@ import {
   decisionAuthority,
   external_exports,
   reviewContract,
-  strictProblems
-} from "./chunks/chunk-JWIVTSZW.mjs";
+  strictMode
+} from "./chunks/chunk-II2S7YJC.mjs";
 
 // src/post.ts
 import { appendFileSync, readFileSync as readFileSync2 } from "node:fs";
@@ -67,7 +67,7 @@ var ActionReviewVerifier = class {
   }
 };
 
-// src/execution.ts
+// src/review/result/services/transcript/transcript-reader.ts
 import { existsSync, readFileSync } from "node:fs";
 
 // src/review/result/schemas/transcript/transcript-message-schemas.ts
@@ -131,50 +131,56 @@ var ClaudeUsageLimitDetector = class _ClaudeUsageLimitDetector {
 };
 var usageLimitDetector = new ClaudeUsageLimitDetector();
 
-// src/execution.ts
-function readStructuredOutput(file) {
-  if (file === "" || !existsSync(file)) return { ok: false, reason: "the reviewer produced no execution transcript" };
-  let messages;
-  try {
-    messages = JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return { ok: false, reason: "the reviewer transcript is not valid JSON" };
+// src/review/result/services/transcript/transcript-reader.ts
+var ClaudeTranscriptReader = class {
+  read(file) {
+    if (file === "" || !existsSync(file)) return { ok: false, reason: "the reviewer produced no execution transcript" };
+    let messages;
+    try {
+      messages = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      return { ok: false, reason: "the reviewer transcript is not valid JSON" };
+    }
+    if (!Array.isArray(messages)) return { ok: false, reason: "the reviewer transcript is not a message list" };
+    const transcript = messages;
+    const result = this.finalResult(transcript);
+    if (result === void 0) return this.failed(transcript, "the reviewer did not finish (no result message)");
+    if (result.subtype && result.subtype !== "success") return this.failed(transcript, `the reviewer ended with ${result.subtype}`);
+    if (result.isError) {
+      const detail = (result.text ?? "").replace(/[`<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
+      return this.failed(transcript, `the reviewer session ended with an error${detail === "" ? "" : `: \`${detail}\``}`);
+    }
+    if (result.structuredOutput === void 0 || result.structuredOutput === null)
+      return this.failed(transcript, "the reviewer returned no structured review");
+    return { ok: true, output: result.structuredOutput };
   }
-  if (!Array.isArray(messages)) return { ok: false, reason: "the reviewer transcript is not a message list" };
-  const transcript = messages;
-  const failed = (reason) => {
+  finalResult(transcript) {
+    for (const message of [...transcript].reverse()) {
+      const parsed = ResultMessageWireSchema.safeParse(message);
+      if (parsed.success) return parsed.data;
+    }
+    return void 0;
+  }
+  failed(transcript, reason) {
     const usageLimit = usageLimitDetector.detect(transcript);
     return usageLimit === void 0 ? { ok: false, reason } : { ok: false, reason, usageLimit };
-  };
-  let result;
-  for (const message of [...transcript].reverse()) {
-    const parsed = ResultMessageWireSchema.safeParse(message);
-    if (parsed.success) {
-      result = parsed.data;
-      break;
-    }
   }
-  if (result === void 0) return failed("the reviewer did not finish (no result message)");
-  if (result.subtype && result.subtype !== "success") return failed(`the reviewer ended with ${result.subtype}`);
-  if (result.isError) {
-    const detail = (result.text ?? "").replace(/[`<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
-    return failed(`the reviewer session ended with an error${detail === "" ? "" : `: \`${detail}\``}`);
-  }
-  if (result.structuredOutput === void 0 || result.structuredOutput === null)
-    return failed("the reviewer returned no structured review");
-  return { ok: true, output: result.structuredOutput };
-}
+};
+var transcriptReader = new ClaudeTranscriptReader();
 
-// src/gate.ts
-function gateExitCode(outcome, failOn) {
-  if (failOn === "never") return 0;
-  if (failOn === "incomplete") return outcome === "INCOMPLETE" ? 1 : 0;
-  if (outcome !== "APPROVED") {
-    console.log(`::error::flight-rules review outcome is ${outcome}`);
-    return 1;
+// src/review/result/services/gate/review-gate.ts
+var OutcomeReviewGate = class {
+  exitCode(outcome, failOn) {
+    if (failOn === "never") return 0;
+    if (failOn === "incomplete") return outcome === "INCOMPLETE" ? 1 : 0;
+    if (outcome !== "APPROVED") {
+      console.log(`::error::flight-rules review outcome is ${outcome}`);
+      return 1;
+    }
+    return 0;
   }
-  return 0;
-}
+};
+var reviewGate = new OutcomeReviewGate();
 
 // src/review/publishing/services/body-chunks/review-body-chunker.ts
 var BODY_BUDGET = 6e4;
@@ -874,7 +880,7 @@ async function main() {
   let outcome = "INCOMPLETE";
   let usageLimit;
   if (gathered.incompleteReason === "") {
-    const execution = readStructuredOutput(input.EXECUTION_FILE);
+    const execution = transcriptReader.read(input.EXECUTION_FILE);
     if (!execution.ok && execution.usageLimit !== void 0) {
       usageLimit = execution.usageLimit;
       log(`::warning::${usageLimitNotice.describe(usageLimit)}`);
@@ -886,7 +892,7 @@ async function main() {
         const unknown = candidate.prior_findings.filter((entry) => !open.has(entry.id));
         for (const entry of unknown) problems.push(`the reviewer returned an entry for unknown or closed finding ${entry.id}`);
         review = { ...candidate, prior_findings: candidate.prior_findings.filter((entry) => open.has(entry.id)) };
-        problems.push(...strictProblems({ review, tierA: gathered.tierA, charters: gathered.charters }));
+        problems.push(...strictMode.problems({ review, tierA: gathered.tierA, charters: gathered.charters }));
         const planner = new EvidenceReviewPlanner({
           verifier: new ActionReviewVerifier({
             client,
@@ -1001,7 +1007,7 @@ async function main() {
   log(`Outcome: ${gated}`);
   if (input.GITHUB_OUTPUT) appendFileSync(input.GITHUB_OUTPUT, `outcome=${gated}
 `);
-  return gateExitCode(gated, input.FAIL_ON);
+  return reviewGate.exitCode(gated, input.FAIL_ON);
 }
 main().then(
   (code) => process.exit(code),

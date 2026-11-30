@@ -9,9 +9,8 @@ import {
   SUMMARY_MARKER,
   decisionAuthority,
   external_exports,
-  quotableJson,
-  reviewerSchema
-} from "./chunks/chunk-JWIVTSZW.mjs";
+  strictMode
+} from "./chunks/chunk-II2S7YJC.mjs";
 
 // src/gather.ts
 import { execFileSync } from "node:child_process";
@@ -519,7 +518,7 @@ ${authority.map((entry) => `- @${entry.login} (id ${entry.id}): ${entry.human ? 
   const prompt = readFileSync(join(input.KIT_HOME, "prompts", "reviewer.md"), "utf8").replaceAll("{{PR_NUMBER}}", String(pull.number)).replaceAll("{{REPOSITORY}}", repo).replaceAll("{{CONTEXT_DIR}}", contextDir).replaceAll("{{TRUSTED_REF}}", state.trustedRef).replaceAll("{{HEAD_SHA}}", headSha);
   state.run = true;
   output(input.GITHUB_OUTPUT, "prompt", prompt);
-  output(input.GITHUB_OUTPUT, "schema", quotableJson(reviewerSchema(input.KIT_HOME)));
+  output(input.GITHUB_OUTPUT, "schema", strictMode.quotableJson(strictMode.reviewerSchema(input.KIT_HOME)));
   finish();
 }
 main().catch((error) => {

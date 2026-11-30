@@ -15,7 +15,7 @@ import type { GitHubUser, PullSnapshot } from "#src/pull-request/models/wire/pul
 import { userKind } from "#src/pull-request/services/user-kind/user-kind.js";
 import type { RecoveredState } from "#src/review/state/models/recovered-state/recovered-state.js";
 import { stateRecovery } from "#src/review/state/services/recovery/state-recovery.js";
-import { quotableJson, reviewerSchema } from "./strict.js";
+import { strictMode } from "#src/review/result/services/strict-mode/strict-mode.js";
 
 export interface GatherState {
   prNumber: number;
@@ -314,7 +314,7 @@ async function main(): Promise<void> {
     .replaceAll("{{HEAD_SHA}}", headSha);
   state.run = true;
   output(input.GITHUB_OUTPUT, "prompt", prompt);
-  output(input.GITHUB_OUTPUT, "schema", quotableJson(reviewerSchema(input.KIT_HOME)));
+  output(input.GITHUB_OUTPUT, "schema", strictMode.quotableJson(strictMode.reviewerSchema(input.KIT_HOME)));
   finish();
 }
 

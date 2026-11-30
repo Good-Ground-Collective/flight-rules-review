@@ -1,6 +1,6 @@
 import type { FindingRecord, ReviewOutcome } from "@good-ground-collective/flight-rules/review";
 import type { ActionableEntry, InformationalEntry, RecordLocation } from "#src/review/state/models/recovered-state/recovered-state.js";
-import type { FlightRulesExtension } from "#src/strict.js";
+import type { FlightRulesExtension } from "@good-ground-collective/flight-rules/review";
 import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
 
 export interface PublishedRecord {

@@ -1,19 +1,19 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { EvidenceReviewPlanner, reviewContract } from "@good-ground-collective/flight-rules/review";
+import { EvidenceReviewPlanner, FlightRulesExtensionSchema, reviewContract } from "@good-ground-collective/flight-rules/review";
 import type { FindingRecord, PriorFinding, Review, ReviewOutcome, StoredFinding } from "@good-ground-collective/flight-rules/review";
 import { ActionReviewVerifier } from "#src/authority/services/review-verifier/review-verifier.js";
 import { checksVerdict } from "#src/ci/services/verdict/checks-verdict.js";
 import { GitHubHeadChecksSource } from "#src/ci/services/head-checks/head-checks-source.js";
-import { readStructuredOutput } from "./execution.js";
+import { transcriptReader } from "#src/review/result/services/transcript/transcript-reader.js";
 import type { GatherState } from "./gather.js";
-import { gateExitCode } from "./gate.js";
+import { reviewGate } from "#src/review/result/services/gate/review-gate.js";
 import { FetchGitHubClient } from "#src/github/services/client/client.js";
 import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { GitHubReviewPublisher } from "#src/review/publishing/services/publisher/review-publisher.js";
 import { threadResolver } from "#src/review/publishing/services/thread-resolution/thread-resolver.js";
 import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
-import { FlightRulesExtensionSchema, strictProblems } from "./strict.js";
+import { strictMode } from "#src/review/result/services/strict-mode/strict-mode.js";
 import type { PublishedRecord } from "#src/review/publishing/models/summary-input/summary-input.js";
 import { summaryRenderer } from "#src/review/publishing/services/summary/summary-renderer.js";
 import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
@@ -48,7 +48,7 @@ async function main(): Promise<number> {
   let outcome: ReviewOutcome = "INCOMPLETE";
   let usageLimit: UsageLimit | undefined;
   if (gathered.incompleteReason === "") {
-    const execution = readStructuredOutput(input.EXECUTION_FILE);
+    const execution = transcriptReader.read(input.EXECUTION_FILE);
     if (!execution.ok && execution.usageLimit !== undefined) {
       usageLimit = execution.usageLimit;
       log(`::warning::${usageLimitNotice.describe(usageLimit)}`);
@@ -60,7 +60,7 @@ async function main(): Promise<number> {
         const unknown = candidate.prior_findings.filter((entry) => !open.has(entry.id));
         for (const entry of unknown) problems.push(`the reviewer returned an entry for unknown or closed finding ${entry.id}`);
         review = { ...candidate, prior_findings: candidate.prior_findings.filter((entry) => open.has(entry.id)) };
-        problems.push(...strictProblems({ review, tierA: gathered.tierA, charters: gathered.charters }));
+        problems.push(...strictMode.problems({ review, tierA: gathered.tierA, charters: gathered.charters }));
         const planner = new EvidenceReviewPlanner({
           verifier: new ActionReviewVerifier({
             client,
@@ -181,7 +181,7 @@ async function main(): Promise<number> {
   for (const problem of problems) log(`::warning::${problem}`);
   log(`Outcome: ${gated}`);
   if (input.GITHUB_OUTPUT) appendFileSync(input.GITHUB_OUTPUT, `outcome=${gated}\n`);
-  return gateExitCode(gated, input.FAIL_ON);
+  return reviewGate.exitCode(gated, input.FAIL_ON);
 }
 
 main().then(
