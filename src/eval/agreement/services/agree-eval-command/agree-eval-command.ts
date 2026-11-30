@@ -1,14 +1,14 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { z } from "zod";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
 import type { LabelledPair } from "#src/eval/agreement/models/labelled-pair/labelled-pair.js";
-import { AgreementResultWireSchema, type Disagreement } from "#src/eval/agreement/schemas/agreement-result/agreement-result-schema.js";
-import { PairVerdictSchema, type PairVerdict } from "#src/eval/agreement/schemas/judge-verdict/judge-verdict-schema.js";
-import { MixedJudgesError, VerdictMissingError } from "#src/eval/agreement/services/agree-eval-command/agree-eval-command-errors.js";
-import { agreementReport } from "#src/eval/agreement/services/agreement-report/agreement-report.js";
+import { AgreementResultWireSchema } from "#src/eval/agreement/schemas/agreement-result/agreement-result-schema.js";
+import type { Disagreement } from "#src/eval/agreement/schemas/disagreement/disagreement-schema.js";
+import { PairVerdictSchema, type PairVerdict } from "#src/eval/agreement/schemas/pair-verdict/pair-verdict-schema.js";
+import { VerdictMissingError } from "#src/eval/agreement/services/agree-eval-command/agree-eval-command-errors.js";
 import { jsonlFile } from "#src/eval/agreement/services/jsonl-file/jsonl-file.js";
-import { judgeAgreement } from "#src/eval/agreement/services/judge-agreement/judge-agreement.js";
+import { agreementPublisher } from "#src/eval/agreement/services/judge-agreement/agreement-publisher.js";
+import { MixedJudgesError } from "#src/eval/agreement/services/judge-agreement/judge-agreement-errors.js";
 import { labelledPairs } from "#src/eval/agreement/services/labelled-pairs/labelled-pairs.js";
 import type { EvalCommand } from "#src/eval/services/eval-command/eval-command.js";
 
@@ -41,17 +41,15 @@ export class FileAgreeEvalCommand implements EvalCommand {
 
     const judged = this.join(labelledPairs.load(resolve(input.EVAL_LABELS_PATH)), jsonlFile.read(verdictsPath, PairVerdictSchema), verdictsPath);
     const judge = this.judgeOf(judged);
-    const measure = judgeAgreement.measure(judged.map(({ pair, verdict }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdict.judgeSame })));
-    const disagreements = judged.filter(({ pair, verdict }) => pair.humanSame !== verdict.judgeSame).map((entry) => this.disagreement(entry));
-    const threshold = input.EVAL_AGREEMENT_THRESHOLD;
 
-    mkdirSync(dirname(resultPath), { recursive: true });
-    const { pairs, agreed, rawAgreement, kappa, confusion } = measure;
-    const result = AgreementResultWireSchema.parse({ ...judge, pairs, agreed, rawAgreement, kappa, threshold, passed: rawAgreement >= threshold, confusion, disagreements });
-    writeFileSync(resultPath, `${JSON.stringify(result, null, 2)}\n`);
-
-    process.stdout.write(agreementReport.render({ ...judge, measure, threshold, disagreements, resultPath }));
-    return rawAgreement >= threshold ? 0 : 1;
+    return agreementPublisher.publish({
+      ...judge,
+      ratings: judged.map(({ pair, verdict }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdict.judgeSame })),
+      disagreements: judged.filter(({ pair, verdict }) => pair.humanSame !== verdict.judgeSame).map((entry) => this.disagreement(entry)),
+      threshold: input.EVAL_AGREEMENT_THRESHOLD,
+      resultPath,
+      resultSchema: AgreementResultWireSchema,
+    });
   }
 
   private join(labelled: readonly LabelledPair[], verdicts: readonly PairVerdict[], path: string): JudgedPair[] {

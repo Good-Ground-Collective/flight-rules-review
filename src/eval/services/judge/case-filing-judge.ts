@@ -9,7 +9,7 @@ export interface JudgementCase {
 }
 
 /** A costed judge that files every verdict under the case and repeat being scored. */
-export interface RecordedJudge extends CostedJudge {
+export interface CaseFilingJudge extends CostedJudge {
   /**
    * Files the verdicts that follow under this case and repeat, until the next call. Verdicts of the previous case that
    * were never committed are dropped.

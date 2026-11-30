@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { SampledPair } from "#src/eval/agreement/models/sampled-pair/sampled-pair.js";
 import type { JudgementRecord } from "#src/eval/agreement/schemas/judgement-record/judgement-record-schema.js";
 import { pairIdentity } from "#src/eval/agreement/services/pair-identity/pair-identity.js";
-import { NotEnoughHardPairsError, NotEnoughPairsError, SampleTooSmallError } from "#src/eval/agreement/services/pair-sampler/pair-sampler-errors.js";
+import { HardPairsCrowdOutCasesError, NotEnoughHardPairsError, NotEnoughPairsError, SampleTooSmallError } from "#src/eval/agreement/services/pair-sampler/pair-sampler-errors.js";
 import { Mulberry32SeededRandom } from "#src/eval/agreement/services/seeded-random/seeded-random.js";
 
 const SeededPairSamplerPropsSchema = z
@@ -20,8 +20,9 @@ export interface PairSampler {
   /**
    * A seeded sample of distinct pairs: half judged same and half judged different, at least `minHardPairs` hard pairs,
    * and at least one pair from every case. A pair judged in several repeats counts once, by its first judgement. The
-   * same records and seed give the same sample, ordered by case then pair id. Throws `NotEnoughPairsError`,
-   * `NotEnoughHardPairsError` or `SampleTooSmallError` when the judgements cannot satisfy that.
+   * same records and seed give the same sample, ordered by case then pair id, and never longer than `size`. Throws
+   * `NotEnoughPairsError`, `NotEnoughHardPairsError`, `SampleTooSmallError` or `HardPairsCrowdOutCasesError` when the
+   * judgements cannot satisfy that.
    */
   sample(records: readonly JudgementRecord[]): SampledPair[];
 }
@@ -44,8 +45,12 @@ export class SeededPairSampler implements PairSampler {
     if (hardPairs.length < minHardPairs) throw new NotEnoughHardPairsError({ available: hardPairs.length, required: minHardPairs, lineWindow });
     if (caseIds.length > size) throw new SampleTooSmallError({ cases: caseIds.length, size });
 
+    const guaranteedHard = this.spreadAcrossCases(hardPairs).slice(0, minHardPairs);
+    const uncoveredCases = caseIds.length - new Set(guaranteedHard.map((pair) => pair.record.caseId)).size;
+    if (guaranteedHard.length + uncoveredCases > size) throw new HardPairsCrowdOutCasesError({ hardPairs: guaranteedHard.length, uncoveredCases, size });
+
     const chosen = new Map<string, SampledPair>();
-    for (const pair of this.spreadAcrossCases(hardPairs).slice(0, minHardPairs)) chosen.set(pair.pairId, pair);
+    for (const pair of guaranteedHard) chosen.set(pair.pairId, pair);
 
     const sameTarget = Math.floor(size / 2);
     this.coverEveryCase({ chosen, pairs, caseIds, sameTarget });

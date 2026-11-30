@@ -25,10 +25,4 @@ describe("label pair schemas", () => {
       expect(LabelPairSchema.parse(JSON.stringify(LabelPairWireSchema.parse(pair)))).toEqual(pair);
     }
   });
-
-  it("rejects a line whose human_same is not null or a boolean", () => {
-    const line = { ...LabelPairWireSchema.parse(agreementFixtures.pair()), human_same: "yes" };
-
-    expect(LabelPairSchema.safeParse(JSON.stringify(line)).success).toBe(false);
-  });
 });

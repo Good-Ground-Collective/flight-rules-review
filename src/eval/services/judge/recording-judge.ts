@@ -4,9 +4,9 @@ import type { EvalIssue, JudgeVerdict } from "@good-ground-collective/flight-rul
 import type { NewFinding } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
 import { JudgementLineWireSchema } from "#src/eval/schemas/judgement-line/judgement-line-schema.js";
+import type { CaseFilingJudge, JudgementCase } from "#src/eval/services/judge/case-filing-judge.js";
 import type { CostedJudge } from "#src/eval/services/judge/costed-judge.js";
 import { JudgementCaseMissingError } from "#src/eval/services/judge/judge-errors.js";
-import type { JudgementCase, RecordedJudge } from "#src/eval/services/judge/recorded-judge.js";
 
 const RecordingJudgePropsSchema = z.object({
   judge: z.custom<CostedJudge>((value) => typeof value === "object" && value !== null).describe("The judge whose verdicts are kept."),
@@ -22,7 +22,7 @@ export type RecordingJudgeProps = z.input<typeof RecordingJudgePropsSchema>;
  * and the judge that decided. A case's lines are appended only when `commitCase` confirms the run was scored, so a run
  * invalidated by a judge failure leaves no verdicts behind.
  */
-export class RecordingJudge implements RecordedJudge {
+export class RecordingJudge implements CaseFilingJudge {
   private readonly props: z.output<typeof RecordingJudgePropsSchema>;
   private current: JudgementCase | undefined;
   private pending: string[] = [];

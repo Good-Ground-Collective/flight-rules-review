@@ -86,10 +86,9 @@ var ProcessEvalEnvironment = class {
 };
 
 // src/eval/agreement/services/agree-eval-command/agree-eval-command.ts
-import { mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname2, resolve } from "node:path";
+import { resolve } from "node:path";
 
-// src/eval/agreement/schemas/agreement-result/agreement-result-schema.ts
+// src/eval/agreement/schemas/confusion/confusion-schema.ts
 var ConfusionObjectSchema = external_exports.object({ sameSame: external_exports.number(), sameDifferent: external_exports.number(), differentSame: external_exports.number(), differentDifferent: external_exports.number() });
 var ConfusionWireSchema = ConfusionObjectSchema.transform((confusion) => ({
   human_same_judge_same: confusion.sameSame,
@@ -97,6 +96,8 @@ var ConfusionWireSchema = ConfusionObjectSchema.transform((confusion) => ({
   human_different_judge_same: confusion.differentSame,
   human_different_judge_different: confusion.differentDifferent
 }));
+
+// src/eval/agreement/schemas/disagreement/disagreement-schema.ts
 var DisagreementObjectSchema = external_exports.object({
   pairId: external_exports.string(),
   caseId: external_exports.string(),
@@ -113,18 +114,21 @@ var DisagreementWireSchema = DisagreementObjectSchema.transform((disagreement) =
   human_note: disagreement.humanNote,
   ...disagreement.judgeReason === void 0 ? {} : { judge_reason: disagreement.judgeReason }
 }));
-var AgreementResultWireSchema = external_exports.object({
+
+// src/eval/agreement/schemas/agreement-result/agreement-result-schema.ts
+var AgreementResultObjectSchema = external_exports.object({
   judgeModel: external_exports.string(),
   judgePromptSha256: external_exports.string(),
   pairs: external_exports.number().int(),
   agreed: external_exports.number().int(),
   rawAgreement: external_exports.number(),
-  kappa: external_exports.number().optional().describe("Absent from the file when kappa is undefined."),
+  kappa: external_exports.number().optional().describe("Written as `cohen_kappa: null` when kappa is undefined."),
   threshold: external_exports.number(),
   passed: external_exports.boolean(),
   confusion: ConfusionObjectSchema,
   disagreements: external_exports.array(DisagreementObjectSchema)
-}).transform((result) => ({
+});
+var AgreementResultWireSchema = AgreementResultObjectSchema.transform((result) => ({
   judge_model: result.judgeModel,
   judge_prompt_sha256: result.judgePromptSha256,
   pairs: result.pairs,
@@ -147,7 +151,7 @@ var JsonLineSchema = external_exports.string().transform((text, context) => {
   }
 });
 
-// src/eval/agreement/schemas/judge-verdict/judge-verdict-schema.ts
+// src/eval/agreement/schemas/pair-verdict/pair-verdict-schema.ts
 var PairVerdictObjectSchema = external_exports.object({
   pairId: external_exports.string(),
   judgeSame: external_exports.boolean(),
@@ -189,47 +193,6 @@ var VerdictMissingError = class extends Error {
     this.name = "VerdictMissingError";
   }
 };
-var MixedJudgesErrorPropsSchema = external_exports.object({ judges: external_exports.array(external_exports.string()).min(2) });
-var MixedJudgesError = class extends Error {
-  constructor(props) {
-    const { judges } = MixedJudgesErrorPropsSchema.parse(props);
-    super(`the verdicts come from ${judges.length} judges: ${judges.join("; ")}`);
-    this.name = "MixedJudgesError";
-  }
-};
-
-// src/eval/agreement/services/agreement-report/agreement-report.ts
-var TextAgreementReport = class {
-  render(details) {
-    const { measure, threshold } = details;
-    const { confusion } = measure;
-    const kappa = measure.kappa === void 0 ? "undefined (chance explains complete agreement)" : measure.kappa.toFixed(3);
-    const verdict = measure.rawAgreement >= threshold ? "PASS" : "FAIL";
-    return [
-      `Judge ${details.judgeModel} (prompt sha256 ${details.judgePromptSha256})`,
-      `Raw agreement ${measure.agreed}/${measure.pairs} = ${measure.rawAgreement.toFixed(3)} (threshold ${threshold.toFixed(2)}): ${verdict}`,
-      `Cohen's kappa ${kappa}`,
-      "Confusion matrix (rows: human, columns: judge)",
-      "              judge same  judge different",
-      `human same    ${String(confusion.sameSame).padStart(10)}  ${String(confusion.sameDifferent).padStart(15)}`,
-      `human diff    ${String(confusion.differentSame).padStart(10)}  ${String(confusion.differentDifferent).padStart(15)}`,
-      this.disagreements(details.disagreements),
-      ...details.notes ?? [],
-      `Result: ${details.resultPath}`,
-      ""
-    ].join("\n");
-  }
-  disagreements(disagreements) {
-    if (disagreements.length === 0) return "No disagreements.";
-    const lines = disagreements.map((entry) => {
-      const note = entry.humanNote === "" ? "" : ` (${entry.humanNote})`;
-      return `  ${entry.pairId} case ${entry.caseId}: human ${entry.humanSame ? "same" : "different"}, judge ${entry.judgeSame ? "same" : "different"}${note}`;
-    });
-    return `Disagreements:
-${lines.join("\n")}`;
-  }
-};
-var agreementReport = new TextAgreementReport();
 
 // src/eval/agreement/services/jsonl-file/jsonl-file.ts
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -273,11 +236,56 @@ var FsJsonlFile = class {
 };
 var jsonlFile = new FsJsonlFile();
 
+// src/eval/agreement/services/judge-agreement/agreement-publisher.ts
+import { mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname as dirname2 } from "node:path";
+
+// src/eval/agreement/services/agreement-report/agreement-report.ts
+var TextAgreementReport = class {
+  render(details) {
+    const { measure, threshold } = details;
+    const { confusion } = measure;
+    const kappa = measure.kappa === void 0 ? "undefined (chance explains complete agreement)" : measure.kappa.toFixed(3);
+    const verdict = measure.rawAgreement >= threshold ? "PASS" : "FAIL";
+    return [
+      `Judge ${details.judgeModel} (prompt sha256 ${details.judgePromptSha256})`,
+      `Raw agreement ${measure.agreed}/${measure.pairs} = ${measure.rawAgreement.toFixed(3)} (threshold ${threshold.toFixed(2)}): ${verdict}`,
+      `Cohen's kappa ${kappa}`,
+      "Confusion matrix (rows: human, columns: judge)",
+      "              judge same  judge different",
+      `human same    ${String(confusion.sameSame).padStart(10)}  ${String(confusion.sameDifferent).padStart(15)}`,
+      `human diff    ${String(confusion.differentSame).padStart(10)}  ${String(confusion.differentDifferent).padStart(15)}`,
+      this.disagreements(details.disagreements),
+      ...details.notes ?? [],
+      `Result: ${details.resultPath}`,
+      ""
+    ].join("\n");
+  }
+  disagreements(disagreements) {
+    if (disagreements.length === 0) return "No disagreements.";
+    const lines = disagreements.map((entry) => {
+      const note = entry.humanNote === "" ? "" : ` (${entry.humanNote})`;
+      return `  ${entry.pairId} case ${entry.caseId}: human ${entry.humanSame ? "same" : "different"}, judge ${entry.judgeSame ? "same" : "different"}${note}`;
+    });
+    return `Disagreements:
+${lines.join("\n")}`;
+  }
+};
+var agreementReport = new TextAgreementReport();
+
 // src/eval/agreement/services/judge-agreement/judge-agreement-errors.ts
 var NoRatedPairsError = class extends Error {
   constructor() {
     super("agreement needs at least one pair that both the human and the judge decided");
     this.name = "NoRatedPairsError";
+  }
+};
+var MixedJudgesErrorPropsSchema = external_exports.object({ judges: external_exports.array(external_exports.string()).min(2) });
+var MixedJudgesError = class extends Error {
+  constructor(props) {
+    const { judges } = MixedJudgesErrorPropsSchema.parse(props);
+    super(`the verdicts come from ${judges.length} judges: ${judges.join("; ")}`);
+    this.name = "MixedJudgesError";
   }
 };
 
@@ -308,6 +316,22 @@ var CohenJudgeAgreement = class {
   }
 };
 var judgeAgreement = new CohenJudgeAgreement();
+
+// src/eval/agreement/services/judge-agreement/agreement-publisher.ts
+var FileAgreementPublisher = class {
+  publish(publication) {
+    const { judgeModel, judgePromptSha256, threshold, disagreements, resultPath } = publication;
+    const measure = judgeAgreement.measure(publication.ratings);
+    const { pairs, agreed, rawAgreement, kappa, confusion } = measure;
+    const result = publication.resultSchema.parse({ judgeModel, judgePromptSha256, pairs, agreed, rawAgreement, kappa, threshold, passed: rawAgreement >= threshold, confusion, disagreements, ...publication.extraFields });
+    mkdirSync2(dirname2(resultPath), { recursive: true });
+    writeFileSync2(resultPath, `${JSON.stringify(result, null, 2)}
+`);
+    process.stdout.write(agreementReport.render({ judgeModel, judgePromptSha256, measure, threshold, disagreements, notes: publication.notes, resultPath }));
+    return rawAgreement >= threshold ? 0 : 1;
+  }
+};
+var agreementPublisher = new FileAgreementPublisher();
 
 // src/eval/agreement/schemas/label-pair/label-pair-schema.ts
 var LabelPairObjectSchema = external_exports.object({
@@ -434,16 +458,14 @@ var FileAgreeEvalCommand = class {
     const resultPath = resolve(input.EVAL_AGREEMENT_PATH);
     const judged = this.join(labelledPairs.load(resolve(input.EVAL_LABELS_PATH)), jsonlFile.read(verdictsPath, PairVerdictSchema), verdictsPath);
     const judge = this.judgeOf(judged);
-    const measure = judgeAgreement.measure(judged.map(({ pair, verdict }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdict.judgeSame })));
-    const disagreements = judged.filter(({ pair, verdict }) => pair.humanSame !== verdict.judgeSame).map((entry) => this.disagreement(entry));
-    const threshold = input.EVAL_AGREEMENT_THRESHOLD;
-    mkdirSync2(dirname2(resultPath), { recursive: true });
-    const { pairs, agreed, rawAgreement, kappa, confusion } = measure;
-    const result = AgreementResultWireSchema.parse({ ...judge, pairs, agreed, rawAgreement, kappa, threshold, passed: rawAgreement >= threshold, confusion, disagreements });
-    writeFileSync2(resultPath, `${JSON.stringify(result, null, 2)}
-`);
-    process.stdout.write(agreementReport.render({ ...judge, measure, threshold, disagreements, resultPath }));
-    return rawAgreement >= threshold ? 0 : 1;
+    return agreementPublisher.publish({
+      ...judge,
+      ratings: judged.map(({ pair, verdict }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdict.judgeSame })),
+      disagreements: judged.filter(({ pair, verdict }) => pair.humanSame !== verdict.judgeSame).map((entry) => this.disagreement(entry)),
+      threshold: input.EVAL_AGREEMENT_THRESHOLD,
+      resultPath,
+      resultSchema: AgreementResultWireSchema
+    });
   }
   join(labelled, verdicts, path) {
     const byId = new Map(verdicts.map((verdict) => [verdict.pairId, verdict]));
@@ -558,36 +580,16 @@ var StdinLabelEvalCommand = class {
 };
 
 // src/eval/agreement/services/rejudge-eval-command/rejudge-eval-command.ts
-import { mkdirSync as mkdirSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { dirname as dirname3, join as join3, resolve as resolve3 } from "node:path";
+import { join as join3, resolve as resolve3 } from "node:path";
 
 // src/eval/agreement/schemas/rejudge-result/rejudge-result-schema.ts
-var RejudgeResultWireSchema = external_exports.object({
-  judgeModel: external_exports.string(),
-  judgePromptSha256: external_exports.string(),
-  pairs: external_exports.number().int(),
+var RejudgeResultWireSchema = AgreementResultObjectSchema.extend({
   repeats: external_exports.number().int(),
-  agreed: external_exports.number().int(),
-  rawAgreement: external_exports.number(),
-  kappa: external_exports.number().optional().describe("Absent from the file when kappa is undefined."),
-  threshold: external_exports.number(),
-  passed: external_exports.boolean(),
-  confusion: ConfusionObjectSchema,
-  disagreements: external_exports.array(DisagreementObjectSchema),
   flippedPairIds: external_exports.array(external_exports.string()).describe("The pairs whose repeats did not all get the same verdict."),
   selfFlipRate: external_exports.number().describe("The share of pairs whose repeats did not all get the same verdict.")
 }).transform((result) => ({
-  judge_model: result.judgeModel,
-  judge_prompt_sha256: result.judgePromptSha256,
-  pairs: result.pairs,
+  ...AgreementResultWireSchema.parse(result),
   repeats: result.repeats,
-  agreed: result.agreed,
-  raw_agreement: result.rawAgreement,
-  cohen_kappa: result.kappa ?? null,
-  threshold: result.threshold,
-  passed: result.passed,
-  confusion: ConfusionWireSchema.parse(result.confusion),
-  disagreements: result.disagreements.map((disagreement) => DisagreementWireSchema.parse(disagreement)),
   self_flip_rate: result.selfFlipRate,
   flipped_pair_ids: result.flippedPairIds
 }));
@@ -828,19 +830,19 @@ var ClaudeRejudgeEvalCommand = class {
       }
       rejudged.push({ pair, verdicts, firstReason });
     }
-    const measure = judgeAgreement.measure(rejudged.map(({ pair, verdicts }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdicts[0] ?? false })));
-    const disagreements = rejudged.filter(({ pair, verdicts }) => pair.humanSame !== verdicts[0]).map((entry) => this.disagreement(entry));
     const flippedPairIds = rejudged.filter(({ verdicts }) => new Set(verdicts).size > 1).map(({ pair }) => pair.pairId);
     const selfFlipRate = flippedPairIds.length / rejudged.length;
-    const threshold = input.EVAL_AGREEMENT_THRESHOLD;
-    const { pairs, agreed, rawAgreement, kappa, confusion } = measure;
-    const result = RejudgeResultWireSchema.parse({ ...judgeIdentity, pairs, repeats: input.EVAL_REJUDGE_REPEATS, agreed, rawAgreement, kappa, threshold, passed: rawAgreement >= threshold, confusion, disagreements, flippedPairIds, selfFlipRate });
-    mkdirSync3(dirname3(resultPath), { recursive: true });
-    writeFileSync3(resultPath, `${JSON.stringify(result, null, 2)}
-`);
-    const notes = [`Self-flip rate ${selfFlipRate.toFixed(3)}: ${flippedPairIds.length} of ${pairs} pairs got different verdicts across ${input.EVAL_REJUDGE_REPEATS} repeats`, `Judge cost ${judge.spentUsd().toFixed(4)} USD as reported`];
-    process.stdout.write(agreementReport.render({ ...judgeIdentity, measure, threshold, disagreements, notes, resultPath }));
-    return rawAgreement >= threshold ? 0 : 1;
+    const notes = [`Self-flip rate ${selfFlipRate.toFixed(3)}: ${flippedPairIds.length} of ${rejudged.length} pairs got different verdicts across ${input.EVAL_REJUDGE_REPEATS} repeats`, `Judge cost ${judge.spentUsd().toFixed(4)} USD as reported`];
+    return agreementPublisher.publish({
+      ...judgeIdentity,
+      ratings: rejudged.map(({ pair, verdicts }) => ({ pairId: pair.pairId, humanSame: pair.humanSame, judgeSame: verdicts[0] ?? false })),
+      disagreements: rejudged.filter(({ pair, verdicts }) => pair.humanSame !== verdicts[0]).map((entry) => this.disagreement(entry)),
+      threshold: input.EVAL_AGREEMENT_THRESHOLD,
+      resultPath,
+      resultSchema: RejudgeResultWireSchema,
+      extraFields: { repeats: input.EVAL_REJUDGE_REPEATS, flippedPairIds, selfFlipRate },
+      notes
+    });
   }
   disagreement({ pair, firstReason }) {
     return { pairId: pair.pairId, caseId: pair.caseId, humanSame: pair.humanSame, judgeSame: !pair.humanSame, humanNote: pair.humanNote, judgeReason: firstReason };
@@ -929,6 +931,14 @@ var SampleTooSmallError = class extends Error {
     this.name = "SampleTooSmallError";
   }
 };
+var HardPairsCrowdOutCasesErrorPropsSchema = external_exports.object({ hardPairs: external_exports.number().int(), uncoveredCases: external_exports.number().int(), size: external_exports.number().int() });
+var HardPairsCrowdOutCasesError = class extends Error {
+  constructor(props) {
+    const { hardPairs, uncoveredCases, size } = HardPairsCrowdOutCasesErrorPropsSchema.parse(props);
+    super(`${hardPairs} hard pairs and one pair from each of ${uncoveredCases} other cases need more than the ${size} pairs of the sample`);
+    this.name = "HardPairsCrowdOutCasesError";
+  }
+};
 
 // src/eval/agreement/services/seeded-random/seeded-random.ts
 var Mulberry32SeededRandomPropsSchema = external_exports.object({ seed: external_exports.number().int().min(0).describe("The same seed always gives the same sequence.") });
@@ -973,8 +983,11 @@ var SeededPairSampler = class {
     if (pairs.length < size) throw new NotEnoughPairsError({ available: pairs.length, size });
     if (hardPairs.length < minHardPairs) throw new NotEnoughHardPairsError({ available: hardPairs.length, required: minHardPairs, lineWindow });
     if (caseIds.length > size) throw new SampleTooSmallError({ cases: caseIds.length, size });
+    const guaranteedHard = this.spreadAcrossCases(hardPairs).slice(0, minHardPairs);
+    const uncoveredCases = caseIds.length - new Set(guaranteedHard.map((pair) => pair.record.caseId)).size;
+    if (guaranteedHard.length + uncoveredCases > size) throw new HardPairsCrowdOutCasesError({ hardPairs: guaranteedHard.length, uncoveredCases, size });
     const chosen = /* @__PURE__ */ new Map();
-    for (const pair of this.spreadAcrossCases(hardPairs).slice(0, minHardPairs)) chosen.set(pair.pairId, pair);
+    for (const pair of guaranteedHard) chosen.set(pair.pairId, pair);
     const sameTarget = Math.floor(size / 2);
     this.coverEveryCase({ chosen, pairs, caseIds, sameTarget });
     this.fillStrata({ chosen, pairs, sameTarget });
@@ -1097,7 +1110,7 @@ Judge verdicts (do not open before labelling): ${verdictsPath}
 };
 
 // src/eval/reporting/services/aggregate-eval-command/aggregate-eval-command.ts
-import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync4, readdirSync, readFileSync as readFileSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync3, readdirSync, readFileSync as readFileSync4, writeFileSync as writeFileSync3 } from "node:fs";
 import { basename, join as join4, resolve as resolve5 } from "node:path";
 
 // src/eval/reporting/schemas/eval-report-file/eval-report-file-schema.ts
@@ -1948,10 +1961,10 @@ var DirectoryAggregateEvalCommand = class {
     const missingShards = Math.max(0, (input.EVAL_EXPECTED_SHARDS ?? reports.length) - reports.length);
     const merged = { report: shardReportMerger.merge({ reports, missingShards }), receivedShards: reports.length, missingShards };
     const summary = summaryRenderer.render(merged);
-    mkdirSync4(outDir, { recursive: true });
-    writeFileSync4(join4(outDir, "metrics.json"), `${JSON.stringify(MetricsWireSchema.parse(merged), null, 2)}
+    mkdirSync3(outDir, { recursive: true });
+    writeFileSync3(join4(outDir, "metrics.json"), `${JSON.stringify(MetricsWireSchema.parse(merged), null, 2)}
 `);
-    writeFileSync4(join4(outDir, "summary.md"), summary);
+    writeFileSync3(join4(outDir, "summary.md"), summary);
     if (input.GITHUB_STEP_SUMMARY !== void 0) appendFileSync(input.GITHUB_STEP_SUMMARY, `${summary}
 `);
     return this.report(merged, outDir);
@@ -1974,12 +1987,12 @@ var DirectoryAggregateEvalCommand = class {
 };
 
 // src/eval/services/eval-command/eval-command.ts
-import { mkdirSync as mkdirSync10 } from "node:fs";
+import { mkdirSync as mkdirSync9 } from "node:fs";
 import { join as join11, resolve as resolve6 } from "node:path";
 
 // src/eval/services/case-builder/planted-case-builder.ts
 import { execFileSync } from "node:child_process";
-import { existsSync as existsSync4, mkdirSync as mkdirSync5, readFileSync as readFileSync6, rmSync as rmSync2 } from "node:fs";
+import { existsSync as existsSync4, mkdirSync as mkdirSync4, readFileSync as readFileSync6, rmSync as rmSync2 } from "node:fs";
 import { join as join6 } from "node:path";
 
 // src/eval/services/case-builder/case-builder-errors.ts
@@ -2170,7 +2183,7 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
   ensureClone(repo) {
     const cloneDir = join6(this.props.cacheDir, "clones", repo.replace("/", "__"));
     if (!existsSync4(join6(cloneDir, ".git"))) {
-      mkdirSync5(cloneDir, { recursive: true });
+      mkdirSync4(cloneDir, { recursive: true });
       this.cloneInto(repo, cloneDir);
     }
     return cloneDir;
@@ -2198,7 +2211,7 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
   addWorktree(cache, caseId, sourceSha) {
     const workspace = join6(this.props.cacheDir, "workspaces", caseId);
     rmSync2(workspace, { recursive: true, force: true });
-    mkdirSync5(join6(this.props.cacheDir, "workspaces"), { recursive: true });
+    mkdirSync4(join6(this.props.cacheDir, "workspaces"), { recursive: true });
     cache.run(["worktree", "prune"]);
     cache.run(["worktree", "add", "--detach", workspace, sourceSha]);
     return workspace;
@@ -2234,7 +2247,7 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
 import { join as join8 } from "node:path";
 
 // src/action-steps/services/historic-gathering/historic-review-context-gatherer.ts
-import { mkdirSync as mkdirSync6 } from "node:fs";
+import { mkdirSync as mkdirSync5 } from "node:fs";
 import { join as join7 } from "node:path";
 
 // src/action-steps/services/historic-gathering/historic-gather-errors.ts
@@ -2344,7 +2357,7 @@ var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
     const git = new LocalWorkspaceGit({ cwd: workspace });
     this.verifyCheckout(git);
     const contextDir = join7(outDir, "context");
-    mkdirSync6(contextDir, { recursive: true });
+    mkdirSync5(contextDir, { recursive: true });
     const mergeBase = git.run(["merge-base", baseSha, headSha]);
     const changes = new LocalGitChangeSet({ git }).collect({ mergeBase, headSha });
     const gathered = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, prompt: "", schema: {}, charters: [], tierA: [], changedLines: changes.changedLines, incompleteReason: "" };
@@ -2441,7 +2454,7 @@ var GitCaseContextGatherer = class {
 };
 
 // src/eval/services/case-store/case-store.ts
-import { existsSync as existsSync5, readdirSync as readdirSync2, readFileSync as readFileSync7, writeFileSync as writeFileSync5 } from "node:fs";
+import { existsSync as existsSync5, readdirSync as readdirSync2, readFileSync as readFileSync7, writeFileSync as writeFileSync4 } from "node:fs";
 import { join as join9 } from "node:path";
 
 // src/eval/schemas/planted-case/planted-case-schema.ts
@@ -2535,7 +2548,7 @@ var DirectoryCaseStore = class _DirectoryCaseStore {
     const manifestPath = this.manifestPath(caseId);
     const text = readFileSync7(manifestPath, "utf8");
     if ((text.match(_DirectoryCaseStore.headShaField) ?? []).length !== 1) throw new HeadShaFieldMissingError({ caseId });
-    writeFileSync5(manifestPath, text.replace(_DirectoryCaseStore.headShaField, `$1${headSha}$2`));
+    writeFileSync4(manifestPath, text.replace(_DirectoryCaseStore.headShaField, `$1${headSha}$2`));
   }
   manifestPath(caseId) {
     return join9(this.props.directory, caseId, "case.json");
@@ -2543,7 +2556,7 @@ var DirectoryCaseStore = class _DirectoryCaseStore {
 };
 
 // src/eval/services/claude-session/claude-cli-session.ts
-import { mkdirSync as mkdirSync7, writeFileSync as writeFileSync6 } from "node:fs";
+import { mkdirSync as mkdirSync6, writeFileSync as writeFileSync5 } from "node:fs";
 import { join as join10 } from "node:path";
 
 // src/eval/schemas/stream-transcript/stream-transcript-schema.ts
@@ -2607,16 +2620,16 @@ var ClaudeCliSession = class {
       timeoutMs
     });
     const runDir = join10(outDir, caseId, String(run));
-    mkdirSync7(runDir, { recursive: true });
+    mkdirSync6(runDir, { recursive: true });
     const executionFile = join10(runDir, "execution.json");
-    writeFileSync6(executionFile, JSON.stringify(StreamTranscriptSchema.parse(output.stdout)));
+    writeFileSync5(executionFile, JSON.stringify(StreamTranscriptSchema.parse(output.stdout)));
     return { executionFile, timedOut: output.timedOut };
   }
 };
 
 // src/eval/services/eval-runner/offline-eval-runner.ts
-import { mkdirSync as mkdirSync8, renameSync, writeFileSync as writeFileSync7 } from "node:fs";
-import { dirname as dirname4 } from "node:path";
+import { mkdirSync as mkdirSync7, renameSync, writeFileSync as writeFileSync6 } from "node:fs";
+import { dirname as dirname3 } from "node:path";
 var OfflineEvalRunnerPropsSchema = external_exports.object({
   store: external_exports.custom((value) => typeof value === "object" && value !== null).describe("The cases to review."),
   builder: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Rebuilds each case's head."),
@@ -2663,9 +2676,9 @@ var OfflineEvalRunner = class {
   save(report) {
     const { reportFile } = this.props;
     if (reportFile === void 0) return;
-    mkdirSync8(dirname4(reportFile), { recursive: true });
+    mkdirSync7(dirname3(reportFile), { recursive: true });
     const partial = `${reportFile}.partial`;
-    writeFileSync7(partial, `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
+    writeFileSync6(partial, `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
 `);
     renameSync(partial, reportFile);
   }
@@ -2707,8 +2720,8 @@ var OfflineEvalRunner = class {
 };
 
 // src/eval/services/judge/recording-judge.ts
-import { appendFileSync as appendFileSync2, mkdirSync as mkdirSync9 } from "node:fs";
-import { dirname as dirname5 } from "node:path";
+import { appendFileSync as appendFileSync2, mkdirSync as mkdirSync8 } from "node:fs";
+import { dirname as dirname4 } from "node:path";
 
 // src/eval/schemas/judgement-line/judgement-line-schema.ts
 var JudgementLineWireSchema = external_exports.object({
@@ -2771,7 +2784,7 @@ var RecordingJudge = class {
   }
   commitCase() {
     if (this.pending.length === 0) return;
-    mkdirSync9(dirname5(this.props.file), { recursive: true });
+    mkdirSync8(dirname4(this.props.file), { recursive: true });
     appendFileSync2(this.props.file, this.pending.join(""));
     this.pending = [];
   }
@@ -2915,7 +2928,7 @@ var EnvironmentEvalCommand = class {
     const kitHome = resolve6(input.KIT_HOME);
     const claudeBin = input.EVAL_CLAUDE_BIN;
     const reportFile = join11(outDir, "eval-report.json");
-    mkdirSync10(outDir, { recursive: true });
+    mkdirSync9(outDir, { recursive: true });
     const store = new DirectoryCaseStore({ directory: resolve6(input.EVAL_CASES_DIR) });
     const claudeVersion = (await new ExecFileClaudeProcess({ claudeBin }).run({ args: ["--version"], stdin: "", timeoutMs: 3e4 })).stdout.trim();
     const runner = new OfflineEvalRunner({

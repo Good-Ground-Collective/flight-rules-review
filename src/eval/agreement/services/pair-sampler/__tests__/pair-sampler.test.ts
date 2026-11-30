@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ZodError } from "zod";
 import { agreementFixtures } from "#src/eval/agreement/__tests__/fixtures/agreement-fixtures.js";
 import { SeededPairSampler } from "#src/eval/agreement/services/pair-sampler/pair-sampler.js";
-import { NotEnoughHardPairsError, NotEnoughPairsError, SampleTooSmallError } from "#src/eval/agreement/services/pair-sampler/pair-sampler-errors.js";
+import { HardPairsCrowdOutCasesError, NotEnoughHardPairsError, NotEnoughPairsError, SampleTooSmallError } from "#src/eval/agreement/services/pair-sampler/pair-sampler-errors.js";
 
 describe("SeededPairSampler", () => {
   const sampler = (overrides: { seed?: number; size?: number; minHardPairs?: number } = {}) => new SeededPairSampler({ seed: 1, size: 40, minHardPairs: 8, lineWindow: 3, ...overrides });
@@ -97,6 +97,19 @@ describe("SeededPairSampler", () => {
 
   it("refuses a sample too small to represent every case", () => {
     expect(() => sampler({ size: 20 }).sample(corpus(30))).toThrow(SampleTooSmallError);
+  });
+
+  it("refuses hard pairs concentrated in one case that leave no room for the other cases", () => {
+    const hardInOneCase = Array.from({ length: 10 }, (_, index) => agreementFixtures.record({ caseId: "case-hard", issueLine: 100, findingLine: 101, same: false, findingSubject: `hard ${index}` }));
+    const records = [...hardInOneCase, ...corpus(35, { hardEach: 0 })];
+
+    expect(() => sampler().sample(records)).toThrow(HardPairsCrowdOutCasesError);
+  });
+
+  it("never returns more pairs than the size when the hard pairs are spread over enough cases", () => {
+    const sample = sampler({ size: 36, minHardPairs: 8 }).sample(corpus(36, { hardEach: 1 }));
+
+    expect(sample).toHaveLength(36);
   });
 
   it("refuses hard pairs that cannot fit in the half of the sample judged different", () => {
