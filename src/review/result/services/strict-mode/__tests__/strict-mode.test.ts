@@ -32,6 +32,8 @@ describe("FlightRulesStrictMode", () => {
     expect((schema.required as string[]).includes("extensions")).toBe(true);
     const extension = (schema.properties as any).extensions;
     expect(extension.required).toEqual(["flight_rules"]);
+    expect(extension.properties.flight_rules.properties.lint.properties.status.enum).toEqual(["absent"]);
+    expect(extension.properties.flight_rules.properties.charterCoverage.properties.mandates.items.properties.state.enum).toEqual(["reviewed", "waived", "not_applicable"]);
     expect(extension.properties.flight_rules.$schema).toBeUndefined();
     expect(extension.properties.flight_rules.properties.coverage.properties.files.type).toBe("array");
     expect(extension.properties.flight_rules.required).not.toContain("coverage");
