@@ -2,7 +2,9 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FileReviewPolicy } from "@good-ground-collective/flight-rules/review";
-import { commenterAuthority, describePolicy, type AuthorityPolicy } from "./authority.js";
+import type { AuthorityPolicy } from "#src/authority/models/policy/authority-policy.js";
+import { decisionAuthority } from "#src/authority/services/decision-authority/decision-authority.js";
+import { GitHubCommenterAuthorityResolver } from "#src/authority/services/commenters/commenter-authority-resolver.js";
 import { checksFile } from "#src/ci/services/checks-file/checks-file.js";
 import { GitHubHeadChecksSource, type HeadChecks } from "#src/ci/services/head-checks/head-checks-source.js";
 import { FetchGitHubClient } from "#src/github/services/client/client.js";
@@ -191,7 +193,7 @@ async function main(): Promise<void> {
     ...snapshot.reviewComments.map((comment) => comment.user),
     ...snapshot.reviews.map((review) => review.user),
   ].filter((user): user is GitHubUser => user !== null);
-  const authority = await commenterAuthority(client, repo, policy, pull.user.id, users);
+  const authority = await new GitHubCommenterAuthorityResolver({ client, repo, policy }).resolve(pull.user.id, users);
   const who = new Map(authority.map((entry) => [entry.id, entry]));
   const person = (user: GitHubUser | null) =>
     user === null ? null : (who.get(user.id) ?? { login: user.login, id: user.id, human: userKind.isHuman(user), decides: false, basis: "unknown" });
@@ -298,7 +300,7 @@ async function main(): Promise<void> {
   writeFileSync(join(contextDir, "checks.json"), JSON.stringify(checksFile.build(checks, headSha, new Date().toISOString()), null, 2));
   writeFileSync(
     join(contextDir, "authority.md"),
-    `${describePolicy(policy, pull.user.login)}\n\nCommenters:\n${authority
+    `${decisionAuthority.describePolicy(policy, pull.user.login)}\n\nCommenters:\n${authority
       .map((entry) => `- @${entry.login} (id ${entry.id}): ${entry.human ? "human" : "bot"}, ${entry.decides ? "can decide" : "cannot decide"} (${entry.basis})`)
       .join("\n")}\n`,
   );

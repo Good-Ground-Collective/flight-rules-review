@@ -1,23 +1,71 @@
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
-  ActionReviewVerifier,
   EvidenceReviewPlanner,
   FetchGitHubClient,
   FlightRulesExtensionSchema,
   GitHubError,
   GitHubHeadChecksSource,
   GitHubPullSnapshotSource,
+  GitHubReviewVerifier,
   JsonReviewCodec,
   ProcessActionEnvironment,
   SUMMARY_MARKER,
   checksVerdict,
+  decisionAuthority,
+  external_exports,
   reviewContract,
   strictProblems
-} from "./chunks/chunk-P23NRIVW.mjs";
+} from "./chunks/chunk-UIRRGMMA.mjs";
 
 // src/post.ts
 import { appendFileSync, readFileSync as readFileSync2 } from "node:fs";
 import { join } from "node:path";
+
+// src/authority/services/review-verifier/review-verifier.ts
+var ActionReviewVerifierPropsSchema = external_exports.object({
+  client: external_exports.custom((value) => typeof value === "object" && value !== null),
+  repo: external_exports.string().describe("The repository as owner/name."),
+  prNumber: external_exports.number(),
+  prAuthorId: external_exports.number(),
+  policy: external_exports.custom((value) => typeof value === "object" && value !== null)
+});
+var ActionReviewVerifier = class {
+  props;
+  base;
+  inner;
+  constructor(props) {
+    this.props = ActionReviewVerifierPropsSchema.parse(props);
+    const { client } = this.props;
+    this.base = {
+      repo: this.props.repo,
+      prNumber: this.props.prNumber,
+      prAuthorId: this.props.prAuthorId,
+      requireMapping: this.props.policy.requireMapping,
+      api: {
+        get: (path) => client.get(path),
+        graphql: async (query, variables) => ({
+          data: await client.graphql(query, variables)
+        })
+      }
+    };
+    this.inner = new GitHubReviewVerifier({ ...this.base, owners: {} });
+  }
+  verify(evidence, headSha) {
+    return this.inner.verify(evidence, headSha);
+  }
+  dismissal(evidence) {
+    return this.inner.dismissal(evidence);
+  }
+  authorize(answer, finding) {
+    if (finding.type !== "decide") return this.inner.authorize(answer, finding);
+    const owners = decisionAuthority.ownersFor(this.props.policy, finding.decision_owner);
+    const verifier = new GitHubReviewVerifier({
+      ...this.base,
+      owners: owners === void 0 ? {} : { [finding.decision_owner]: owners }
+    });
+    return verifier.authorize(answer, finding);
+  }
+};
 
 // src/execution.ts
 import { existsSync, readFileSync } from "node:fs";
