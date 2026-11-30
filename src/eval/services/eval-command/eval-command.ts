@@ -5,6 +5,7 @@ import { LocalWorkspaceGit } from "#src/action-steps/services/context-gathering/
 import type { EvalInput } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
+import { EvalReportWireSchema } from "#src/eval/schemas/eval-report/eval-report-schema.js";
 import { CachedClonePlantedCaseBuilder } from "#src/eval/services/case-builder/planted-case-builder.js";
 import { GitCaseContextGatherer } from "#src/eval/services/case-gathering/case-context-gatherer.js";
 import { DirectoryCaseStore } from "#src/eval/services/case-store/case-store.js";
@@ -63,18 +64,18 @@ export class EnvironmentEvalCommand implements EvalCommand {
       meta: {
         reviewer: input.EVAL_REVIEWER,
         model: input.EVAL_MODEL,
-        judge_model: input.EVAL_JUDGE_MODEL,
-        judge_prompt_sha256: promptDigest.sha256(join(kitHome, "prompts", "judge.md")),
-        reviewer_prompt_sha256: promptDigest.sha256(join(kitHome, "prompts", "reviewer.md")),
-        claude_code_version: claudeVersion,
+        judgeModel: input.EVAL_JUDGE_MODEL,
+        judgePromptSha256: promptDigest.sha256(join(kitHome, "prompts", "judge.md")),
+        reviewerPromptSha256: promptDigest.sha256(join(kitHome, "prompts", "reviewer.md")),
+        claudeCodeVersion: claudeVersion,
         commit: new LocalWorkspaceGit({ cwd: process.cwd() }).run(["rev-parse", "HEAD"]),
       },
     });
 
     const report = await runner.run();
-    writeFileSync(join(outDir, "eval-report.json"), `${JSON.stringify(report, null, 2)}\n`);
+    writeFileSync(join(outDir, "eval-report.json"), `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}\n`);
     process.stdout.write(this.summary(report, join(outDir, "eval-report.json")));
-    return report.meta.stop_reason === "usage-limit" ? 1 : 0;
+    return report.meta.stopReason === "usage-limit" ? 1 : 0;
   }
 
   private source(input: EvalInput, outDir: string): ReviewSource {
@@ -93,7 +94,7 @@ export class EnvironmentEvalCommand implements EvalCommand {
   }
 
   private summary(report: EvalReport, file: string): string {
-    const reasons = report.meta.stop_reason === undefined ? "" : ` (stopped: ${report.meta.stop_reason})`;
-    return `Reviewed ${report.cases.length} runs, ${report.invalid_runs} invalid${reasons}. Report: ${file}\n`;
+    const reasons = report.meta.stopReason === undefined ? "" : ` (stopped: ${report.meta.stopReason})`;
+    return `Reviewed ${report.cases.length} runs, ${report.invalidRuns} invalid${reasons}. Report: ${file}\n`;
   }
 }

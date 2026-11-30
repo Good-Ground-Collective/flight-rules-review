@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import type { EvalIssue, JudgeVerdict } from "@good-ground-collective/flight-rules/review/eval";
 import type { NewFinding } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
+import { JudgementLineWireSchema } from "#src/eval/schemas/judgement-line/judgement-line-schema.js";
 import type { CostedJudge } from "#src/eval/services/judge/costed-judge.js";
 
 const RecordingJudgePropsSchema = z.object({
@@ -27,16 +28,16 @@ export class RecordingJudge implements CostedJudge {
     const verdict = await this.props.judge.judge(issue, finding);
 
     mkdirSync(dirname(this.props.file), { recursive: true });
-    const line = {
-      issue_id: issue.id,
-      issue_path: issue.path,
-      issue_line: issue.line,
-      finding_path: finding.path,
-      finding_line: finding.line,
-      finding_subject: finding.subject,
+    const line = JudgementLineWireSchema.parse({
+      issueId: issue.id,
+      issuePath: issue.path,
+      issueLine: issue.line,
+      findingPath: finding.path,
+      findingLine: finding.line,
+      findingSubject: finding.subject,
       same: verdict.same,
       reason: verdict.reason,
-    };
+    });
     appendFileSync(this.props.file, `${JSON.stringify(line)}\n`);
     return verdict;
   }

@@ -57,6 +57,40 @@ var ProcessEvalEnvironment = class {
 import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync4 } from "node:fs";
 import { join as join9, resolve } from "node:path";
 
+// src/eval/schemas/eval-report/eval-report-schema.ts
+var EvalReportWireSchema = external_exports.custom((value) => typeof value === "object" && value !== null).transform((report) => ({
+  cases: report.cases.map((run) => ({
+    dataset: run.dataset,
+    case_id: run.caseId,
+    run: run.run,
+    reviewer: run.reviewer,
+    valid: run.valid,
+    problems: run.problems,
+    usage_limit: run.usageLimit === void 0 ? void 0 : { resets_at: run.usageLimit.resetsAt?.toISOString(), reset_text: run.usageLimit.resetText, limit_type: run.usageLimit.limitType },
+    proposed_outcome: run.proposedOutcome,
+    score: run.score
+  })),
+  aggregate: report.aggregate,
+  noise_floor: report.noiseFloor.map((floor) => ({
+    dataset: floor.dataset,
+    repeats: floor.repeats,
+    recall: floor.recall,
+    mean_case_sd: floor.meanCaseSd
+  })),
+  invalid_runs: report.invalidRuns,
+  meta: {
+    reviewer: report.meta.reviewer,
+    model: report.meta.model,
+    judge_model: report.meta.judgeModel,
+    judge_prompt_sha256: report.meta.judgePromptSha256,
+    reviewer_prompt_sha256: report.meta.reviewerPromptSha256,
+    claude_code_version: report.meta.claudeCodeVersion,
+    commit: report.meta.commit,
+    truncated: report.meta.truncated,
+    stop_reason: report.meta.stopReason
+  }
+}));
+
 // src/eval/services/case-builder/planted-case-builder.ts
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync as readFileSync2, rmSync, writeFileSync } from "node:fs";
@@ -1223,7 +1257,7 @@ var RecallNoiseFloor = class {
       dataset,
       repeats: perRepeat.length,
       recall: { mean: this.mean(perRepeat), ...sd === void 0 ? {} : { sd }, min: Math.min(...perRepeat), max: Math.max(...perRepeat) },
-      ...meanCaseSd === void 0 ? {} : { mean_case_sd: meanCaseSd }
+      ...meanCaseSd === void 0 ? {} : { meanCaseSd }
     };
   }
   group(observations, keyOf) {
@@ -1278,7 +1312,7 @@ var OfflineEvalRunner = class {
         const outcome = await this.review(caseId, run);
         cases.push(outcome.entry);
         costUsd += outcome.costUsd;
-        if (outcome.entry.usage_limit !== void 0) stopReason = "usage-limit";
+        if (outcome.entry.usageLimit !== void 0) stopReason = "usage-limit";
       }
       if (stopReason !== void 0) break;
     }
@@ -1288,17 +1322,18 @@ var OfflineEvalRunner = class {
     const plantedCase = this.props.store.load(caseId);
     const built = this.built.get(caseId) ?? this.props.builder.build(caseId);
     this.built.set(caseId, built);
-    const base = { dataset: plantedCase.eval.dataset, case_id: caseId, run, reviewer: this.props.source.reviewer };
+    const base = { dataset: plantedCase.eval.dataset, caseId, run, reviewer: this.props.source.reviewer };
     const gathered = this.props.gatherer.gather({ plantedCase, built, run });
     if (gathered.incompleteReason !== "") return { entry: { ...base, valid: false, problems: [gathered.incompleteReason] }, costUsd: 0 };
     const attempt = await this.props.source.obtain({ plantedCase, built, gathered, run });
     if (!attempt.valid) return { entry: this.invalid(base, attempt.problems, attempt.usageLimit), costUsd: attempt.costUsd ?? 0 };
     try {
       const score = await this.scorer.score(plantedCase.eval, attempt.review, { cost_usd: attempt.costUsd, duration_ms: attempt.durationMs });
-      return { entry: { ...base, valid: true, problems: [], proposed_outcome: attempt.review.outcome, score }, costUsd: attempt.costUsd };
+      return { entry: { ...base, valid: true, problems: [], proposedOutcome: attempt.review.outcome, score }, costUsd: attempt.costUsd };
     } catch (error) {
-      if (!(error instanceof JudgeUsageLimitError)) throw error;
-      return { entry: this.invalid(base, [error.message], error.usageLimit), costUsd: attempt.costUsd };
+      if (error instanceof JudgeUsageLimitError) return { entry: this.invalid(base, [error.message], error.usageLimit), costUsd: attempt.costUsd };
+      if (error instanceof JudgeFailedError) return { entry: this.invalid(base, [error.message], void 0), costUsd: attempt.costUsd };
+      throw error;
     }
   }
   invalid(base, problems, usageLimit) {
@@ -1307,7 +1342,7 @@ var OfflineEvalRunner = class {
       ...base,
       valid: false,
       problems,
-      usage_limit: { resets_at: usageLimit.resetsAt?.toISOString(), reset_text: usageLimit.resetText, limit_type: usageLimit.limitType }
+      usageLimit
     };
   }
   report(cases, stopReason) {
@@ -1316,14 +1351,14 @@ var OfflineEvalRunner = class {
     const aggregate = {};
     for (const dataset of datasets) aggregate[dataset] = this.scorer.aggregate(scored.filter((score) => score.dataset === dataset));
     const observations = cases.flatMap(
-      (entry) => entry.score?.recall === void 0 ? [] : [{ dataset: entry.dataset, caseId: entry.case_id, run: entry.run, recall: entry.score.recall }]
+      (entry) => entry.score?.recall === void 0 ? [] : [{ dataset: entry.dataset, caseId: entry.caseId, run: entry.run, recall: entry.score.recall }]
     );
     return {
       cases,
       aggregate,
-      noise_floor: noiseFloor.compute(observations),
-      invalid_runs: cases.filter((entry) => !entry.valid).length,
-      meta: { ...this.props.meta, truncated: stopReason !== void 0, ...stopReason === void 0 ? {} : { stop_reason: stopReason } }
+      noiseFloor: noiseFloor.compute(observations),
+      invalidRuns: cases.filter((entry) => !entry.valid).length,
+      meta: { ...this.props.meta, truncated: stopReason !== void 0, ...stopReason === void 0 ? {} : { stopReason } }
     };
   }
 };
@@ -1413,6 +1448,29 @@ var ClaudeCliJudge = class _ClaudeCliJudge {
 // src/eval/services/judge/recording-judge.ts
 import { appendFileSync, mkdirSync as mkdirSync4 } from "node:fs";
 import { dirname } from "node:path";
+
+// src/eval/schemas/judgement-line/judgement-line-schema.ts
+var JudgementLineWireSchema = external_exports.object({
+  issueId: external_exports.string(),
+  issuePath: external_exports.string(),
+  issueLine: external_exports.number(),
+  findingPath: external_exports.string(),
+  findingLine: external_exports.number(),
+  findingSubject: external_exports.string(),
+  same: external_exports.boolean(),
+  reason: external_exports.string()
+}).transform((line) => ({
+  issue_id: line.issueId,
+  issue_path: line.issuePath,
+  issue_line: line.issueLine,
+  finding_path: line.findingPath,
+  finding_line: line.findingLine,
+  finding_subject: line.findingSubject,
+  same: line.same,
+  reason: line.reason
+}));
+
+// src/eval/services/judge/recording-judge.ts
 var RecordingJudgePropsSchema = external_exports.object({
   judge: external_exports.custom((value) => typeof value === "object" && value !== null).describe("The judge whose verdicts are kept."),
   file: external_exports.string().min(1).describe("The JSON Lines file every verdict is appended to.")
@@ -1428,16 +1486,16 @@ var RecordingJudge = class {
   async judge(issue, finding) {
     const verdict = await this.props.judge.judge(issue, finding);
     mkdirSync4(dirname(this.props.file), { recursive: true });
-    const line = {
-      issue_id: issue.id,
-      issue_path: issue.path,
-      issue_line: issue.line,
-      finding_path: finding.path,
-      finding_line: finding.line,
-      finding_subject: finding.subject,
+    const line = JudgementLineWireSchema.parse({
+      issueId: issue.id,
+      issuePath: issue.path,
+      issueLine: issue.line,
+      findingPath: finding.path,
+      findingLine: finding.line,
+      findingSubject: finding.subject,
       same: verdict.same,
       reason: verdict.reason
-    };
+    });
     appendFileSync(this.props.file, `${JSON.stringify(line)}
 `);
     return verdict;
@@ -1582,18 +1640,18 @@ var EnvironmentEvalCommand = class {
       meta: {
         reviewer: input.EVAL_REVIEWER,
         model: input.EVAL_MODEL,
-        judge_model: input.EVAL_JUDGE_MODEL,
-        judge_prompt_sha256: promptDigest.sha256(join9(kitHome, "prompts", "judge.md")),
-        reviewer_prompt_sha256: promptDigest.sha256(join9(kitHome, "prompts", "reviewer.md")),
-        claude_code_version: claudeVersion,
+        judgeModel: input.EVAL_JUDGE_MODEL,
+        judgePromptSha256: promptDigest.sha256(join9(kitHome, "prompts", "judge.md")),
+        reviewerPromptSha256: promptDigest.sha256(join9(kitHome, "prompts", "reviewer.md")),
+        claudeCodeVersion: claudeVersion,
         commit: new LocalWorkspaceGit({ cwd: process.cwd() }).run(["rev-parse", "HEAD"])
       }
     });
     const report = await runner.run();
-    writeFileSync4(join9(outDir, "eval-report.json"), `${JSON.stringify(report, null, 2)}
+    writeFileSync4(join9(outDir, "eval-report.json"), `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
 `);
     process.stdout.write(this.summary(report, join9(outDir, "eval-report.json")));
-    return report.meta.stop_reason === "usage-limit" ? 1 : 0;
+    return report.meta.stopReason === "usage-limit" ? 1 : 0;
   }
   source(input, outDir) {
     if (input.EVAL_REVIEWER === "oracle") return new OracleReviewSource();
@@ -1609,8 +1667,8 @@ var EnvironmentEvalCommand = class {
     });
   }
   summary(report, file) {
-    const reasons = report.meta.stop_reason === void 0 ? "" : ` (stopped: ${report.meta.stop_reason})`;
-    return `Reviewed ${report.cases.length} runs, ${report.invalid_runs} invalid${reasons}. Report: ${file}
+    const reasons = report.meta.stopReason === void 0 ? "" : ` (stopped: ${report.meta.stopReason})`;
+    return `Reviewed ${report.cases.length} runs, ${report.invalidRuns} invalid${reasons}. Report: ${file}
 `;
   }
 };

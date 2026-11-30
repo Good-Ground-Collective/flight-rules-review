@@ -14,10 +14,10 @@ describe("OfflineEvalRunner", () => {
   const meta = {
     reviewer: "fake",
     model: "m",
-    judge_model: "jm",
-    judge_prompt_sha256: "j".repeat(64),
-    reviewer_prompt_sha256: "r".repeat(64),
-    claude_code_version: "2.1.322 (Claude Code)",
+    judgeModel: "jm",
+    judgePromptSha256: "j".repeat(64),
+    reviewerPromptSha256: "r".repeat(64),
+    claudeCodeVersion: "2.1.322 (Claude Code)",
     commit: "e".repeat(40),
   };
   const finding = reviewFixtures.newFinding();
@@ -58,17 +58,17 @@ describe("OfflineEvalRunner", () => {
     expect(report.cases).toHaveLength(1);
     expect(report.cases[0]).toMatchObject({
       dataset: "planted-bugs-v1",
-      case_id: "case-a",
+      caseId: "case-a",
       run: 0,
       reviewer: "fake",
       valid: true,
       problems: [],
-      proposed_outcome: "CHANGES_NEEDED",
+      proposedOutcome: "CHANGES_NEEDED",
       score: { matches: [{ issue_id: "swallowed" }], recall: 1, cost_usd: 1, duration_ms: 1000 },
     });
     expect(report.aggregate["planted-bugs-v1"]?.overall.runs).toBe(1);
-    expect(report.noise_floor).toEqual([{ dataset: "planted-bugs-v1", repeats: 1, recall: { mean: 1, min: 1, max: 1 } }]);
-    expect(report.invalid_runs).toBe(0);
+    expect(report.noiseFloor).toEqual([{ dataset: "planted-bugs-v1", repeats: 1, recall: { mean: 1, min: 1, max: 1 } }]);
+    expect(report.invalidRuns).toBe(0);
     expect(report.meta).toEqual({ ...meta, truncated: false });
   });
 
@@ -77,8 +77,8 @@ describe("OfflineEvalRunner", () => {
 
     const report = await runner().run();
 
-    expect(report.cases[0]).toEqual({ dataset: "planted-bugs-v1", case_id: "case-a", run: 0, reviewer: "fake", valid: false, problems: ["the reviewer returned no structured review"] });
-    expect(report.invalid_runs).toBe(1);
+    expect(report.cases[0]).toEqual({ dataset: "planted-bugs-v1", caseId: "case-a", run: 0, reviewer: "fake", valid: false, problems: ["the reviewer returned no structured review"] });
+    expect(report.invalidRuns).toBe(1);
     expect(report.aggregate["planted-bugs-v1"]?.cases.map((aggregate) => aggregate.case_id)).toEqual(["case-b"]);
     expect(judge.judge).toHaveBeenCalledTimes(1);
   });
@@ -89,7 +89,7 @@ describe("OfflineEvalRunner", () => {
     const report = await runner().run();
 
     expect(report.cases[0]).toMatchObject({ valid: false, problems: ["the recorded change touches 30000 lines"] });
-    expect(report.invalid_runs).toBe(1);
+    expect(report.invalidRuns).toBe(1);
     expect(obtain).not.toHaveBeenCalled();
   });
 
@@ -107,7 +107,7 @@ describe("OfflineEvalRunner", () => {
 
     const report = await runner({ runs: [0, 1, 2] }).run();
 
-    const [floor] = report.noise_floor;
+    const [floor] = report.noiseFloor;
     expect(floor?.repeats).toBe(3);
     expect(floor?.recall.mean).toBeCloseTo(2 / 3, 10);
     expect(floor?.recall).toMatchObject({ min: 0, max: 1 });
@@ -119,7 +119,7 @@ describe("OfflineEvalRunner", () => {
 
     const report = await runner({ caseLimit: 2 }).run();
 
-    expect(report.cases.map((entry) => entry.case_id)).toEqual(["case-a", "case-b"]);
+    expect(report.cases.map((entry) => entry.caseId)).toEqual(["case-a", "case-b"]);
     expect(report.meta.truncated).toBe(false);
   });
 
@@ -128,9 +128,9 @@ describe("OfflineEvalRunner", () => {
 
     const report = await runner({ costCapUsd: 2 }).run();
 
-    expect(report.cases.map((entry) => entry.case_id)).toEqual(["case-a", "case-b"]);
+    expect(report.cases.map((entry) => entry.caseId)).toEqual(["case-a", "case-b"]);
     expect(obtain).toHaveBeenCalledTimes(2);
-    expect(report.meta).toMatchObject({ truncated: true, stop_reason: "cost-cap" });
+    expect(report.meta).toMatchObject({ truncated: true, stopReason: "cost-cap" });
   });
 
   it("counts the cost of invalid runs toward the cap", async () => {
@@ -141,7 +141,7 @@ describe("OfflineEvalRunner", () => {
 
     expect(obtain).toHaveBeenCalledTimes(2);
     expect(report.cases.map((entry) => entry.valid)).toEqual([false, false]);
-    expect(report.meta).toMatchObject({ truncated: true, stop_reason: "cost-cap" });
+    expect(report.meta).toMatchObject({ truncated: true, stopReason: "cost-cap" });
   });
 
   it("counts the judge's cost toward the cap", async () => {
@@ -150,7 +150,7 @@ describe("OfflineEvalRunner", () => {
     const report = await runner({ costCapUsd: 2 }).run();
 
     expect(obtain).toHaveBeenCalledTimes(2);
-    expect(report.meta).toMatchObject({ truncated: true, stop_reason: "cost-cap" });
+    expect(report.meta).toMatchObject({ truncated: true, stopReason: "cost-cap" });
   });
 
   it("is not truncated when the last review is the one that reaches the cost cap", async () => {
@@ -169,9 +169,9 @@ describe("OfflineEvalRunner", () => {
     const report = await runner().run();
 
     expect(report.cases).toHaveLength(1);
-    expect(report.cases[0]).toMatchObject({ valid: false, usage_limit: { resets_at: "2026-12-01T07:00:00.000Z", limit_type: "five_hour" } });
+    expect(report.cases[0]).toMatchObject({ valid: false, usageLimit: { resetsAt: new Date("2026-12-01T07:00:00.000Z"), limitType: "five_hour" } });
     expect(obtain).toHaveBeenCalledTimes(1);
-    expect(report.meta).toMatchObject({ truncated: true, stop_reason: "usage-limit" });
+    expect(report.meta).toMatchObject({ truncated: true, stopReason: "usage-limit" });
   });
 
   it("records a run whose judge hit the usage limit as invalid and aborts", async () => {
@@ -185,18 +185,27 @@ describe("OfflineEvalRunner", () => {
     const report = await runner().run();
 
     expect(report.cases).toHaveLength(1);
-    expect(report.cases[0]).toMatchObject({ valid: false, usage_limit: { limit_type: "seven_day" } });
+    expect(report.cases[0]).toMatchObject({ valid: false, usageLimit: { limitType: "seven_day" } });
     expect(report.cases[0]?.score).toBeUndefined();
-    expect(report.meta.stop_reason).toBe("usage-limit");
+    expect(report.meta.stopReason).toBe("usage-limit");
   });
 
-  it("lets a judge that produced no verdict fail the run", async () => {
+  it("records a run whose judge produced no verdict as invalid and still produces the report", async () => {
     const { runner } = harness({
+      ids: ["case-a", "case-b"],
       verdict: async () => {
-        throw new JudgeFailedError({ issueId: "swallowed", detail: "no output" });
+        throw new JudgeFailedError({ issueId: "swallowed", detail: "the judge call outlived its wall-clock limit" });
       },
     });
 
-    await expect(runner().run()).rejects.toThrow(JudgeFailedError);
+    const report = await runner().run();
+
+    expect(report.cases.map((entry) => entry.valid)).toEqual([false, false]);
+    expect(report.cases[0]?.problems).toEqual(["the judge gave no verdict for issue swallowed: the judge call outlived its wall-clock limit"]);
+    expect(report.cases[0]?.score).toBeUndefined();
+    expect(report.cases[0]?.usageLimit).toBeUndefined();
+    expect(report.invalidRuns).toBe(2);
+    expect(report.aggregate).toEqual({});
+    expect(report.meta.truncated).toBe(false);
   });
 });

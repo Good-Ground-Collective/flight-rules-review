@@ -7,7 +7,7 @@ import type { PlantedCaseBuilder } from "#src/eval/services/case-builder/planted
 import type { CaseContextGatherer } from "#src/eval/services/case-gathering/case-context-gatherer.js";
 import type { CaseStore } from "#src/eval/services/case-store/case-store.js";
 import type { CostedJudge } from "#src/eval/services/judge/costed-judge.js";
-import { JudgeUsageLimitError } from "#src/eval/services/judge/judge-errors.js";
+import { JudgeFailedError, JudgeUsageLimitError } from "#src/eval/services/judge/judge-errors.js";
 import { noiseFloor, type RecallObservation } from "#src/eval/services/noise-floor/noise-floor.js";
 import type { ReviewSource } from "#src/eval/services/review-sources/review-source.js";
 import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
@@ -26,7 +26,7 @@ const OfflineEvalRunnerPropsSchema = z.object({
     .positive()
     .optional()
     .describe("No new review starts once the sessions and judge calls so far have cost this much. A session that timed out or ended with no result message reports no cost and is not counted."),
-  meta: z.custom<Omit<EvalReportMeta, "truncated" | "stop_reason">>((value) => typeof value === "object" && value !== null).describe("What the run was configured with."),
+  meta: z.custom<Omit<EvalReportMeta, "truncated" | "stopReason">>((value) => typeof value === "object" && value !== null).describe("What the run was configured with."),
 });
 export type OfflineEvalRunnerProps = z.input<typeof OfflineEvalRunnerPropsSchema>;
 
@@ -57,7 +57,7 @@ export class OfflineEvalRunner implements EvalRunner {
     const caseIds = this.props.store.ids().slice(0, this.props.caseLimit);
     const cases: EvalCaseRun[] = [];
     let costUsd = 0;
-    let stopReason: EvalReportMeta["stop_reason"];
+    let stopReason: EvalReportMeta["stopReason"];
 
     for (const run of this.props.runs) {
       for (const caseId of caseIds) {
@@ -67,7 +67,7 @@ export class OfflineEvalRunner implements EvalRunner {
         const outcome = await this.review(caseId, run);
         cases.push(outcome.entry);
         costUsd += outcome.costUsd;
-        if (outcome.entry.usage_limit !== undefined) stopReason = "usage-limit";
+        if (outcome.entry.usageLimit !== undefined) stopReason = "usage-limit";
       }
       if (stopReason !== undefined) break;
     }
@@ -79,7 +79,7 @@ export class OfflineEvalRunner implements EvalRunner {
     const plantedCase = this.props.store.load(caseId);
     const built = this.built.get(caseId) ?? this.props.builder.build(caseId);
     this.built.set(caseId, built);
-    const base = { dataset: plantedCase.eval.dataset, case_id: caseId, run, reviewer: this.props.source.reviewer };
+    const base = { dataset: plantedCase.eval.dataset, caseId, run, reviewer: this.props.source.reviewer };
 
     const gathered = this.props.gatherer.gather({ plantedCase, built, run });
     if (gathered.incompleteReason !== "") return { entry: { ...base, valid: false, problems: [gathered.incompleteReason] }, costUsd: 0 };
@@ -89,39 +89,40 @@ export class OfflineEvalRunner implements EvalRunner {
 
     try {
       const score = await this.scorer.score(plantedCase.eval, attempt.review, { cost_usd: attempt.costUsd, duration_ms: attempt.durationMs });
-      return { entry: { ...base, valid: true, problems: [], proposed_outcome: attempt.review.outcome, score }, costUsd: attempt.costUsd };
+      return { entry: { ...base, valid: true, problems: [], proposedOutcome: attempt.review.outcome, score }, costUsd: attempt.costUsd };
     } catch (error) {
-      if (!(error instanceof JudgeUsageLimitError)) throw error;
-      return { entry: this.invalid(base, [error.message], error.usageLimit), costUsd: attempt.costUsd };
+      if (error instanceof JudgeUsageLimitError) return { entry: this.invalid(base, [error.message], error.usageLimit), costUsd: attempt.costUsd };
+      if (error instanceof JudgeFailedError) return { entry: this.invalid(base, [error.message], undefined), costUsd: attempt.costUsd };
+      throw error;
     }
   }
 
-  private invalid(base: Pick<EvalCaseRun, "dataset" | "case_id" | "run" | "reviewer">, problems: string[], usageLimit: UsageLimit | undefined): EvalCaseRun {
+  private invalid(base: Pick<EvalCaseRun, "dataset" | "caseId" | "run" | "reviewer">, problems: string[], usageLimit: UsageLimit | undefined): EvalCaseRun {
     if (usageLimit === undefined) return { ...base, valid: false, problems };
 
     return {
       ...base,
       valid: false,
       problems,
-      usage_limit: { resets_at: usageLimit.resetsAt?.toISOString(), reset_text: usageLimit.resetText, limit_type: usageLimit.limitType },
+      usageLimit,
     };
   }
 
-  private report(cases: EvalCaseRun[], stopReason: EvalReportMeta["stop_reason"]): EvalReport {
+  private report(cases: EvalCaseRun[], stopReason: EvalReportMeta["stopReason"]): EvalReport {
     const scored = cases.flatMap((entry) => (entry.valid && entry.score !== undefined ? [entry.score] : []));
     const datasets = [...new Set(scored.map((score) => score.dataset))].sort();
     const aggregate: Record<string, AggregateReport> = {};
     for (const dataset of datasets) aggregate[dataset] = this.scorer.aggregate(scored.filter((score) => score.dataset === dataset));
 
     const observations: RecallObservation[] = cases.flatMap((entry) =>
-      entry.score?.recall === undefined ? [] : [{ dataset: entry.dataset, caseId: entry.case_id, run: entry.run, recall: entry.score.recall }],
+      entry.score?.recall === undefined ? [] : [{ dataset: entry.dataset, caseId: entry.caseId, run: entry.run, recall: entry.score.recall }],
     );
     return {
       cases,
       aggregate,
-      noise_floor: noiseFloor.compute(observations),
-      invalid_runs: cases.filter((entry) => !entry.valid).length,
-      meta: { ...this.props.meta, truncated: stopReason !== undefined, ...(stopReason === undefined ? {} : { stop_reason: stopReason }) },
+      noiseFloor: noiseFloor.compute(observations),
+      invalidRuns: cases.filter((entry) => !entry.valid).length,
+      meta: { ...this.props.meta, truncated: stopReason !== undefined, ...(stopReason === undefined ? {} : { stopReason }) },
     };
   }
 }

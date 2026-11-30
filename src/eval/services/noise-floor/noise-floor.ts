@@ -37,7 +37,7 @@ export class RecallNoiseFloor implements NoiseFloor {
       dataset,
       repeats: perRepeat.length,
       recall: { mean: this.mean(perRepeat), ...(sd === undefined ? {} : { sd }), min: Math.min(...perRepeat), max: Math.max(...perRepeat) },
-      ...(meanCaseSd === undefined ? {} : { mean_case_sd: meanCaseSd }),
+      ...(meanCaseSd === undefined ? {} : { meanCaseSd }),
     };
   }
 

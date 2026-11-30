@@ -17,7 +17,7 @@ describe("RecallNoiseFloor", () => {
   it("averages each case's sd across repeats", () => {
     const [floor] = noiseFloor.compute([at("d", "steady", 0, 1), at("d", "steady", 1, 1), at("d", "swingy", 0, 1), at("d", "swingy", 1, 0)]);
 
-    expect(floor?.mean_case_sd).toBeCloseTo(Math.SQRT1_2 / 2, 10);
+    expect(floor?.meanCaseSd).toBeCloseTo(Math.SQRT1_2 / 2, 10);
   });
 
   it("keeps datasets apart and sorts them by name", () => {
