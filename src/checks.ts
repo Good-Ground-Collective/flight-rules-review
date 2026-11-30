@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { GitHubClient } from "./github.js";
+import type { GitHubClient } from "#src/github/services/client/client.js";
 
 const CheckRunWireSchema = z
   .object({

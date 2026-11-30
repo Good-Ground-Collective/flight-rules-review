@@ -1,12 +1,12 @@
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { checksFile, checksGreen, GitHubHeadChecks, ownRun, type CheckRun, type HeadChecks } from "../src/checks.js";
 import { commentableLines, hunkIndex, place } from "../src/diff.js";
 import { readStructuredOutput } from "../src/execution.js";
 import { gateExitCode } from "../src/gate.js";
-import { GitHubClient, GitHubError } from "../src/github.js";
+import type { GitHubClient } from "#src/github/services/client/client.js";
 import { parseDecisionOwners } from "../src/inputs.js";
 import { quotableJson, reviewerSchema, strictProblems } from "../src/strict.js";
 import { PATCH, snapshot } from "./fixtures.js";
@@ -200,36 +200,5 @@ describe("head checks", () => {
     const file = checksFile(new Error("403 Resource not accessible by integration"), "abc", "now");
     expect(file).toMatchObject({ available: false, check_runs: [], commit_status: { state: "unknown" } });
     expect(file.note).toMatch(/could not be fetched \(403 Resource not accessible by integration\)/);
-  });
-});
-
-describe("GitHubClient", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-  });
-  const client = () => new GitHubClient({ token: "t", apiUrl: "https://api.test", graphqlUrl: "https://api.test/graphql" });
-
-  it("sends a POST that failed with a 5xx only once, since it may have been applied", async () => {
-    const fetch = vi.fn(async () => new Response("bad gateway", { status: 502 }));
-    vi.stubGlobal("fetch", fetch);
-    await expect(client().write("POST", "/repos/o/r/pulls/7/reviews", { body: "x" })).rejects.toBeInstanceOf(GitHubError);
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ["a GET that failed with a 5xx", "GET", 502],
-    ["a POST that was rate limited", "POST", 429],
-  ] as const)("retries %s", async (_case, method, status) => {
-    vi.useFakeTimers();
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(new Response("busy", { status }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
-    vi.stubGlobal("fetch", fetch);
-    const pending = method === "GET" ? client().get("/repos/o/r") : client().write("POST", "/repos/o/r/issues/7/comments", { body: "x" });
-    await vi.runAllTimersAsync();
-    await expect(pending).resolves.toEqual({ ok: true });
-    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

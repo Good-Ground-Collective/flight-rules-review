@@ -1,7 +1,8 @@
 import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import type { FindingRecord, PriorFinding, ReviewOutcome } from "@good-ground-collective/flight-rules/review";
 import { hunkIndex, place, type Placement } from "./diff.js";
-import { GitHubError, type GitHubClient } from "./github.js";
+import { GitHubError } from "#src/github/services/client/client-errors.js";
+import type { GitHubClient } from "#src/github/services/client/client.js";
 import type { PullSnapshot, Review, ReviewComment } from "./pull-request.js";
 import type { LocatedRecord, RecordLocation } from "./recover.js";
 import type { PublishedRecord, Transition } from "./summary.js";

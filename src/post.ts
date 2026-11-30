@@ -7,7 +7,7 @@ import { checksGreen, GitHubHeadChecks } from "./checks.js";
 import { readStructuredOutput } from "./execution.js";
 import type { GatherState } from "./gather.js";
 import { gateExitCode } from "./gate.js";
-import { GitHubClient } from "./github.js";
+import { FetchGitHubClient } from "#src/github/services/client/client.js";
 import { PostInputSchema } from "./inputs.js";
 import { activeChangesRequested, publish, resolveThreads } from "./publish.js";
 import { loadPull, loadSnapshot } from "./pull-request.js";
@@ -18,7 +18,7 @@ async function main(): Promise<number> {
   const input = PostInputSchema.parse(process.env);
   const repo = input.GITHUB_REPOSITORY;
   const log = (line: string): void => console.log(line);
-  const client = new GitHubClient({
+  const client = new FetchGitHubClient({
     token: input.GH_TOKEN,
     apiUrl: input.GITHUB_API_URL,
     graphqlUrl: input.GITHUB_GRAPHQL_URL,
