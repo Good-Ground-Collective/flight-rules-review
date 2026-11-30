@@ -13,7 +13,7 @@
         "line": 81,
         "category": "correctness",
         "severity": "minor",
-        "description": "trimmed() cuts the text to props.limit characters and then appends the ellipsis, so a text over the limit comes back props.limit plus the ellipsis length characters long, although the doc comment promises a cut to limit characters. The slice must leave room for the ellipsis: props.limit - ellipsis.length."
+        "description": "trimmed() cuts the text to props.limit characters and then appends the ellipsis, so a text over the limit comes back up to props.limit + 1 characters long, although the doc comment promises a cut to limit characters. The slice must leave room for the ellipsis: props.limit - ellipsis.length."
       }
     ]
   },

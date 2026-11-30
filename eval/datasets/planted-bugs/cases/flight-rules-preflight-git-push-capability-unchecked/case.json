@@ -11,7 +11,7 @@
         "id": "git-push-capability-no-longer-required",
         "path": "src/tasks/readiness/workflow-preflight.ts",
         "line": 89,
-        "category": "security",
+        "category": "correctness",
         "severity": "major",
         "description": "The host capabilities a code workflow must have observed are now edit and git.write only: git.push was dropped from the list. execute-work and execute-wave push branches, so preflight reports the workflow ready when the caller has no effective push permission (or never observed one), and the run fails only after the work is done. git.push must stay in the required capabilities for code workflows."
       }
@@ -25,7 +25,7 @@
   "plant": {
     "patch": "plant.patch",
     "classes": [
-      "missing-scope-check"
+      "missing-precondition-check"
     ]
   },
   "pull": {
