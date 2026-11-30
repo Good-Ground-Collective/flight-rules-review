@@ -43,7 +43,9 @@ var EvalInputSchema = external_exports.object({
   EVAL_CLAUDE_BIN: external_exports.string().min(1).default("claude").describe("The Claude Code executable."),
   EVAL_CONTEXT_PATH: external_exports.string().min(1).default("CODE-REVIEW.md").describe("The repository's own review rules file, read at each case's base."),
   EVAL_MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4),
-  KIT_HOME: external_exports.string().min(1).default("dist").describe("The directory holding `prompts/`, `flight-rules/` and the contracts.")
+  KIT_HOME: external_exports.string().min(1).default("dist").describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
+  PATH: external_exports.string().optional().describe("Handed to the git commands the case builder runs so they find their helpers."),
+  HOME: external_exports.string().optional().describe("Handed to the git commands the case builder runs so they find their configuration.")
 });
 
 // src/config/services/eval-environment/eval-environment.ts
@@ -54,7 +56,7 @@ var ProcessEvalEnvironment = class {
 };
 
 // src/eval/services/eval-command/eval-command.ts
-import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync4 } from "node:fs";
+import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync3 } from "node:fs";
 import { join as join9, resolve } from "node:path";
 
 // src/eval/schemas/eval-report/eval-report-schema.ts
@@ -93,7 +95,7 @@ var EvalReportWireSchema = external_exports.custom((value) => typeof value === "
 
 // src/eval/services/case-builder/planted-case-builder.ts
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync as readFileSync2, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync as readFileSync2, rmSync } from "node:fs";
 import { join as join3 } from "node:path";
 
 // src/eval/services/case-builder/case-builder-errors.ts
@@ -103,6 +105,14 @@ var CloneFailedError = class extends Error {
     const { repo, detail } = CloneFailedErrorPropsSchema.parse(props);
     super(`could not clone ${repo}: ${detail}`);
     this.name = "CloneFailedError";
+  }
+};
+var FetchFailedErrorPropsSchema = external_exports.object({ repo: external_exports.string(), detail: external_exports.string() });
+var FetchFailedError = class extends Error {
+  constructor(props) {
+    const { repo, detail } = FetchFailedErrorPropsSchema.parse(props);
+    super(`could not fetch ${repo}: ${detail}`);
+    this.name = "FetchFailedError";
   }
 };
 var SourceCommitUnreachableErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), repo: external_exports.string(), sha: external_exports.string() });
@@ -178,10 +188,10 @@ var IssueAnchorOutsideDiffError = class extends Error {
   }
 };
 
-// src/eval/services/case-builder/recording-checks.ts
+// src/eval/services/case-builder/diff-build-checks.ts
 import { readFileSync } from "node:fs";
 import { join as join2 } from "node:path";
-var DiffRecordingChecks = class _DiffRecordingChecks {
+var DiffBuildChecks = class _DiffBuildChecks {
   static plantMarker = /\b(BUG|PLANT|TODO)\b/i;
   static newSideOfHunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm;
   verify(request) {
@@ -195,7 +205,7 @@ var DiffRecordingChecks = class _DiffRecordingChecks {
   }
   rejectPlantMarkers(caseId, patch) {
     for (const line of patch.split("\n")) {
-      const marker = line.startsWith("+") && !line.startsWith("+++") ? _DiffRecordingChecks.plantMarker.exec(line) : null;
+      const marker = line.startsWith("+") && !line.startsWith("+++") ? _DiffBuildChecks.plantMarker.exec(line) : null;
       if (marker !== null) throw new PlantMarkerInPatchError({ caseId, marker: marker[1], line });
     }
   }
@@ -225,7 +235,7 @@ var DiffRecordingChecks = class _DiffRecordingChecks {
   changedLines(git, request, path) {
     const diff = git.run(["diff", "-U0", request.plantedCase.eval.base_sha, request.headSha, "--", path]);
     const changed = /* @__PURE__ */ new Set();
-    for (const hunk of diff.matchAll(_DiffRecordingChecks.newSideOfHunk)) {
+    for (const hunk of diff.matchAll(_DiffBuildChecks.newSideOfHunk)) {
       const start = Number(hunk[1]);
       const length = hunk[2] === void 0 ? 1 : Number(hunk[2]);
       if (length === 0) {
@@ -243,11 +253,12 @@ var CachedClonePlantedCaseBuilderPropsSchema = external_exports.object({
   store: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Where the cases are read from."),
   cacheDir: external_exports.string().min(1).describe("Holds one blobless clone per source repository and one worktree per case."),
   remoteBaseUrl: external_exports.string().min(1).default("https://github.com/").describe("Prefix of the source repository's clone URL, ending in a slash."),
-  recordingChecks: external_exports.custom((value) => typeof value === "object" && value !== null).default(() => new DiffRecordingChecks())
+  gitPassthrough: external_exports.object({ PATH: external_exports.string().optional(), HOME: external_exports.string().optional() }).default({}).describe("The only inherited environment `commit-tree` sees; the rest is fixed so the head is reproducible.")
 });
 var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
   static evalIdentity = { name: "flight-rules-review eval", email: "eval@flight-rules-review.invalid" };
   props;
+  buildChecks = new DiffBuildChecks();
   constructor(props) {
     this.props = CachedClonePlantedCaseBuilderPropsSchema.parse(props);
   }
@@ -268,7 +279,7 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
       throw new HeadShaMismatchError({ caseId, expected: plantedCase.eval.head_sha, actual: headSha });
     }
     git.run(["reset", "--hard", headSha]);
-    this.props.recordingChecks.verify({ plantedCase, patch: readFileSync2(patchPath, "utf8"), workspace, headSha });
+    this.buildChecks.verify({ plantedCase, patch: readFileSync2(patchPath, "utf8"), workspace, headSha });
     if (options.record) this.props.store.recordHeadSha(caseId, headSha);
     return { workspace, baseSha, headSha, pull: plantedCase.pull };
   }
@@ -295,8 +306,8 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
     if (cache.hasCommit(sha)) return;
     try {
       cache.run(["fetch", "--filter=blob:none", "origin"]);
-    } catch {
-      throw new SourceCommitUnreachableError({ caseId, repo, sha });
+    } catch (error) {
+      throw new FetchFailedError({ repo, detail: error instanceof Error ? error.message : String(error) });
     }
     if (!cache.hasCommit(sha)) throw new SourceCommitUnreachableError({ caseId, repo, sha });
   }
@@ -320,15 +331,16 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
     const { git, workspace, cache, sourceSha, baseSha } = context;
     const { name, email } = _CachedClonePlantedCaseBuilder.evalIdentity;
     const date = `@${cache.run(["log", "-1", "--format=%ct", sourceSha])} +0000`;
-    const messageFile = `${workspace}.message`;
-    writeFileSync(messageFile, `${cache.run(["log", "-1", "--format=%B", sourceSha])}
-`);
+    const { PATH, HOME } = this.props.gitPassthrough;
+    const inherited = { ...PATH === void 0 ? {} : { PATH }, ...HOME === void 0 ? {} : { HOME } };
     return execFileSync(
       "git",
-      ["-C", workspace, "-c", "commit.gpgSign=false", "commit-tree", "--no-gpg-sign", git.run(["write-tree"]), "-p", baseSha, "-F", messageFile],
+      ["-C", workspace, "-c", "commit.gpgSign=false", "commit-tree", "--no-gpg-sign", git.run(["write-tree"]), "-p", baseSha, "-F", "-"],
       {
         encoding: "utf8",
-        env: { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email, GIT_COMMITTER_DATE: date }
+        input: `${cache.run(["log", "-1", "--format=%B", sourceSha])}
+`,
+        env: { ...inherited, GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email, GIT_COMMITTER_DATE: date }
       }
     ).trim();
   }
@@ -551,7 +563,7 @@ var GitCaseContextGatherer = class {
 };
 
 // src/eval/services/case-store/case-store.ts
-import { existsSync as existsSync2, readdirSync, readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { existsSync as existsSync2, readdirSync, readFileSync as readFileSync3, writeFileSync } from "node:fs";
 import { join as join6 } from "node:path";
 
 // node_modules/@good-ground-collective/flight-rules/dist/review-eval.js
@@ -997,7 +1009,7 @@ var PlantedSourceSchema = external_exports.strictObject({
   license: external_exports.string().min(1).describe("The SPDX identifier of the source repository's license as of C.")
 }).transform(({ commit_sha, pull_number, license }) => ({ commitSha: commit_sha, pullNumber: pull_number, license }));
 var PlantSchema = external_exports.strictObject({
-  patch: external_exports.string().min(1).describe("The patch file beside case.json, relative to the case directory."),
+  patch: external_exports.string().regex(/^[^/\\]+$/).refine((name) => name !== "." && name !== "..").describe("The name of the patch file beside case.json; a bare file name, so it cannot leave the case directory."),
   classes: external_exports.array(external_exports.string().min(1)).min(1).describe("The bug classes the patch plants, such as `swallowed-error`.")
 });
 var PullSchema = external_exports.strictObject({
@@ -1081,7 +1093,7 @@ var DirectoryCaseStore = class _DirectoryCaseStore {
     const manifestPath = this.manifestPath(caseId);
     const text = readFileSync3(manifestPath, "utf8");
     if ((text.match(_DirectoryCaseStore.headShaField) ?? []).length !== 1) throw new HeadShaFieldMissingError({ caseId });
-    writeFileSync2(manifestPath, text.replace(_DirectoryCaseStore.headShaField, `$1${headSha}$2`));
+    writeFileSync(manifestPath, text.replace(_DirectoryCaseStore.headShaField, `$1${headSha}$2`));
   }
   manifestPath(caseId) {
     return join6(this.props.directory, caseId, "case.json");
@@ -1140,7 +1152,7 @@ var ExecFileClaudeProcess = class _ExecFileClaudeProcess {
 };
 
 // src/eval/services/claude-session/claude-cli-session.ts
-import { mkdirSync as mkdirSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { mkdirSync as mkdirSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import { join as join7 } from "node:path";
 
 // src/eval/schemas/stream-transcript/stream-transcript-schema.ts
@@ -1210,7 +1222,7 @@ var ClaudeCliSession = class {
     const runDir = join7(outDir, caseId, String(run));
     mkdirSync3(runDir, { recursive: true });
     const executionFile = join7(runDir, "execution.json");
-    writeFileSync3(executionFile, JSON.stringify(StreamTranscriptSchema.parse(output.stdout)));
+    writeFileSync2(executionFile, JSON.stringify(StreamTranscriptSchema.parse(output.stdout)));
     return { executionFile, timedOut: output.timedOut };
   }
 };
@@ -1648,7 +1660,7 @@ var EnvironmentEvalCommand = class {
       }
     });
     const report = await runner.run();
-    writeFileSync4(join9(outDir, "eval-report.json"), `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
+    writeFileSync3(join9(outDir, "eval-report.json"), `${JSON.stringify(EvalReportWireSchema.parse(report), null, 2)}
 `);
     process.stdout.write(this.summary(report, join9(outDir, "eval-report.json")));
     return report.meta.stopReason === "usage-limit" ? 1 : 0;
