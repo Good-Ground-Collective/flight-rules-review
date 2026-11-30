@@ -7,6 +7,8 @@ import {
   GitHubHeadChecksSource,
   GitHubPullSnapshotSource,
   GitHubReviewVerifier,
+  GitHubStepOutput,
+  JsonGatherStateFile,
   JsonReviewCodec,
   ProcessActionEnvironment,
   SUMMARY_MARKER,
@@ -15,11 +17,64 @@ import {
   external_exports,
   reviewContract,
   strictMode
-} from "./chunks/chunk-II2S7YJC.mjs";
+} from "./chunks/chunk-G3EVSBIB.mjs";
 
-// src/post.ts
-import { appendFileSync, readFileSync as readFileSync2 } from "node:fs";
-import { join } from "node:path";
+// src/action-steps/services/review-posting/review-poster.ts
+import { appendFileSync } from "node:fs";
+
+// src/action-steps/services/gate-review/final-gate-review.ts
+var GitHubFinalGateReviewPropsSchema = external_exports.object({
+  client: external_exports.custom((value) => typeof value === "object" && value !== null),
+  repo: external_exports.string().describe("The repository as owner/name."),
+  prNumber: external_exports.number(),
+  headSha: external_exports.string(),
+  botId: external_exports.number(),
+  approve: external_exports.boolean().describe("Submit an APPROVE review instead of only dismissing the change request."),
+  pulls: external_exports.custom((value) => typeof value === "object" && value !== null),
+  checks: external_exports.custom((value) => typeof value === "object" && value !== null),
+  publisher: external_exports.custom((value) => typeof value === "object" && value !== null),
+  log: external_exports.custom((value) => typeof value === "function")
+});
+var GitHubFinalGateReview = class {
+  props;
+  constructor(props) {
+    this.props = GitHubFinalGateReviewPropsSchema.parse(props);
+  }
+  async submit(reviews) {
+    const { pulls, prNumber, headSha } = this.props;
+    const latest = await pulls.pull(prNumber);
+    if (latest.head.sha !== headSha) return ["the PR head moved before the final gate review"];
+    try {
+      if (await this.approvalAllowed()) await this.approve();
+      else await this.dismissChangeRequests(reviews);
+      return [];
+    } catch (error) {
+      return [`could not submit the final gate review: ${error.message}`];
+    }
+  }
+  async approvalAllowed() {
+    if (!this.props.approve) return false;
+    const ci = checksVerdict.isGreen(await this.props.checks.load(this.props.headSha));
+    if (!ci.green) this.props.log(`::notice::approval withheld until CI is green (${ci.reason}); dismissing the change request instead`);
+    return ci.green;
+  }
+  async approve() {
+    const { client, repo, prNumber, headSha } = this.props;
+    await client.write("POST", `/repos/${repo}/pulls/${prNumber}/reviews`, {
+      commit_id: headSha,
+      event: "APPROVE",
+      body: `**flight-rules review** of \`${headSha.slice(0, 7)}\`: nothing blocking is open.`
+    });
+  }
+  async dismissChangeRequests(reviews) {
+    const { client, repo, prNumber, headSha, botId, publisher } = this.props;
+    for (const stale of publisher.activeChangesRequested(reviews, botId))
+      await client.write("PUT", `/repos/${repo}/pulls/${prNumber}/reviews/${stale.id}/dismissals`, {
+        message: `Resolved at ${headSha.slice(0, 7)}: nothing blocking is open.`,
+        event: "DISMISS"
+      });
+  }
+};
 
 // src/authority/services/review-verifier/review-verifier.ts
 var ActionReviewVerifierPropsSchema = external_exports.object({
@@ -168,19 +223,129 @@ var ClaudeTranscriptReader = class {
 };
 var transcriptReader = new ClaudeTranscriptReader();
 
-// src/review/result/services/gate/review-gate.ts
-var OutcomeReviewGate = class {
-  exitCode(outcome, failOn) {
-    if (failOn === "never") return 0;
-    if (failOn === "incomplete") return outcome === "INCOMPLETE" ? 1 : 0;
-    if (outcome !== "APPROVED") {
-      console.log(`::error::flight-rules review outcome is ${outcome}`);
-      return 1;
-    }
-    return 0;
+// src/review/result/services/usage-limit/usage-limit-notice.ts
+var MarkdownUsageLimitNotice = class _MarkdownUsageLimitNotice {
+  static limitNames = {
+    five_hour: "five-hour",
+    seven_day: "weekly",
+    seven_day_opus: "weekly Opus",
+    seven_day_sonnet: "weekly Sonnet",
+    seven_day_overage_included: "weekly",
+    overage: "extra-usage"
+  };
+  title = "Incomplete: Claude usage limit reached";
+  describe(limit) {
+    const reset = this.resetPhrase(limit);
+    return `the reviewer hit the Claude ${this.limitName(limit)} limit${reset === void 0 ? "" : `; it resets ${reset}`}`;
+  }
+  render(limit, runUrl) {
+    const reset = this.resetPhrase(limit);
+    return [
+      `The Claude subscription behind this review hit its ${this.limitName(limit)} limit before the reviewer could finish, so this pass reviewed nothing. Open findings below still stand.`,
+      "",
+      `**Resets:** ${reset ?? "unknown. Claude Code did not report a reset time"}`,
+      "",
+      runUrl === void 0 ? "**Rerun** the review workflow once the limit resets." : `[**Rerun the review**](${runUrl}) once the limit resets: open the run and choose **Re-run all jobs**.`
+    ];
+  }
+  limitName(limit) {
+    const name = limit.limitType === void 0 ? void 0 : _MarkdownUsageLimitNotice.limitNames[limit.limitType];
+    return name === void 0 ? "usage" : `${name} usage`;
+  }
+  resetPhrase(limit) {
+    if (limit.resetsAt !== void 0) return `${limit.resetsAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+    return limit.resetText;
   }
 };
-var reviewGate = new OutcomeReviewGate();
+var usageLimitNotice = new MarkdownUsageLimitNotice();
+
+// src/action-steps/services/review-evaluation/review-evaluator.ts
+var TranscriptReviewEvaluatorPropsSchema = external_exports.object({
+  client: external_exports.custom((value) => typeof value === "object" && value !== null),
+  repo: external_exports.string().describe("The repository as owner/name."),
+  pulls: external_exports.custom((value) => typeof value === "object" && value !== null),
+  log: external_exports.custom((value) => typeof value === "function")
+});
+var TranscriptReviewEvaluator = class {
+  props;
+  constructor(props) {
+    this.props = TranscriptReviewEvaluatorPropsSchema.parse(props);
+  }
+  async evaluate(gathered, executionFile) {
+    const evaluated = {
+      review: void 0,
+      records: gathered.recovered.records.map((entry) => entry.record),
+      added: [],
+      outcome: "INCOMPLETE",
+      usageLimit: void 0,
+      problems: []
+    };
+    if (gathered.incompleteReason !== "") return evaluated;
+    const execution = transcriptReader.read(executionFile);
+    if (!execution.ok && execution.usageLimit !== void 0) {
+      evaluated.usageLimit = execution.usageLimit;
+      this.props.log(`::warning::${usageLimitNotice.describe(execution.usageLimit)}`);
+    } else if (!execution.ok) {
+      evaluated.problems.push(execution.reason);
+    } else {
+      try {
+        await this.plan(gathered, execution.output, evaluated);
+      } catch (error) {
+        evaluated.problems.push(`the review result was rejected: ${error.message}`);
+      }
+    }
+    return evaluated;
+  }
+  async plan(gathered, output, evaluated) {
+    const candidate = reviewContract.parse(output);
+    const open = new Set(gathered.recovered.records.filter((entry) => entry.record.status === "open").map((entry) => entry.record.finding.id));
+    for (const entry of candidate.prior_findings.filter((prior) => !open.has(prior.id)))
+      evaluated.problems.push(`the reviewer returned an entry for unknown or closed finding ${entry.id}`);
+    const review = { ...candidate, prior_findings: candidate.prior_findings.filter((entry) => open.has(entry.id)) };
+    evaluated.review = review;
+    evaluated.problems.push(...strictMode.problems({ review, tierA: gathered.tierA, charters: gathered.charters }));
+    const planner = new EvidenceReviewPlanner({
+      verifier: new ActionReviewVerifier({
+        client: this.props.client,
+        repo: this.props.repo,
+        prNumber: gathered.prNumber,
+        prAuthorId: (await this.props.pulls.pull(gathered.prNumber)).user.id,
+        policy: gathered.policy
+      })
+    });
+    const plan = await planner.plan({ review, records: evaluated.records, headSha: gathered.headSha });
+    evaluated.records = plan.records;
+    evaluated.added = plan.informational;
+    evaluated.outcome = plan.outcome;
+    evaluated.problems.push(...plan.problems);
+  }
+};
+
+// src/action-steps/services/summary-saving/summary-saver.ts
+var GitHubSummarySaverPropsSchema = external_exports.object({
+  client: external_exports.custom((value) => typeof value === "object" && value !== null),
+  repo: external_exports.string().describe("The repository as owner/name."),
+  prNumber: external_exports.number(),
+  summaryCommentId: external_exports.number().nullable().describe("The existing summary comment, or null when this is the first pass.")
+});
+var GitHubSummarySaver = class {
+  props;
+  summaryCommentId;
+  constructor(props) {
+    this.props = GitHubSummarySaverPropsSchema.parse(props);
+    this.summaryCommentId = this.props.summaryCommentId;
+  }
+  async save(body) {
+    const { client, repo, prNumber } = this.props;
+    try {
+      if (this.summaryCommentId !== null) await client.write("PATCH", `/repos/${repo}/issues/comments/${this.summaryCommentId}`, { body });
+      else this.summaryCommentId = (await client.write("POST", `/repos/${repo}/issues/${prNumber}/comments`, { body })).id;
+      return { saved: true };
+    } catch (error) {
+      return { saved: false, problem: `could not save the summary and state: ${error.message}` };
+    }
+  }
+};
 
 // src/review/publishing/services/body-chunks/review-body-chunker.ts
 var BODY_BUDGET = 6e4;
@@ -627,42 +792,6 @@ var GitHubReviewPublisher = class _GitHubReviewPublisher {
   }
 };
 
-// src/review/result/services/usage-limit/usage-limit-notice.ts
-var MarkdownUsageLimitNotice = class _MarkdownUsageLimitNotice {
-  static limitNames = {
-    five_hour: "five-hour",
-    seven_day: "weekly",
-    seven_day_opus: "weekly Opus",
-    seven_day_sonnet: "weekly Sonnet",
-    seven_day_overage_included: "weekly",
-    overage: "extra-usage"
-  };
-  title = "Incomplete: Claude usage limit reached";
-  describe(limit) {
-    const reset = this.resetPhrase(limit);
-    return `the reviewer hit the Claude ${this.limitName(limit)} limit${reset === void 0 ? "" : `; it resets ${reset}`}`;
-  }
-  render(limit, runUrl) {
-    const reset = this.resetPhrase(limit);
-    return [
-      `The Claude subscription behind this review hit its ${this.limitName(limit)} limit before the reviewer could finish, so this pass reviewed nothing. Open findings below still stand.`,
-      "",
-      `**Resets:** ${reset ?? "unknown. Claude Code did not report a reset time"}`,
-      "",
-      runUrl === void 0 ? "**Rerun** the review workflow once the limit resets." : `[**Rerun the review**](${runUrl}) once the limit resets: open the run and choose **Re-run all jobs**.`
-    ];
-  }
-  limitName(limit) {
-    const name = limit.limitType === void 0 ? void 0 : _MarkdownUsageLimitNotice.limitNames[limit.limitType];
-    return name === void 0 ? "usage" : `${name} usage`;
-  }
-  resetPhrase(limit) {
-    if (limit.resetsAt !== void 0) return `${limit.resetsAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-    return limit.resetText;
-  }
-};
-var usageLimitNotice = new MarkdownUsageLimitNotice();
-
 // src/review/publishing/services/summary/summary-renderer.ts
 var SUMMARY_BUDGET = 6e4;
 var MarkdownSummaryRenderer = class _MarkdownSummaryRenderer {
@@ -851,168 +980,153 @@ ${body}
 };
 var summaryRenderer = new MarkdownSummaryRenderer();
 
-// src/post.ts
-async function main() {
-  const input = new ProcessActionEnvironment().postInput();
-  const repo = input.GITHUB_REPOSITORY;
-  const log = (line) => console.log(line);
-  const client = new FetchGitHubClient({
-    token: input.GH_TOKEN,
-    apiUrl: input.GITHUB_API_URL,
-    graphqlUrl: input.GITHUB_GRAPHQL_URL,
-    dryRun: input.DRY_RUN,
-    log
-  });
-  const pulls = new GitHubPullSnapshotSource({ client, repo });
-  const gathered = JSON.parse(readFileSync2(join(input.OUT_DIR, "gather-state.json"), "utf8"));
-  if (gathered.skipReason !== "") {
-    log(`No review posted: ${gathered.skipReason}`);
-    return 0;
-  }
-  const headSha = gathered.headSha;
-  const recovered = gathered.recovered;
-  const problems = [...recovered.problems];
-  const notes = [...recovered.notes];
-  if (gathered.incompleteReason !== "") problems.push(gathered.incompleteReason);
-  let review;
-  let records = recovered.records.map((entry) => entry.record);
-  let added = [];
-  let outcome = "INCOMPLETE";
-  let usageLimit;
-  if (gathered.incompleteReason === "") {
-    const execution = transcriptReader.read(input.EXECUTION_FILE);
-    if (!execution.ok && execution.usageLimit !== void 0) {
-      usageLimit = execution.usageLimit;
-      log(`::warning::${usageLimitNotice.describe(usageLimit)}`);
-    } else if (!execution.ok) problems.push(execution.reason);
-    else {
-      try {
-        const candidate = reviewContract.parse(execution.output);
-        const open = new Set(recovered.records.filter((entry) => entry.record.status === "open").map((entry) => entry.record.finding.id));
-        const unknown = candidate.prior_findings.filter((entry) => !open.has(entry.id));
-        for (const entry of unknown) problems.push(`the reviewer returned an entry for unknown or closed finding ${entry.id}`);
-        review = { ...candidate, prior_findings: candidate.prior_findings.filter((entry) => open.has(entry.id)) };
-        problems.push(...strictMode.problems({ review, tierA: gathered.tierA, charters: gathered.charters }));
-        const planner = new EvidenceReviewPlanner({
-          verifier: new ActionReviewVerifier({
-            client,
-            repo,
-            prNumber: gathered.prNumber,
-            prAuthorId: (await pulls.pull(gathered.prNumber)).user.id,
-            policy: gathered.policy
-          })
-        });
-        const plan = await planner.plan({ review, records, headSha });
-        records = plan.records;
-        added = plan.informational;
-        outcome = plan.outcome;
-        problems.push(...plan.problems);
-      } catch (error) {
-        problems.push(`the review result was rejected: ${error.message}`);
-      }
+// src/review/result/services/gate/review-gate.ts
+var OutcomeReviewGate = class {
+  exitCode(outcome, failOn) {
+    if (failOn === "never") return 0;
+    if (failOn === "incomplete") return outcome === "INCOMPLETE" ? 1 : 0;
+    if (outcome !== "APPROVED") {
+      console.log(`::error::flight-rules review outcome is ${outcome}`);
+      return 1;
     }
-  }
-  const current = await pulls.pull(gathered.prNumber);
-  if (current.head.sha !== headSha) {
-    log(`::notice::PR head moved from ${headSha.slice(0, 7)} to ${current.head.sha.slice(0, 7)}; discarding this stale pass`);
     return 0;
   }
-  const snapshot = await pulls.snapshot(gathered.prNumber);
-  const publisher = new GitHubReviewPublisher({ client, repo, log });
-  const result = await publisher.publish({
-    snapshot,
-    headSha,
-    botId: gathered.botId,
-    recovered: recovered.records,
-    planned: records,
-    priorEntries: review?.prior_findings ?? [],
-    outcome,
-    requestChanges: input.REQUEST_CHANGES,
-    summaryUrl: gathered.summaryUrl
-  });
-  problems.push(...result.problems);
-  const published = result.records;
-  const finalOutcome = problems.length > 0 || usageLimit !== void 0 ? "INCOMPLETE" : outcome;
-  const coverage = FlightRulesExtensionSchema.safeParse(review?.extensions?.flight_rules);
-  const runUrl = input.GITHUB_RUN_ID ? `${input.GITHUB_SERVER_URL}/${repo}/actions/runs/${input.GITHUB_RUN_ID}` : void 0;
-  const render = (shown) => summaryRenderer.render({
-    outcome: shown,
-    headSha,
-    reviewSummary: review?.summary,
-    outcomeReason: review?.outcome_reason,
-    remainingRisk: review?.remaining_risk,
-    problems,
-    notes,
-    records: published,
-    informational: summaryRenderer.informationalEntries(recovered.informational, added),
-    unrecovered: recovered.unrecovered,
-    transitions: result.transitions,
-    coverage: coverage.success ? coverage.data : void 0,
-    trustedRef: gathered.trustedRef || void 0,
-    runUrl,
-    model: input.MODEL || void 0,
-    usageLimit
-  });
-  let summaryId = recovered.summaryCommentId;
-  const saveSummary = async (body) => {
+};
+var reviewGate = new OutcomeReviewGate();
+
+// src/action-steps/services/review-posting/review-poster.ts
+var ActionReviewPosterPropsSchema = external_exports.object({
+  environment: external_exports.custom((value) => typeof value === "object" && value !== null)
+});
+var ActionReviewPoster = class {
+  props;
+  constructor(props) {
+    this.props = ActionReviewPosterPropsSchema.parse(props);
+  }
+  async run() {
     try {
-      if (summaryId !== null) await client.write("PATCH", `/repos/${repo}/issues/comments/${summaryId}`, { body });
-      else summaryId = (await client.write("POST", `/repos/${repo}/issues/${gathered.prNumber}/comments`, { body })).id;
-      return true;
+      return await this.post(this.props.environment.postInput());
     } catch (error) {
-      problems.push(`could not save the summary and state: ${error.message}`);
-      return false;
+      console.error(`::error::${error.stack ?? String(error)}`);
+      return 1;
     }
-  };
-  let summary = render(finalOutcome);
-  const stateSaved = await saveSummary(summary);
-  let gated = stateSaved ? finalOutcome : "INCOMPLETE";
-  if (stateSaved) {
-    const unresolved = await threadResolver.resolveThreads(client, result.resolutions);
-    for (const problem of unresolved) log(`::warning::${problem}`);
   }
-  if (gated === "APPROVED") {
-    const latest = await pulls.pull(gathered.prNumber);
-    if (latest.head.sha !== headSha) {
-      problems.push("the PR head moved before the final gate review");
-    } else {
-      try {
-        const ci = input.APPROVE ? checksVerdict.isGreen(await new GitHubHeadChecksSource({ client, repo, runId: input.GITHUB_RUN_ID }).load(headSha)) : { green: false, reason: "" };
-        if (input.APPROVE && !ci.green) log(`::notice::approval withheld until CI is green (${ci.reason}); dismissing the change request instead`);
-        if (input.APPROVE && ci.green)
-          await client.write("POST", `/repos/${repo}/pulls/${gathered.prNumber}/reviews`, {
-            commit_id: headSha,
-            event: "APPROVE",
-            body: `**flight-rules review** of \`${headSha.slice(0, 7)}\`: nothing blocking is open.`
-          });
-        else
-          for (const stale of publisher.activeChangesRequested(snapshot.reviews, gathered.botId))
-            await client.write("PUT", `/repos/${repo}/pulls/${gathered.prNumber}/reviews/${stale.id}/dismissals`, {
-              message: `Resolved at ${headSha.slice(0, 7)}: nothing blocking is open.`,
-              event: "DISMISS"
-            });
-      } catch (error) {
-        problems.push(`could not submit the final gate review: ${error.message}`);
+  async post(input) {
+    const repo = input.GITHUB_REPOSITORY;
+    const log = (line) => console.log(line);
+    const client = new FetchGitHubClient({ token: input.GH_TOKEN, apiUrl: input.GITHUB_API_URL, graphqlUrl: input.GITHUB_GRAPHQL_URL, dryRun: input.DRY_RUN, log });
+    const pulls = new GitHubPullSnapshotSource({ client, repo });
+    const gathered = new JsonGatherStateFile({ directory: input.OUT_DIR }).read();
+    if (gathered.skipReason !== "") {
+      log(`No review posted: ${gathered.skipReason}`);
+      return 0;
+    }
+    const problems = [...gathered.recovered.problems];
+    if (gathered.incompleteReason !== "") problems.push(gathered.incompleteReason);
+    const evaluated = await new TranscriptReviewEvaluator({ client, repo, pulls, log }).evaluate(gathered, input.EXECUTION_FILE);
+    problems.push(...evaluated.problems);
+    if (await this.headMoved(pulls, gathered, log)) return 0;
+    const snapshot = await pulls.snapshot(gathered.prNumber);
+    const publisher = new GitHubReviewPublisher({ client, repo, log });
+    const published = await publisher.publish({
+      snapshot,
+      headSha: gathered.headSha,
+      botId: gathered.botId,
+      recovered: gathered.recovered.records,
+      planned: evaluated.records,
+      priorEntries: evaluated.review?.prior_findings ?? [],
+      outcome: evaluated.outcome,
+      requestChanges: input.REQUEST_CHANGES,
+      summaryUrl: gathered.summaryUrl
+    });
+    problems.push(...published.problems);
+    const saver = new GitHubSummarySaver({ client, repo, prNumber: gathered.prNumber, summaryCommentId: gathered.recovered.summaryCommentId });
+    const run = { input, gathered, evaluated, published, problems, log, client, pulls, saver };
+    const finalOutcome = problems.length > 0 || evaluated.usageLimit !== void 0 ? "INCOMPLETE" : evaluated.outcome;
+    let summary = this.renderSummary(run, finalOutcome);
+    const stateSaved = await this.saveSummary(run, summary);
+    let gated = stateSaved ? finalOutcome : "INCOMPLETE";
+    if (stateSaved) await this.resolveThreads(run);
+    if (gated === "APPROVED") {
+      const gate = new GitHubFinalGateReview({
+        client,
+        repo,
+        prNumber: gathered.prNumber,
+        headSha: gathered.headSha,
+        botId: gathered.botId,
+        approve: input.APPROVE,
+        pulls,
+        checks: new GitHubHeadChecksSource({ client, repo, runId: input.GITHUB_RUN_ID }),
+        publisher,
+        log
+      });
+      problems.push(...await gate.submit(snapshot.reviews));
+      if (problems.length > 0) {
+        gated = "INCOMPLETE";
+        summary = await this.downgradeSavedSummary(run);
       }
     }
-    if (problems.length > 0) {
-      gated = "INCOMPLETE";
-      summary = render(gated);
-      await saveSummary(summary);
-    }
+    this.report(run, gated, summary);
+    return reviewGate.exitCode(gated, input.FAIL_ON);
   }
-  if (input.GITHUB_STEP_SUMMARY) appendFileSync(input.GITHUB_STEP_SUMMARY, `${summary.replace(/<!-- code-review:state [\s\S]*? -->/, "")}
-`);
-  for (const problem of problems) log(`::warning::${problem}`);
-  log(`Outcome: ${gated}`);
-  if (input.GITHUB_OUTPUT) appendFileSync(input.GITHUB_OUTPUT, `outcome=${gated}
-`);
-  return reviewGate.exitCode(gated, input.FAIL_ON);
-}
-main().then(
-  (code) => process.exit(code),
-  (error) => {
-    console.error(`::error::${error.stack ?? String(error)}`);
-    process.exit(1);
+  /**
+   * Per-PR serialization is the caller's concurrency group; this still refuses to write against a head that moved
+   * after the review started, so a stale pass never overwrites the state of a newer one.
+   */
+  async headMoved(pulls, gathered, log) {
+    const current = await pulls.pull(gathered.prNumber);
+    if (current.head.sha === gathered.headSha) return false;
+    log(`::notice::PR head moved from ${gathered.headSha.slice(0, 7)} to ${current.head.sha.slice(0, 7)}; discarding this stale pass`);
+    return true;
   }
-);
+  async saveSummary(run, body) {
+    const result = await run.saver.save(body);
+    if (!result.saved) run.problems.push(result.problem);
+    return result.saved;
+  }
+  async resolveThreads(run) {
+    const unresolved = await threadResolver.resolveThreads(run.client, run.published.resolutions);
+    for (const problem of unresolved) run.log(`::warning::${problem}`);
+  }
+  /** The saved state must not claim APPROVED when the gate review did not land, so the summary is rewritten as INCOMPLETE. */
+  async downgradeSavedSummary(run) {
+    const summary = this.renderSummary(run, "INCOMPLETE");
+    await this.saveSummary(run, summary);
+    return summary;
+  }
+  renderSummary(run, outcome) {
+    const { input, gathered, evaluated, published } = run;
+    const { review } = evaluated;
+    const coverage = FlightRulesExtensionSchema.safeParse(review?.extensions?.flight_rules);
+    const runUrl = input.GITHUB_RUN_ID ? `${input.GITHUB_SERVER_URL}/${input.GITHUB_REPOSITORY}/actions/runs/${input.GITHUB_RUN_ID}` : void 0;
+    return summaryRenderer.render({
+      outcome,
+      headSha: gathered.headSha,
+      reviewSummary: review?.summary,
+      outcomeReason: review?.outcome_reason,
+      remainingRisk: review?.remaining_risk,
+      problems: run.problems,
+      notes: gathered.recovered.notes,
+      records: published.records,
+      informational: summaryRenderer.informationalEntries(gathered.recovered.informational, evaluated.added),
+      unrecovered: gathered.recovered.unrecovered,
+      transitions: published.transitions,
+      coverage: coverage.success ? coverage.data : void 0,
+      trustedRef: gathered.trustedRef || void 0,
+      runUrl,
+      model: input.MODEL || void 0,
+      usageLimit: evaluated.usageLimit
+    });
+  }
+  report(run, outcome, summary) {
+    const { input, problems, log } = run;
+    if (input.GITHUB_STEP_SUMMARY) appendFileSync(input.GITHUB_STEP_SUMMARY, `${summary.replace(/<!-- code-review:state [\s\S]*? -->/, "")}
+`);
+    for (const problem of problems) log(`::warning::${problem}`);
+    log(`Outcome: ${outcome}`);
+    if (input.GITHUB_OUTPUT) new GitHubStepOutput({ file: input.GITHUB_OUTPUT }).setLine("outcome", outcome);
+  }
+};
+
+// src/post.ts
+process.exit(await new ActionReviewPoster({ environment: new ProcessActionEnvironment() }).run());

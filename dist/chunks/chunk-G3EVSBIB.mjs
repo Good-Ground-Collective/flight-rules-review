@@ -27086,6 +27086,63 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
+// src/config/schemas/action-inputs/action-input-schemas.ts
+var FailOnSchema = external_exports.enum(["not-approved", "incomplete", "never"]);
+var BooleanFlagSchema = external_exports.string().default("false").transform((value) => value.trim().toLowerCase() === "true");
+var BaseSchema = external_exports.object({
+  GITHUB_REPOSITORY: external_exports.string().regex(/^[^/]+\/[^/]+$/),
+  GH_TOKEN: external_exports.string().min(1),
+  GITHUB_API_URL: external_exports.string().url().default("https://api.github.com"),
+  GITHUB_GRAPHQL_URL: external_exports.string().url().default("https://api.github.com/graphql"),
+  PR_NUMBER: external_exports.coerce.number().int().positive(),
+  APP_SLUG: external_exports.string().min(1),
+  KIT_HOME: external_exports.string().min(1),
+  OUT_DIR: external_exports.string().min(1)
+});
+var GatherInputSchema = BaseSchema.extend({
+  WORKSPACE: external_exports.string().min(1),
+  CONTEXT_PATH: external_exports.string().min(1).default("CODE-REVIEW.md"),
+  DECISION_OWNERS: external_exports.string().default(""),
+  REQUIRE_DECISION_MAPPING: BooleanFlagSchema,
+  SKIP_LABEL: external_exports.string().default(""),
+  EVENT_NAME: external_exports.string().default(""),
+  EXPECTED_HEAD_SHA: external_exports.string().default(""),
+  SENDER_LOGIN: external_exports.string().default(""),
+  MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4),
+  GITHUB_RUN_ID: external_exports.string().default(""),
+  GITHUB_OUTPUT: external_exports.string().min(1)
+});
+var PostInputSchema = BaseSchema.extend({
+  REQUEST_CHANGES: BooleanFlagSchema,
+  APPROVE: BooleanFlagSchema,
+  FAIL_ON: FailOnSchema.default("not-approved"),
+  EXECUTION_FILE: external_exports.string().default(""),
+  CLAUDE_OUTCOME: external_exports.string().default(""),
+  DRY_RUN: BooleanFlagSchema,
+  GITHUB_STEP_SUMMARY: external_exports.string().default(""),
+  GITHUB_SERVER_URL: external_exports.string().url().default("https://github.com"),
+  GITHUB_RUN_ID: external_exports.string().default(""),
+  GITHUB_OUTPUT: external_exports.string().default(""),
+  MODEL: external_exports.string().default("")
+});
+
+// src/config/services/action-environment/action-environment.ts
+var ProcessActionEnvironmentPropsSchema = external_exports.object({
+  env: external_exports.record(external_exports.string(), external_exports.string().optional()).default(() => process.env).describe("The variables to read; defaults to the process environment.")
+});
+var ProcessActionEnvironment = class {
+  props;
+  constructor(props = {}) {
+    this.props = ProcessActionEnvironmentPropsSchema.parse(props);
+  }
+  gatherInput() {
+    return GatherInputSchema.parse(this.props.env);
+  }
+  postInput() {
+    return PostInputSchema.parse(this.props.env);
+  }
+};
+
 // node_modules/@good-ground-collective/flight-rules/dist/review.js
 import { randomBytes } from "node:crypto";
 import { createHash } from "node:crypto";
@@ -28205,6 +28262,95 @@ var FollowUpBundleSchema = external_exports.strictObject({
   entries: external_exports.array(FollowUpEntrySchema)
 });
 
+// src/action-steps/services/gather-state/gather-state-file.ts
+import { readFileSync as readFileSync3, writeFileSync } from "node:fs";
+import { join as join3 } from "node:path";
+
+// src/action-steps/models/gather-state/gather-state.ts
+var RecordEntrySchema = ReviewStateSchema.shape.records.element;
+var ActionableEntrySchema = RecordEntrySchema.options[0];
+var InformationalEntrySchema = RecordEntrySchema.options[1];
+var GatherStateSchema = external_exports.object({
+  prNumber: external_exports.number(),
+  headSha: external_exports.string(),
+  botId: external_exports.number(),
+  run: external_exports.boolean(),
+  skipReason: external_exports.string(),
+  incompleteReason: external_exports.string().describe("Set when the pass must end INCOMPLETE without asking the reviewer."),
+  trustedRef: external_exports.string(),
+  charters: external_exports.array(external_exports.string()),
+  tierA: external_exports.array(external_exports.string()),
+  policy: external_exports.object({
+    owners: external_exports.record(external_exports.string(), external_exports.array(external_exports.string())).describe("Exact `decision_owner` role to logins; `*` applies to every role without its own entry."),
+    requireMapping: external_exports.boolean()
+  }),
+  recovered: external_exports.object({
+    summaryCommentId: external_exports.number().nullable(),
+    state: ReviewStateSchema.optional().transform((state) => state),
+    records: external_exports.array(external_exports.object({ record: FindingRecordSchema, location: ActionableEntrySchema.shape.location, url: external_exports.string() })),
+    informational: external_exports.array(InformationalEntrySchema),
+    unrecovered: external_exports.array(ActionableEntrySchema).describe("Indexed records whose marker could not be read; carried forward verbatim so no blocker is dropped."),
+    stateUnreadable: external_exports.boolean().describe("True when an earlier summary exists but its state could not be read; it must not be overwritten."),
+    problems: external_exports.array(external_exports.string()),
+    notes: external_exports.array(external_exports.string()).describe("Reconciled differences from a partial earlier post; worth reporting, not blocking.")
+  }),
+  summaryUrl: external_exports.string()
+});
+
+// src/action-steps/services/gather-state/gather-state-errors.ts
+var InvalidGatherStateErrorPropsSchema = external_exports.object({ file: external_exports.string(), detail: external_exports.string() });
+var InvalidGatherStateError = class extends Error {
+  file;
+  constructor(props) {
+    const { file: file2, detail } = InvalidGatherStateErrorPropsSchema.parse(props);
+    super(`gather state ${file2} is invalid: ${detail}`);
+    this.name = "InvalidGatherStateError";
+    this.file = file2;
+  }
+};
+
+// src/action-steps/services/gather-state/gather-state-file.ts
+var JsonGatherStateFilePropsSchema = external_exports.object({
+  directory: external_exports.string().describe("The step output directory that holds `gather-state.json`.")
+});
+var JsonGatherStateFile = class {
+  file;
+  constructor(props) {
+    this.file = join3(JsonGatherStateFilePropsSchema.parse(props).directory, "gather-state.json");
+  }
+  write(state) {
+    writeFileSync(this.file, JSON.stringify(state, null, 2));
+  }
+  read() {
+    const parsed = GatherStateSchema.safeParse(JSON.parse(readFileSync3(this.file, "utf8")));
+    if (!parsed.success) throw new InvalidGatherStateError({ file: this.file, detail: external_exports.prettifyError(parsed.error) });
+    return parsed.data;
+  }
+};
+
+// src/action-steps/services/step-output/step-output.ts
+import { appendFileSync } from "node:fs";
+var GitHubStepOutputPropsSchema = external_exports.object({
+  file: external_exports.string().describe("The file GitHub Actions reads step outputs from (`GITHUB_OUTPUT`).")
+});
+var GitHubStepOutput = class {
+  props;
+  constructor(props) {
+    this.props = GitHubStepOutputPropsSchema.parse(props);
+  }
+  set(name, value) {
+    const delimiter = `EOF_${Math.random().toString(36).slice(2)}`;
+    appendFileSync(this.props.file, `${name}<<${delimiter}
+${value}
+${delimiter}
+`);
+  }
+  setLine(name, value) {
+    appendFileSync(this.props.file, `${name}=${value}
+`);
+  }
+};
+
 // src/authority/services/decision-authority/decision-authority.ts
 var PolicyDecisionAuthority = class {
   ownersFor(policy, role) {
@@ -28224,24 +28370,6 @@ var PolicyDecisionAuthority = class {
   }
 };
 var decisionAuthority = new PolicyDecisionAuthority();
-
-// src/ci/services/verdict/checks-verdict.ts
-var GitHubChecksVerdict = class _GitHubChecksVerdict {
-  static passedConclusions = ["success", "neutral", "skipped"];
-  isOwnRun(run, runId) {
-    return runId !== "" && (run.detailsUrl?.includes(`/actions/runs/${runId}/`) ?? false);
-  }
-  isGreen(checks) {
-    const pending = checks.runs.filter((run) => run.status !== "completed");
-    if (pending.length > 0) return { green: false, reason: `${pending.map((run) => run.name).join(", ")} still running` };
-    const failed = checks.runs.filter((run) => !_GitHubChecksVerdict.passedConclusions.includes(run.conclusion ?? ""));
-    if (failed.length > 0) return { green: false, reason: `${failed.map((run) => run.name).join(", ")} did not pass` };
-    if (checks.status.totalCount > 0 && checks.status.state !== "success")
-      return { green: false, reason: `commit status is ${checks.status.state}` };
-    return { green: true, reason: "" };
-  }
-};
-var checksVerdict = new GitHubChecksVerdict();
 
 // src/ci/schemas/check-runs/check-run-wire-schemas.ts
 var CheckRunWireSchema = external_exports.object({
@@ -28271,6 +28399,24 @@ var CombinedStatusWireSchema = external_exports.object({
     external_exports.object({ context: external_exports.string(), state: external_exports.string(), description: external_exports.string().nullable(), target_url: external_exports.string().nullable() }).transform((status) => ({ context: status.context, state: status.state, description: status.description, targetUrl: status.target_url }))
   )
 }).transform((combined) => ({ state: combined.state, totalCount: combined.total_count, statuses: combined.statuses }));
+
+// src/ci/services/verdict/checks-verdict.ts
+var GitHubChecksVerdict = class _GitHubChecksVerdict {
+  static passedConclusions = ["success", "neutral", "skipped"];
+  isOwnRun(run, runId) {
+    return runId !== "" && (run.detailsUrl?.includes(`/actions/runs/${runId}/`) ?? false);
+  }
+  isGreen(checks) {
+    const pending = checks.runs.filter((run) => run.status !== "completed");
+    if (pending.length > 0) return { green: false, reason: `${pending.map((run) => run.name).join(", ")} still running` };
+    const failed = checks.runs.filter((run) => !_GitHubChecksVerdict.passedConclusions.includes(run.conclusion ?? ""));
+    if (failed.length > 0) return { green: false, reason: `${failed.map((run) => run.name).join(", ")} did not pass` };
+    if (checks.status.totalCount > 0 && checks.status.state !== "success")
+      return { green: false, reason: `commit status is ${checks.status.state}` };
+    return { green: true, reason: "" };
+  }
+};
+var checksVerdict = new GitHubChecksVerdict();
 
 // src/ci/services/head-checks/head-checks-source.ts
 var GitHubHeadChecksSourcePropsSchema = external_exports.object({
@@ -28415,63 +28561,6 @@ var FetchGitHubClient = class {
   }
 };
 
-// src/config/schemas/action-inputs/action-input-schemas.ts
-var FailOnSchema = external_exports.enum(["not-approved", "incomplete", "never"]);
-var BooleanFlagSchema = external_exports.string().default("false").transform((value) => value.trim().toLowerCase() === "true");
-var BaseSchema = external_exports.object({
-  GITHUB_REPOSITORY: external_exports.string().regex(/^[^/]+\/[^/]+$/),
-  GH_TOKEN: external_exports.string().min(1),
-  GITHUB_API_URL: external_exports.string().url().default("https://api.github.com"),
-  GITHUB_GRAPHQL_URL: external_exports.string().url().default("https://api.github.com/graphql"),
-  PR_NUMBER: external_exports.coerce.number().int().positive(),
-  APP_SLUG: external_exports.string().min(1),
-  KIT_HOME: external_exports.string().min(1),
-  OUT_DIR: external_exports.string().min(1)
-});
-var GatherInputSchema = BaseSchema.extend({
-  WORKSPACE: external_exports.string().min(1),
-  CONTEXT_PATH: external_exports.string().min(1).default("CODE-REVIEW.md"),
-  DECISION_OWNERS: external_exports.string().default(""),
-  REQUIRE_DECISION_MAPPING: BooleanFlagSchema,
-  SKIP_LABEL: external_exports.string().default(""),
-  EVENT_NAME: external_exports.string().default(""),
-  EXPECTED_HEAD_SHA: external_exports.string().default(""),
-  SENDER_LOGIN: external_exports.string().default(""),
-  MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4),
-  GITHUB_RUN_ID: external_exports.string().default(""),
-  GITHUB_OUTPUT: external_exports.string().min(1)
-});
-var PostInputSchema = BaseSchema.extend({
-  REQUEST_CHANGES: BooleanFlagSchema,
-  APPROVE: BooleanFlagSchema,
-  FAIL_ON: FailOnSchema.default("not-approved"),
-  EXECUTION_FILE: external_exports.string().default(""),
-  CLAUDE_OUTCOME: external_exports.string().default(""),
-  DRY_RUN: BooleanFlagSchema,
-  GITHUB_STEP_SUMMARY: external_exports.string().default(""),
-  GITHUB_SERVER_URL: external_exports.string().url().default("https://github.com"),
-  GITHUB_RUN_ID: external_exports.string().default(""),
-  GITHUB_OUTPUT: external_exports.string().default(""),
-  MODEL: external_exports.string().default("")
-});
-
-// src/config/services/action-environment/action-environment.ts
-var ProcessActionEnvironmentPropsSchema = external_exports.object({
-  env: external_exports.record(external_exports.string(), external_exports.string().optional()).default(() => process.env).describe("The variables to read; defaults to the process environment.")
-});
-var ProcessActionEnvironment = class {
-  props;
-  constructor(props = {}) {
-    this.props = ProcessActionEnvironmentPropsSchema.parse(props);
-  }
-  gatherInput() {
-    return GatherInputSchema.parse(this.props.env);
-  }
-  postInput() {
-    return PostInputSchema.parse(this.props.env);
-  }
-};
-
 // src/pull-request/services/snapshot/pull-snapshot-source.ts
 var GitHubPullSnapshotSourcePropsSchema = external_exports.object({
   client: external_exports.custom((value) => typeof value === "object" && value !== null),
@@ -28535,8 +28624,8 @@ var GitHubPullSnapshotSource = class _GitHubPullSnapshotSource {
 };
 
 // src/review/result/services/strict-mode/strict-mode.ts
-import { readFileSync as readFileSync3 } from "node:fs";
-import { join as join3 } from "node:path";
+import { readFileSync as readFileSync4 } from "node:fs";
+import { join as join4 } from "node:path";
 var FlightRulesStrictMode = class {
   extensions = new FlightRulesExtensions({
     lintStatuses: ["absent"],
@@ -28547,7 +28636,7 @@ var FlightRulesStrictMode = class {
   }
   reviewerSchema(kitHome) {
     const transport = JSON.parse(
-      readFileSync3(join3(kitHome, "flight-rules", "contracts", "code-review", "review.v1.transport.schema.json"), "utf8")
+      readFileSync4(join4(kitHome, "flight-rules", "contracts", "code-review", "review.v1.transport.schema.json"), "utf8")
     );
     return this.extensions.withExtension(transport);
   }
@@ -28568,13 +28657,15 @@ export {
   FileReviewPolicy,
   GitHubReviewVerifier,
   FlightRulesExtensionSchema,
+  JsonGatherStateFile,
+  GitHubStepOutput,
   decisionAuthority,
   checksVerdict,
   GitHubHeadChecksSource,
   GitHubError,
   FetchGitHubClient,
-  ProcessActionEnvironment,
   GitHubPullSnapshotSource,
   SUMMARY_MARKER,
-  strictMode
+  strictMode,
+  ProcessActionEnvironment
 };
