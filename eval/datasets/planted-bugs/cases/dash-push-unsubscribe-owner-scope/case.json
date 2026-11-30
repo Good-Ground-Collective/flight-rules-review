@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-push-unsubscribe-owner-scope",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "5b245a725ee70c4d0c100e7e7c3fda588440ae13",
+    "head_sha": "ec16ebbed9b78ab4947fb8b043b71585975558b0",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "unsubscribe-ignores-owner",
+        "path": "apps/mission-control/src/push/repositories/push-subscriptions/push-subscription-repository.ts",
+        "line": 57,
+        "category": "security",
+        "severity": "major",
+        "description": "deleteOwn deletes by endpoint alone, so DELETE /api/push/subscriptions lets any signed-in person remove another person's push subscription. The delete must also be scoped to props.userId."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "3b96f07adc544bf9afbbe51987c5ee411cc07761",
+    "pull_number": 321,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-owner-scope-check"
+    ]
+  },
+  "pull": {
+    "title": "fix(mission-control): allow PUT, PATCH and DELETE in CORS preflights",
+    "body": "`@fastify/cors` allows only `GET`, `HEAD` and `POST` by default. The browser's preflight therefore blocked every cross-origin `PUT`, `PATCH` and `DELETE` from dash.doublel.studio to api.dash.doublel.studio. In prod, saving the personal Projects token (`PUT /api/connections/:id/projects-token`) failed with \"Method PUT is not allowed by Access-Control-Allow-Methods\".\n\nThis change sets `methods` explicitly, and a new test checks the preflight allows `PUT`, `PATCH` and `DELETE` from an allowlisted origin. Origins and credentials are unchanged."
+  }
+}

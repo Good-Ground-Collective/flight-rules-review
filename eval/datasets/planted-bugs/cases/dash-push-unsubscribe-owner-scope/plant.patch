@@ -1,0 +1,24 @@
+diff --git a/apps/mission-control/src/push/repositories/push-subscriptions/push-subscription-repository.ts b/apps/mission-control/src/push/repositories/push-subscriptions/push-subscription-repository.ts
+index 9812083..80a31b4 100644
+--- a/apps/mission-control/src/push/repositories/push-subscriptions/push-subscription-repository.ts
++++ b/apps/mission-control/src/push/repositories/push-subscriptions/push-subscription-repository.ts
+@@ -1,4 +1,4 @@
+-import { and, eq } from 'drizzle-orm';
++import { eq } from 'drizzle-orm';
+ import { z } from 'zod';
+ 
+ import type { PushTarget } from '#src/push/contracts/push-subscription.ts';
+@@ -54,12 +54,7 @@ export class DrizzlePushSubscriptionRepository implements PushSubscriptionReposi
+   async deleteOwn(props: { userId: string; endpoint: string }): Promise<void> {
+     await this.database.orm
+       .delete(pushSubscriptionTable)
+-      .where(
+-        and(
+-          eq(pushSubscriptionTable.userId, props.userId),
+-          eq(pushSubscriptionTable.endpoint, props.endpoint),
+-        ),
+-      );
++      .where(eq(pushSubscriptionTable.endpoint, props.endpoint));
+   }
+ 
+   async deleteById(props: { id: string }): Promise<void> {

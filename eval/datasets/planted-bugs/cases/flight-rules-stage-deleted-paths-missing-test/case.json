@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "flight-rules-stage-deleted-paths-missing-test",
+    "repo": "Good-Ground-Collective/flight-rules",
+    "base_sha": "9f81ea4661bfb5844c0f89e85def1d2de26aa0be",
+    "head_sha": "1ae5e1e1764dcc405bfa4f1810fa988380e657c0",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "stage-behaviour-untested",
+        "path": "src/git/git-executor/git-executor.ts",
+        "line": 121,
+        "category": "testing",
+        "severity": "major",
+        "description": "NodeGitExecutor.stage gained two behaviours with no test: it skips a path that only HEAD still has because git rm already staged the deletion, and it throws for a path found in HEAD, the index and the working tree nowhere. The pull request says both are tested against a real repository, but no test covers either."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "f0dd6daa287db2bfc4a0b56b6fb5442da6efed84",
+    "pull_number": 383,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-test"
+    ]
+  },
+  "pull": {
+    "title": "fix(382): commit paths already deleted with git rm",
+    "body": "Closes #382.\n\n`flight-rules git commit --file <path>` failed when `<path>` had been removed with `git rm`. `GitExecutor.stage()` passed every `--file` to `git add`, which rejects a path that is in neither the working tree nor the index.\n\n`stage()` now looks up each path before adding it:\n\n- In the index or working tree (`git ls-files --cached --others`): staged with `git add` as before. This covers edits, new files, and deletions made with plain `rm`.\n- Only in HEAD (`git ls-tree -r HEAD`): a deletion `git rm` already staged, so it is skipped. `git commit --only -- <paths>` still includes it.\n- Nowhere: throws `cannot stage <path>: it matches nothing in HEAD, the index or the working tree`.\n\nBoth `git commit --file` and `git commit --amend --force --file` go through `stage()`, so both are fixed.\n\n## Testing\n\nNew tests run against a real repository:\n\n- One commit with a modified file, a new file, a file deleted with `rm`, a file and a directory deleted with `git rm`, and an unrelated staged file. The commit contains exactly the named paths, and the unrelated file stays staged.\n- A path that matches nothing fails with the new error.\n\nBoth tests fail on `main` and pass with the fix. The full suite (2210 tests), typecheck and eslint pass."
+  }
+}

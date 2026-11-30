@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-briefing-input-bytes-unsafe-migration",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "0e308e9cb3c28f84347a999c24688a826bff4d48",
+    "head_sha": "9c228a9da116be8fbe0fc2c2eb8271ceba20176c",
+    "dataset": "planted-bugs-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "not-null-column-without-default",
+        "path": "apps/mission-control/drizzle/0029_briefing_input_bytes.sql",
+        "line": 1,
+        "category": "data",
+        "severity": "major",
+        "description": "The migration adds input_bytes as NOT NULL with no SQL default to the populated briefing table, so it fails on existing rows. The table's $defaultFn only runs in application code and is not part of the generated SQL; the column needs a DEFAULT (or must be added nullable, backfilled, then constrained)."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "4fb5645335d902c3c62a515e13775694f2ad05e7",
+    "pull_number": 283,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "unsafe-migration"
+    ]
+  },
+  "pull": {
+    "title": "fix(mission-control): fail empty briefings and price bytes",
+    "body": "## What Was Changed\n\n- The OpenAI briefing writer fails a wholly empty answer (opening, every action and closing empty or whitespace after ref linking) as `unreadable`, keeping its tokens and cost. A draft with text but no opening still fails as `noOpening`.\n- The pre-call budget check (`worstCaseCostMicroUsd`) counts UTF-8 bytes at three per token and adds the output schema sent with the request. A test snapshot of repeated CJK titles now prices above the old character-count figure.\n- A web test pins model-written segment text that contains a bare URL or a markdown link. Home keeps it as literal text with a null href.\n- `compositionFromTextSchema` moves to `contracts/briefing-composition.ts`, next to the composition schema. The fake OpenAI request body uses camelCase (`maxOutputTokens`).\n\n## Why Was It Changed\n\nThis PR closes the loose ends that the #172 review found in the OpenAI briefing writer.\n\nAn empty briefing should fail rather than show up on Home as a blank card. The ticket describes an empty answer being stored as a success. Since #252, main already fails it, but as `noOpening` (main `briefing-writer.ts:93`), and that reason retries once (`briefing-write-attempt.ts:153`) before being recorded as `unreadable` (`briefing-write-attempt.ts:143`). The retry spends a second model call on an answer that contained nothing. This PR checks for a wholly empty answer first and records it as `unreadable` with its spend, without a retry. A draft with text elsewhere but no opening keeps the `noOpening` path and its retry.\n\n```diff\n  linked = BriefingLengthTrim.of(BriefingRefLinks.attach(...))\n+ if hasNothingReadable(linked): fail('unreadable')\n  if linked.opening has no segments: fail('noOpening')\n```\n\nThe budget check runs before each call to stop an over-budget request. It used to count UTF-16 characters at three per token and leave out the output schema. That estimate runs low for snapshots full of CJK text or emoji, so a request could pass the check while costing more than the estimate. Counting UTF-8 bytes and including the schema moves the estimate toward the real request size.\n\nModel-written text can include a bare URL or a markdown link. Home already shows it as plain text, but no test held that behavior. The test added here fails if a later change starts turning that text into links.\n\nThe parser move and the camelCase fake are tidy-ups only. The briefing suite passes without changes to its assertions.\n\nOut of scope: finding 6 (spend on timeout) was fixed in #184."
+  }
+}

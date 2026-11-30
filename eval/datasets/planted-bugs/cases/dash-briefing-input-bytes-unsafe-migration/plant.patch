@@ -1,0 +1,41 @@
+diff --git a/apps/mission-control/drizzle/0029_briefing_input_bytes.sql b/apps/mission-control/drizzle/0029_briefing_input_bytes.sql
+new file mode 100644
+index 0000000..f924911
+--- /dev/null
++++ b/apps/mission-control/drizzle/0029_briefing_input_bytes.sql
+@@ -0,0 +1 @@
++ALTER TABLE "briefing" ADD COLUMN "input_bytes" integer NOT NULL;
+\ No newline at end of file
+diff --git a/apps/mission-control/drizzle/meta/_journal.json b/apps/mission-control/drizzle/meta/_journal.json
+index 060b00e..c3d2825 100644
+--- a/apps/mission-control/drizzle/meta/_journal.json
++++ b/apps/mission-control/drizzle/meta/_journal.json
+@@ -204,6 +204,13 @@
+       "when": 1795921698854,
+       "tag": "0028_release_created_at",
+       "breakpoints": true
++    },
++    {
++      "idx": 29,
++      "version": "7",
++      "when": 1795990000000,
++      "tag": "0029_briefing_input_bytes",
++      "breakpoints": true
+     }
+   ]
+ }
+\ No newline at end of file
+diff --git a/apps/mission-control/src/briefing/repositories/briefings/briefings-table.ts b/apps/mission-control/src/briefing/repositories/briefings/briefings-table.ts
+index ee31d57..32992c9 100644
+--- a/apps/mission-control/src/briefing/repositories/briefings/briefings-table.ts
++++ b/apps/mission-control/src/briefing/repositories/briefings/briefings-table.ts
+@@ -47,6 +47,9 @@ export const briefingTable = pgTable(
+     cachedInputTokens: integer('cached_input_tokens').notNull().default(0),
+     outputTokens: integer('output_tokens').notNull().default(0),
+     reasoningTokens: integer('reasoning_tokens').notNull().default(0),
++    inputBytes: integer('input_bytes')
++      .notNull()
++      .$defaultFn(() => 0),
+     costMicroUsd: bigint('cost_micro_usd', { mode: 'number' })
+       .notNull()
+       .default(0),
