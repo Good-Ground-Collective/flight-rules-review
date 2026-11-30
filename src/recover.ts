@@ -1,6 +1,6 @@
 import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
 import type { FindingRecord, ReviewState } from "@good-ground-collective/flight-rules/review";
-import type { PullSnapshot } from "./pull-request.js";
+import type { PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
 
 export const SUMMARY_MARKER = "<!-- flight-rules-review:summary -->";
 

@@ -7,7 +7,9 @@ import { checksFile, GitHubHeadChecks, type HeadChecks } from "./checks.js";
 import { FetchGitHubClient } from "#src/github/services/client/client.js";
 import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { decisionOwnerParser } from "#src/config/services/decision-owners/decision-owner-parser.js";
-import { isHuman, loadSnapshot, type GitHubUser, type PullSnapshot } from "./pull-request.js";
+import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
+import type { GitHubUser, PullSnapshot } from "#src/pull-request/models/wire/pull-request-wire.js";
+import { userKind } from "#src/pull-request/services/user-kind/user-kind.js";
 import { recoverState, type RecoveredState } from "./recover.js";
 import { quotableJson, reviewerSchema } from "./strict.js";
 
@@ -73,7 +75,7 @@ async function main(): Promise<void> {
   }
 
   const bot = await client.get<GitHubUser>(`/users/${encodeURIComponent(`${input.APP_SLUG}[bot]`)}`);
-  const snapshot = await loadSnapshot(client, repo, input.PR_NUMBER);
+  const snapshot = await new GitHubPullSnapshotSource({ client, repo }).snapshot(input.PR_NUMBER);
   const pull = snapshot.pull;
   const headSha = pull.head.sha;
   const policy: AuthorityPolicy = {
@@ -191,7 +193,7 @@ async function main(): Promise<void> {
   const authority = await commenterAuthority(client, repo, policy, pull.user.id, users);
   const who = new Map(authority.map((entry) => [entry.id, entry]));
   const person = (user: GitHubUser | null) =>
-    user === null ? null : (who.get(user.id) ?? { login: user.login, id: user.id, human: isHuman(user), decides: false, basis: "unknown" });
+    user === null ? null : (who.get(user.id) ?? { login: user.login, id: user.id, human: userKind.isHuman(user), decides: false, basis: "unknown" });
 
   const lastSha = recovered.state?.sha;
   let commitsSince: unknown = "first review of this PR";

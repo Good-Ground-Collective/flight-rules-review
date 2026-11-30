@@ -3,17 +3,16 @@ import {
   FetchGitHubClient,
   FileReviewPolicy,
   GitHubHeadChecks,
+  GitHubPullSnapshotSource,
   ProcessActionEnvironment,
   checksFile,
   commenterAuthority,
   describePolicy,
   external_exports,
-  isHuman,
-  loadSnapshot,
   quotableJson,
   recoverState,
   reviewerSchema
-} from "./chunks/chunk-J6CJFUBA.mjs";
+} from "./chunks/chunk-AOKGS2CL.mjs";
 
 // src/gather.ts
 import { execFileSync } from "node:child_process";
@@ -32,6 +31,14 @@ var TextDecisionOwnerParser = class {
   }
 };
 var decisionOwnerParser = new TextDecisionOwnerParser();
+
+// src/pull-request/services/user-kind/user-kind.ts
+var GitHubUserKind = class {
+  isHuman(user) {
+    return user !== null && user.type === "User";
+  }
+};
+var userKind = new GitHubUserKind();
 
 // src/gather.ts
 function output(file, name, value) {
@@ -77,7 +84,7 @@ async function main() {
       throw new Error(`@${input.SENDER_LOGIN} lacks write access (${permission}); refusing a manual review`);
   }
   const bot = await client.get(`/users/${encodeURIComponent(`${input.APP_SLUG}[bot]`)}`);
-  const snapshot = await loadSnapshot(client, repo, input.PR_NUMBER);
+  const snapshot = await new GitHubPullSnapshotSource({ client, repo }).snapshot(input.PR_NUMBER);
   const pull = snapshot.pull;
   const headSha = pull.head.sha;
   const policy = {
@@ -189,7 +196,7 @@ ${source.contents}`)
   ].filter((user) => user !== null);
   const authority = await commenterAuthority(client, repo, policy, pull.user.id, users);
   const who = new Map(authority.map((entry) => [entry.id, entry]));
-  const person = (user) => user === null ? null : who.get(user.id) ?? { login: user.login, id: user.id, human: isHuman(user), decides: false, basis: "unknown" };
+  const person = (user) => user === null ? null : who.get(user.id) ?? { login: user.login, id: user.id, human: userKind.isHuman(user), decides: false, basis: "unknown" };
   const lastSha = recovered.state?.sha;
   let commitsSince = "first review of this PR";
   if (lastSha !== void 0 && lastSha !== headSha) {
