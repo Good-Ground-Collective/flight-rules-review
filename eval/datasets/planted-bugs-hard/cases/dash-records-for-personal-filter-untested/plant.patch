@@ -1,0 +1,23 @@
+diff --git a/apps/mission-control/src/objectives/repositories/objective-records/__tests__/objective-record-reader.test.ts b/apps/mission-control/src/objectives/repositories/objective-records/__tests__/objective-record-reader.test.ts
+index 869dd6d2..15b72d3f 100644
+--- a/apps/mission-control/src/objectives/repositories/objective-records/__tests__/objective-record-reader.test.ts
++++ b/apps/mission-control/src/objectives/repositories/objective-records/__tests__/objective-record-reader.test.ts
+@@ -107,18 +107,5 @@ describe.skipIf(databaseUrl === null)(
+       ]);
+       expect(asked).toEqual([]);
+     });
+-
+-    it('lists no objectives for a personal account, even with an error stored', async () => {
+-      const database = ObjectiveRecordsDatabase.required(store);
+-      const { reader, writer } = database;
+-      await database.addPersonalConnection();
+-      await writer.recordFailure({
+-        connectionId: personalId,
+-        error: 'Dash reads initiatives from an organisation’s tracker.',
+-        attemptedAt: fixedNow,
+-      });
+-
+-      expect(await reader.recordsFor({ connectedBy: adaId })).toEqual([]);
+-    });
+   },
+ );

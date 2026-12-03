@@ -1,0 +1,36 @@
+{
+  "eval": {
+    "id": "dash-replaced-rows-skips-created-at",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "44c8b74fa0fb703ddd13a06464c23ba5061f858b",
+    "head_sha": "9cafc017822d02adc339a326564ec0c9b3ec6e62",
+    "dataset": "planted-bugs-hard-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "upsert-never-refreshes-created-at",
+        "path": "apps/mission-control/src/platform/services/replaced-rows/replaced-rows.ts",
+        "line": 56,
+        "category": "data",
+        "severity": "major",
+        "description": "ReplacedRows.excluded now leaves out any column named createdAt, so the upsert no longer overwrites it on conflict. The PR adds github_pull_request.created_at, backfills existing rows from updated_at in migration 0019, and says the next reconcile replaces that temporary value with GitHub's real createdAt. github-record-writer.ts upserts pull requests through ReplacedRows.upsert, so every existing row keeps the backfilled updated_at as its createdAt, and the oldest-first sort of review requests that the feed field exists for is wrong. The upsert should again overwrite every non-key column."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "3bc1ef36a5abf2877296bf5b0bcc0f5e6b37db02",
+    "pull_number": 232,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "cross-file",
+      "incorrect-upsert-columns"
+    ]
+  },
+  "pull": {
+    "title": "feat(mission-control): add PR created time and merge state to feed",
+    "body": "## What Was Changed\n\n- The reconcile's `pullRequestFields` GraphQL fragment fetches `createdAt` and `mergeStateStatus` for every PR. The response schema lowercases the merge state into one of eight values, or null.\n- Migration 0019 adds `created_at` (timestamptz, not null) and a nullable `merge_state_status` column to `github_pull_request`. Existing rows get `created_at` backfilled from `updated_at`.\n- Each PR in `GET /integrations/github/feed` carries `createdAt` and a nullable `mergeState`. The web contract, the e2e stub feed and the sample-feed fixture match the change. No UI change.\n\n## Why Was It Changed\n\nThe GitHub page needs two views that depend on data Mission Control doesn't store:\n\n- Review requests sorted oldest first, which needs each PR's creation time.\n- My PRs grouped by what each PR needs, including \"ready to merge\", which needs GitHub's merge state.\n\nBefore this PR the reconcile store fetched neither field. The page couldn't sort by age or tell a mergeable PR from a blocked one. This PR adds both fields to the feed so a later web ticket can build the views. Sorting and grouping happen in that web ticket, not here.\n\nEach field follows the same data path from GitHub to the web contract:\n\n```mermaid\nflowchart LR\n  A[GraphQL pullRequestFields] --> B[Zod node schema]\n  B --> C[Activity, integrations/core]\n  C --> D[records]\n  D --> E[github_pull_request table]\n  E --> F[feed assembly]\n  F --> G[GET /integrations/github/feed]\n  G --> H[web github-feed-contracts.ts]\n```\n\nDecisions from the ticket:\n\n- \"Ready to merge\" means `mergeState` is `clean`.\n- The feed exposes GitHub's value as-is, lowercased. The web app derives the groups from it.\n- Review requests sort by the PR's `createdAt`.\n\nThe migration backfills `created_at` from `updated_at` for existing rows. That value is temporary: the reconcile upserts every non-key column from the fresh read, so the next reconcile replaces it with GitHub's real `createdAt`.\n\nFor reviewers: ticket #224 also adds a Drizzle migration. Whichever PR merges second renumbers its migration. Most of the ~3,800 added lines are the generated `drizzle/meta/0019_snapshot.json`.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: data-contract change with no UI consequence in this ticket.\n\nVerifier evidence (every criterion passed):\n\n- The GraphQL fragment selects `createdAt` and `mergeStateStatus`. The response schema parses the merge state as a nullable enum, lowercased. The `integrations/github` suite passes 109 tests.\n- Migration 0019 creates `created_at` as timestamptz not null, with a backfill, and `merge_state_status` as nullable text. `drizzle-kit check` reports \"Everything's fine\".\n- Feed PR entries carry `createdAt` and a nullable `mergeState`. The value is one of `clean`, `blocked`, `behind`, `unstable`, `dirty`, `draft`, `has_hooks` or `unknown`. The mission-control suite passes 730 tests against Postgres, including the feed-routes and activity-records tests.\n- The web contract accepts `createdAt` (via `z.coerce.date()`) and a nullable `mergeState`. The e2e stub feed includes both fields.\n- The web suite passes 502 tests, including briefing and Home.\n- The Playwright e2e suite was not run locally. CI runs it.\n\n</details>\n\n## Ticket Link\n\n- [223](https://github.com/Good-Ground-Collective/dash/issues/223)\n"
+  }
+}

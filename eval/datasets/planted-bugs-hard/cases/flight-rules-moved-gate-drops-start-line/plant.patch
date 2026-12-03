@@ -1,0 +1,13 @@
+diff --git a/src/code-review/late-finding-gate.ts b/src/code-review/late-finding-gate.ts
+index 4918f40..5f4ae42 100644
+--- a/src/code-review/late-finding-gate.ts
++++ b/src/code-review/late-finding-gate.ts
+@@ -26,7 +26,7 @@ export class LateFindingGate {
+     if (options.changes === undefined || parsed.line <= 0) {
+       return "post";
+     }
+-    if (options.changes.touches(parsed.path, parsed.line, parsed.start_line)) {
++    if (options.changes.touches(parsed.path, parsed.line)) {
+       return "post";
+     }
+     if (

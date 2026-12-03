@@ -1,0 +1,28 @@
+diff --git a/apps/mission-control/src/github-feed/repositories/sync-requests/__tests__/sync-request-repository.test.ts b/apps/mission-control/src/github-feed/repositories/sync-requests/__tests__/sync-request-repository.test.ts
+index 03e5780b..0851280c 100644
+--- a/apps/mission-control/src/github-feed/repositories/sync-requests/__tests__/sync-request-repository.test.ts
++++ b/apps/mission-control/src/github-feed/repositories/sync-requests/__tests__/sync-request-repository.test.ts
+@@ -129,23 +129,6 @@ describe.skipIf(databaseUrl === null)(
+       ).resolves.toEqual([ownedId]);
+     });
+ 
+-    it('lists a connection only when the change came after its last stored read', async () => {
+-      await Stored.requests().request({
+-        connectionId: ownedId,
+-        requestedAt: fixedNow,
+-      });
+-      await Stored.storeReadAt(earlier);
+-      await expect(
+-        Stored.requests().connectionIdsAwaitingRead(),
+-      ).resolves.toEqual([ownedId]);
+-
+-      await Stored.storeReadAt(fixedNow);
+-
+-      await expect(
+-        Stored.requests().connectionIdsAwaitingRead(),
+-      ).resolves.toEqual([]);
+-    });
+-
+     it('lists no connection nothing was reported for', async () => {
+       await Stored.storeReadAt(earlier);
+ 

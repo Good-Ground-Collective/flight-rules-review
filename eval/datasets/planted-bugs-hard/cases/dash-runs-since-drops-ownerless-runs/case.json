@@ -1,0 +1,36 @@
+{
+  "eval": {
+    "id": "dash-runs-since-drops-ownerless-runs",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "a090764d5a0c2bcb14fc8d15d1751a175eb6eb8e",
+    "head_sha": "7a7c744a3cfb938692c9fd09ad77595fc4ad1dd3",
+    "dataset": "planted-bugs-hard-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "runs-since-excludes-null-owner",
+        "path": "apps/mission-control/src/briefing/repositories/briefings/briefing-repository.ts",
+        "line": 145,
+        "category": "correctness",
+        "severity": "major",
+        "description": "runsSince now requires briefingTable.userId to be non-null. Migration 0021 and briefings-table.ts make briefing.user_id nullable with ON DELETE SET NULL so that a deleted person's runs stay and keep counting toward the month, and spentSince in the same repository still counts them. runsSince is read beside spentSince in briefing-routes.ts for the same month window, so after a user is deleted the run count drops their runs while the spend keeps them and the two figures disagree. runsSince should count ownerless runs like spentSince does."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "7772a272a543d7877b3f17da20ad2e8381afff70",
+    "pull_number": 247,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "cross-file",
+      "inconsistent-filter"
+    ]
+  },
+  "pull": {
+    "title": "fix(mission-control): keep briefing spend across user deletes",
+    "body": "## What Was Changed\n\n- Migration 0021 makes `briefing.user_id` nullable with `ON DELETE SET NULL`, and `briefingTable` matches. A deleted user's runs stay, without an owner, and still count toward the month's spend.\n- `BudgetMonth.of` starts the month at the first real instant of the 1st when daylight saving skips local midnight. For America/Asuncion in October 2023, `startsAt` moves from 03:00Z to 04:00Z.\n- `BudgetMonth.of` falls back to `IanaTimeZones.FALLBACK` when `Intl` rejects a stored time zone, instead of throwing. One catch covers the briefings endpoint, retention and the budget gate.\n- Test support deletes briefing rows before users on reset, because the delete no longer cascades. The in-memory store accepts a null `userId`.\n\n## Why Was It Changed\n\nThe budget gate from #158 reads the month's spend. Briefing storage from #175 had three faults that could bend that number or take the briefings page down:\n\n- Deleting a user deleted their runs, which lowered the month's spend and let the gate allow more than the budget.\n- In a zone where daylight saving skips midnight on the 1st, the month started an hour early.\n- If `Intl` stopped recognising a stored time zone, after an ICU upgrade for example, `GET /briefings` returned 500 and the daily retention job failed.\n\nSeth chose `ON DELETE SET NULL`. A deleted user's runs stay as anonymous spend. They no longer appear in any user's history, and retention still deletes them once they pass the cutoff.\n\nThe long-term direction from Seth is to soft-delete users so they keep their identity. Dash is an internal app with no GDPR constraint, so nothing requires erasing who ran what. Soft delete is not part of this PR.\n\nOne known gap is left alone on purpose. The budget month follows the owner's time zone, and the owner is the oldest remaining user. When the owner is deleted, the month switches to the next user's zone. Soft delete keeps the owner's row, which fixes this, so this PR doesn't change it.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: storage and date-math change with no UI change.\n\nVerifier results, all passing:\n\n- **Migration.** 0021 drops the foreign key, drops `NOT NULL` on `user_id`, and re-adds the foreign key with `ON DELETE SET NULL`. `briefingTable` matches, and `drizzle-kit check` is clean.\n- **Spend survives a delete.** \"keeps their runs without an owner and the month's spend unchanged\": `spentSince` returns the same total before and after deleting the user. The stored `user_id` values are `[null, adaId]`. This ran against real Postgres 18.\n- **Runs without an owner stay hidden and still expire.** \"never shows an ownerless run to anyone, and retention still deletes it\": `history` is `[]`, `latestRun` and `latestSucceeded` are null, and `deleteStartedBefore` returns 1. The retention test \"deletes runs whose person was removed once they pass the cutoff\" passes.\n- **Month start when daylight saving skips midnight.** `BudgetMonth.of` for `America/Asuncion` with `now` 2023-10-15T12:00Z gives `startsAt` 2023-10-01T04:00:00Z, where it gave 03:00Z before. The existing cases, including the case where the offset changes during the month, still pass.\n- **Unknown zone.** `'Not/AZone'` gives the same window as `IanaTimeZones.FALLBACK`. `GET /briefings` returns 200 when the owner's zone is `'Not/AZone'`, and retention prunes using the fallback zone.\n\nThe mission-control suite passes all 776 tests, and `tsc` and `eslint` are clean.\n\n</details>\n\n## Ticket Link\n\n- [177](https://github.com/Good-Ground-Collective/dash/issues/177)\n"
+  }
+}

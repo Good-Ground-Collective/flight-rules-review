@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-awaiting-read-comparison-untested",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "104c4ac4122e46b7d459110b151a522d152dbc1c",
+    "head_sha": "2b049113a8fe8f2da98c677a9091b8502c33684b",
+    "dataset": "planted-bugs-hard-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "stored-read-versus-request-untested",
+        "path": "apps/mission-control/src/github-feed/repositories/sync-requests/__tests__/sync-request-repository.test.ts",
+        "line": 119,
+        "category": "testing",
+        "severity": "major",
+        "description": "The PR says the Postgres repository tests check four cases, including that a read older than its request is listed and a read at or after its request is not. The test that stored a read before and then at the request time is gone, so only the never-read and the no-request cases remain. The startup integration tests run on the in-memory sync-request repository, so nothing exercises the real gt(requestedAt, lastSyncedAt) comparison in connectionIdsAwaitingRead(). A flipped or inclusive comparison would re-read every connection on each deploy, or skip a stale one. A test that stores a read before the request and then one at the request time should be restored."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "d73456adf851cdafa9031dfbc5cb2bff1f5ee0a9",
+    "pull_number": 439,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-test"
+    ]
+  },
+  "pull": {
+    "title": "fix(mission-control): re-read pending GitHub connections after deploy",
+    "body": "## What Was Changed\n\n- At startup, the container holding the latest DBOS application version enqueues a read, with no delay, for each GitHub connection whose sync request is newer than its last stored read.\n- Startup reads use the dedup ID of the new version, so a read the old version still holds does not block them. The rate-limit pause still applies.\n- Adds `connectionIdsAwaitingRead` to the sync-request repository. It lists connections that were never read, or that have a request newer than their last stored read.\n- Adds three integration tests on `StaleDeployHarness` and repository tests on real Postgres. `DbosStrandedWorkflowRecovery` and `main.ts` are unchanged, and there is no migration.\n\n## Why Was It Changed\n\nCloses #432.\n\nEvery feat or fix merge to `main` deploys Dash. Sometimes the deploy lands while a GitHub feed read of a connection is queued, delayed or running. The read that would store the merge then belongs to the old version, and Dash shows the merge several minutes late, or up to 15 minutes late. This was the second contributing cause of #431.\n\nThe old version leaves a read pending in two ways:\n\n- A read that was queued or delayed runs again only after `DbosStrandedWorkflowRecovery` opens its 5-minute gate, or at the 15-minute recovery tick.\n- A follow-up read (`githubReconcileFollowUp`) runs on no queue, so recovery never moves it. A change reported just before the deploy waits for the 15-minute scheduled read.\n\nWith this PR, the version that takes over reads those connections when it starts. In tests, a stranded delayed read and a stranded follow-up each get exactly one read within 15 s, without waiting for the recovery gate or the schedule. A connection with no pending sync request gets no read.\n\nTwo behaviours to check when reviewing:\n\n- Startup reads have no delay. The 60 s gap between reads is measured from a read start, and the earlier read belonged to the old version.\n- A connection whose reads keep failing is read again once per startup.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: backend workflow change with no UI surface of its own.\n\nWhat the change adds to startup, in `github-reconcile-workflows.ts`:\n\n```diff\n activate()\n+└─ readConnectionsAwaitingRead()\n+   ├─ DBOS.getLatestApplicationVersion()   returns unless this container holds it\n+   └─ syncConnection({ connectionId })      for each id from connectionIdsAwaitingRead()\n```\n\nVerifier results by acceptance criterion:\n\n- AC1 pass. `launch()` claims the latest version before `module.activate()`, so the version check passes in the container that takes over. A stranded delayed read and a stranded follow-up each see exactly one read within 15 s.\n- AC2 pass. Repository tests on real Postgres check four cases. A request with no read is listed. A read older than its request is listed. A read at or after its request is not listed. A read with no request is not listed. An integration test shows a quiet connection gets 0 reads.\n- AC3 pass. The tests are in the `describe` block `GithubReconcileWorkflows at startup after a deploy` on `StaleDeployHarness`.\n\nThe full mission-control suite passes (219 files, 1738 tests). Lint, typecheck and `format:check` are clean.\n\n</details>\n\n## Ticket Link\n\n- [432](https://github.com/Good-Ground-Collective/dash/issues/432)\n"
+  }
+}

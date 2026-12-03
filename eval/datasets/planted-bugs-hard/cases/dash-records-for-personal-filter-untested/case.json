@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-records-for-personal-filter-untested",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "839de8438c2589a49bfcf13af1915b2415b5e41e",
+    "head_sha": "c523cf917ca08c5028aac896f3c5ed2de5461eba",
+    "dataset": "planted-bugs-hard-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "records-for-personal-account-untested",
+        "path": "apps/mission-control/src/objectives/repositories/objective-records/__tests__/objective-record-reader.test.ts",
+        "line": 89,
+        "category": "testing",
+        "severity": "major",
+        "description": "The PR says the reader tests cover personal connections being excluded from both syncTargets and recordsFor, including when an error is stored for the personal account. The personal-account describe block now only checks syncTargets. The test that stored a failure for a personal connection and expected recordsFor to return nothing is gone, so the accountKind filter that DrizzleObjectiveRecordReader.recordsFor applies in objective-record-reader.ts is not exercised by any test. That filter is what hides an old revision's stored personal-account error during a rolling deploy, so losing it would put the error back on Home. The recordsFor test should be restored."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "f1ac2a2fa9503f00cd445757904bf32721c6bd72",
+    "pull_number": 181,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-test"
+    ]
+  },
+  "pull": {
+    "title": "fix(objectives): skip personal accounts in objective reconcile",
+    "body": "Closes #126\n\nInitiatives live in organisation Projects, and GitHub doesn't let its app read Projects a personal account owns. Dash now stops treating personal accounts as an objectives source instead of trying, failing and showing the failure on Home.\n\n## What changed\n\n- **Reconcile skips personal accounts.** `DrizzleObjectiveRecordReader.syncTargets` only returns organisation connections, so the scheduled run, the per-person run and webhook lookups never pick a personal account. Filtering in SQL rather than after the query keeps the per-run cap working: unread personal accounts sort first (`nulls first`) and would otherwise take the cap's slots.\n- **Listings skip them too.** `recordsFor` only returns organisation connections, so Home's Today's focus and the objectives routes never show a personal account's row, even if an old revision writes one during a rolling deploy.\n- **Retired message.** The `TrackerAccountUnsupportedError` wording in `TrackedObjectiveReconcile.describe` is gone, since reconcile can no longer reach it. The GitHub tracker still throws the error as a guard.\n- **Settings › Connections note.** Personal-account installs get one muted line: \"Initiatives come from organisation Projects. GitHub doesn't let apps read a personal account's Projects.\" The change is confined to `OwnedConnectionRows` and `GithubConnectionsPanel`, adding one field and one `{#if}`.\n\n## How stored errors are cleared\n\nA migration (`0014_personal_objectives_cleared.sql`) deletes the `objective_sync` row and any objective record rows for connections whose `account_kind` is `user`. I chose a migration over clearing on the next reconcile because reconcile no longer visits these connections, so a next-reconcile cleanup would need a separate pass just for this. The `recordsFor` filter also hides any such row, so production stops showing the error as soon as the deploy lands, whichever runs first.\n\n## Screenshots\n\nCaptured from a local build against the e2e Mission Control stub. The \"before\" Home shot adds the personal-account error to the stub's objectives response, as current production returns it. The \"after\" shot uses the unmodified stub, which matches what the fixed Mission Control returns.\n\n| | Before | After |\n| --- | --- | --- |\n| Home › Today's focus | ![before home](https://github.com/user-attachments/assets/9639446e-7283-4b23-8982-b0188bea5bf8) | ![after home](https://github.com/user-attachments/assets/46d4d68c-dd77-441a-9ad3-ec65785184c3) |\n| Settings › Connections | ![before connections](https://github.com/user-attachments/assets/b6cfd36c-1db4-47a6-be14-5b4a842f577b) | ![after connections](https://github.com/user-attachments/assets/3355a6ce-e1cd-4648-9648-f7792d87c0df) |\n\n## Tests\n\n- Mission Control: reader tests cover personal connections being excluded from `syncTargets` and from `recordsFor` when an error is stored. `objective-records-table.integration.test.ts` re-runs migration 0014 against stored rows and checks that the personal row is removed and the organisation row kept. The reconcile test for the old personal-account message is removed.\n- Web: `owned-connection-rows.test.ts` covers the note on a personal row and its absence on an organisation row. The `github-feed` e2e checks the note on Ada's row in Settings › Connections. The stub now lists Ada's personal install.\n- Ran: mission-control vitest (`--maxWorkers=1`, own Postgres 18 container), lint and typecheck; web lint, typecheck and unit tests; Playwright `connections`, `github-feed`, `home` and `objectives` projects with one worker; `pnpm format:check`.\n"
+  }
+}

@@ -1,0 +1,32 @@
+diff --git a/apps/web/src/lib/connections/__tests__/owned-connection-rows.test.ts b/apps/web/src/lib/connections/__tests__/owned-connection-rows.test.ts
+index de33522a..34b06dfe 100644
+--- a/apps/web/src/lib/connections/__tests__/owned-connection-rows.test.ts
++++ b/apps/web/src/lib/connections/__tests__/owned-connection-rows.test.ts
+@@ -100,27 +100,6 @@ describe('OwnedConnectionRows.rows notes', () => {
+   });
+ });
+ 
+-describe('OwnedConnectionRows.rows without an account list', () => {
+-  it('still notes a personal account while the list is loading or unavailable', () => {
+-    const rows = OwnedConnectionRows.rows({
+-      connections: [
+-        SampleFeed.connection({ id: 'a', accountLogin: 'acme-labs' }),
+-        SampleFeed.connection({
+-          id: 'p',
+-          accountLogin: 'ada',
+-          accountKind: 'user',
+-        }),
+-      ],
+-      accounts: [],
+-    });
+-
+-    expect(rows.map((row) => [row.login, row.note, row.manageUrl])).toEqual([
+-      ['acme-labs', null, null],
+-      ['ada', expect.stringContaining('personal account’s Projects'), null],
+-    ]);
+-  });
+-});
+-
+ describe('OwnedConnectionRows.addAccountHref', () => {
+   it('uses GitHub’s picker when known, else the Connect GitHub step', () => {
+     expect(OwnedConnectionRows.addAccountHref('https://github.com/pick')).toBe(

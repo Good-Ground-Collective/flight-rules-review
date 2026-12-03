@@ -1,0 +1,18 @@
+diff --git a/apps/mission-control/src/briefing/repositories/briefings/briefing-repository.ts b/apps/mission-control/src/briefing/repositories/briefings/briefing-repository.ts
+index de09f162..1b69b241 100644
+--- a/apps/mission-control/src/briefing/repositories/briefings/briefing-repository.ts
++++ b/apps/mission-control/src/briefing/repositories/briefings/briefing-repository.ts
+@@ -1,4 +1,4 @@
+-import { and, desc, eq, gte, lt, ne, sql } from 'drizzle-orm';
++import { and, desc, eq, gte, isNotNull, lt, ne, sql } from 'drizzle-orm';
+ import { z } from 'zod';
+ 
+ import type { BriefingCounts } from '#src/briefing/contracts/briefing-snapshot.ts';
+@@ -142,6 +142,7 @@ export class DrizzleBriefingRepository implements BriefingRepository {
+       .where(
+         and(
+           gte(briefingTable.startedAt, props.since),
++          isNotNull(briefingTable.userId),
+           ne(briefingTable.status, 'skipped_over_budget'),
+         ),
+       );
