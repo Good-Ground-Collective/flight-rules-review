@@ -1,12 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeGitHubApi } from "#src/action-steps/__tests__/fixtures/fake-github-api.js";
-import { ActionReviewContextGatherer } from "#src/action-steps/services/context-gathering/review-context-gatherer.js";
-import { actionEnvStub } from "#src/config/__tests__/fixtures/action-env-stub.js";
-import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
+import { GathererHarness } from "#src/action-steps/__tests__/fixtures/gatherer-harness.js";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
 import { summaryRenderer } from "#src/review/publishing/services/summary/summary-renderer.js";
 import { GitHubFollowUpComment } from "#src/review/publishing/services/follow-up-comment/follow-up-comment.js";
@@ -14,63 +11,24 @@ import { SUMMARY_MARKER } from "#src/review/state/models/recovered-state/recover
 import { JsonReviewCodec, type ReviewOutcome } from "@good-ground-collective/flight-rules/review";
 
 describe("ActionReviewContextGatherer", () => {
-  const botPath = "/users/app%5Bbot%5D";
+  const harness = new GathererHarness();
   let api: FakeGitHubApi;
   let outDir: string;
-  let outputFile: string;
   let workspace: string;
+  let outputFile: string;
   let errors: string[];
   let logs: string[];
 
-  const gatherer = (env: Record<string, string> = {}): ActionReviewContextGatherer => {
-    const values: Record<string, string> = {
-      GITHUB_REPOSITORY: "o/r",
-      GH_TOKEN: "token",
-      GITHUB_API_URL: "https://api.example.test",
-      GITHUB_GRAPHQL_URL: "https://api.example.test/graphql",
-      PR_NUMBER: "7",
-      APP_SLUG: "app",
-      KIT_HOME: "/unused",
-      OUT_DIR: outDir,
-      WORKSPACE: workspace,
-      GITHUB_OUTPUT: outputFile,
-      ...env,
-    };
-    actionEnvStub.apply(values);
-    return new ActionReviewContextGatherer({ environment: new ProcessActionEnvironment() });
-  };
-
-  const serve = (pull: Record<string, unknown> = {}): void => {
-    const snapshot = reviewFixtures.snapshot();
-    api.routes.set(botPath, reviewFixtures.BOT);
-    api.routes.set("/repos/o/r/pulls/7", { ...snapshot.pull, ...pull });
-    api.routes.set("/repos/o/r/pulls/7/files", snapshot.files);
-    api.routes.set("/repos/o/r/issues/7/comments", []);
-    api.routes.set("/repos/o/r/pulls/7/comments", []);
-    api.routes.set("/repos/o/r/pulls/7/reviews", []);
-    api.routes.set("/graphql", { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } });
-  };
-
-  const savedState = (): Record<string, unknown> => JSON.parse(readFileSync(join(outDir, "gather-state.json"), "utf8")) as Record<string, unknown>;
+  const gatherer = (env: Record<string, string> = {}) => harness.gatherer(env);
+  const serve = (pull: Record<string, unknown> = {}) => harness.serve(pull);
+  const savedState = () => harness.savedState();
 
   beforeEach(() => {
-    api = new FakeGitHubApi();
-    api.install();
-    outDir = mkdtempSync(join(tmpdir(), "gather-out-"));
-    outputFile = join(outDir, "github-output");
-    writeFileSync(outputFile, "");
-    workspace = mkdtempSync(join(tmpdir(), "gather-workspace-"));
-    errors = [];
-    logs = [];
-    vi.spyOn(console, "error").mockImplementation((line: string) => void errors.push(line));
-    vi.spyOn(console, "log").mockImplementation((line: string) => void logs.push(line));
+    harness.setUp();
+    ({ api, outDir, workspace, outputFile, errors, logs } = harness);
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
-  });
+  afterEach(() => harness.tearDown());
 
   it("refuses a manual review requested by someone without write access", async () => {
     api.routes.set("/repos/o/r/collaborators/sender/permission", { permission: "read" });
@@ -199,41 +157,6 @@ describe("ActionReviewContextGatherer", () => {
       await gatherer().run();
 
       expect(savedState()).toMatchObject({ changesSinceReview: null });
-    });
-  });
-
-  describe("the reviewer's instructions", () => {
-    const git = (...args: string[]): string =>
-      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: workspace, encoding: "utf8" }).trim();
-
-    const gatheredOutputs = async (env: Record<string, string>): Promise<string> => {
-      writeFileSync(join(workspace, "a.ts"), "1\n");
-      git("init", "-q");
-      git("add", "-A");
-      git("commit", "-q", "-m", "first");
-      const head = git("rev-parse", "HEAD");
-      serve({ head: { sha: head, ref: "feature", repo: { full_name: "o/r" } }, base: { sha: head, ref: "main", repo: { full_name: "o/r", default_branch: "main" } }, changed_files: 1 });
-      api.routes.set("/repos/o/r/branches/main", { commit: { sha: head } });
-
-      const code = await gatherer({ KIT_HOME: join(import.meta.dirname, "..", "..", "..", "..", "..", "dist"), ...env }).run();
-
-      expect(errors).toEqual([]);
-      expect(code).toBe(0);
-      return readFileSync(outputFile, "utf8");
-    };
-
-    it("makes file coverage optional by default", async () => {
-      const output = await gatheredOutputs({});
-
-      expect(output).toContain("File coverage is optional here.");
-      expect(output).not.toMatch(/"required":\[[^\]]*"coverage"/);
-    });
-
-    it("asks for file coverage and requires it in the schema when the input is on", async () => {
-      const output = await gatheredOutputs({ REQUIRE_FILE_COVERAGE: "true" });
-
-      expect(output).toContain("File coverage is required.");
-      expect(output).toMatch(/"required":\[[^\]]*"coverage"/);
     });
   });
 

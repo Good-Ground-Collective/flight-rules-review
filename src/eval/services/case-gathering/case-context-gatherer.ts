@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
+import { PassSettingsSchema } from "#src/action-steps/schemas/pass-settings/pass-settings-schema.js";
 import type { HistoricGather } from "#src/action-steps/models/historic-gather/historic-gather.js";
 import { GitHistoricReviewContextGatherer } from "#src/action-steps/services/historic-gathering/historic-review-context-gatherer.js";
 import type { BuiltCase } from "#src/eval/models/built-case/built-case.js";
@@ -24,6 +25,7 @@ const GitCaseContextGathererPropsSchema = z.object({
   contextPath: z.string().min(1).describe("The repository's own review rules file, read at each case's base."),
   maxChangedLines: z.number().int().positive(),
   requireFileCoverage: z.boolean().describe("Ask each case's reviewer for file coverage and require it, as the action's `require-file-coverage` input does."),
+  passSettings: PassSettingsSchema.describe("The primary pass and the lens passes each case gets."),
 });
 export type GitCaseContextGathererProps = z.input<typeof GitCaseContextGathererPropsSchema>;
 
@@ -49,6 +51,7 @@ export class GitCaseContextGatherer implements CaseContextGatherer {
       title: built.pull.title,
       body: built.pull.body,
       requireFileCoverage: this.props.requireFileCoverage,
+      passSettings: this.props.passSettings,
     }).gather();
   }
 }

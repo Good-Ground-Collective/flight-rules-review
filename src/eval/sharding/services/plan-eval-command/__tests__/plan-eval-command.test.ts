@@ -6,7 +6,7 @@ import { ZodError } from "zod";
 import { EvalInputSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import { UnknownCaseError } from "#src/eval/services/case-store/case-store-errors.js";
 import { DirectoryPlanEvalCommand } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command.js";
-import { DuplicateCaseIdsError, UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
+import { DuplicateCaseIdsError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
 import { NoCasesToPlanError } from "#src/eval/sharding/services/shard-planner/shard-planner-errors.js";
 
 describe("DirectoryPlanEvalCommand", () => {
@@ -110,9 +110,37 @@ describe("DirectoryPlanEvalCommand", () => {
     await expect(command().run()).rejects.toThrow(ZodError);
   });
 
-  it("refuses more than one review pass, which the review action cannot run", async () => {
-    addCases("case-a");
+  describe("lens passes", () => {
+    const shardCaseIds = () => (JSON.parse(outputs().matrix ?? "") as { include: { case_ids: string }[] }).include.map((shard) => shard.case_ids);
 
-    await expect(command({ EVAL_PASSES: "2" }).run()).rejects.toThrow(UnsupportedPassesError);
+    it("plans with lens passes, giving each shard as few cases as keep its sessions at EVAL_SHARD_MAX_RUNS", async () => {
+      addCases("case-a", "case-b", "case-c", "case-d");
+
+      await command({ EVAL_SHARD_MAX_RUNS: "4", EVAL_ENSEMBLE_LENSES: "correctness" }).run();
+
+      expect(shardCaseIds()).toEqual(["case-a,case-b", "case-c,case-d"]);
+    });
+
+    it("counts the passes from EVAL_PASSES as well", async () => {
+      addCases("case-a", "case-b", "case-c");
+
+      await command({ EVAL_SHARD_MAX_RUNS: "4", EVAL_PASSES: "4" }).run();
+
+      expect(shardCaseIds()).toEqual(["case-a", "case-b", "case-c"]);
+    });
+
+    it("keeps at least one case in a shard", async () => {
+      addCases("case-a", "case-b");
+
+      await command({ EVAL_SHARD_MAX_RUNS: "2", EVAL_PASSES: "4" }).run();
+
+      expect(shardCaseIds()).toEqual(["case-a", "case-b"]);
+    });
+
+    it("fails the plan when EVAL_PASSES and EVAL_ENSEMBLE_LENSES disagree", async () => {
+      addCases("case-a");
+
+      await expect(command({ EVAL_PASSES: "2", EVAL_ENSEMBLE_LENSES: "correctness,design" }).run()).rejects.toThrow(/make 3 passes/);
+    });
   });
 });

@@ -6,8 +6,9 @@ import type { HistoricGather } from "#src/action-steps/models/historic-gather/hi
 import { GitChangeHistory } from "#src/action-steps/services/context-gathering/change-history.js";
 import { ReviewerContextFiles, type ContextFiles } from "#src/action-steps/services/context-gathering/context-files.js";
 import { WorkspaceHeadMismatchError } from "#src/action-steps/services/context-gathering/gather-errors.js";
+import { PassSettingsSchema } from "#src/action-steps/schemas/pass-settings/pass-settings-schema.js";
 import { HistoricMissingCommitError } from "#src/action-steps/services/historic-gathering/historic-gather-errors.js";
-import { reviewerPrompt } from "#src/action-steps/services/prompt-rendering/reviewer-prompt.js";
+import { reviewPassPlanner } from "#src/action-steps/services/pass-planning/review-pass-planner.js";
 import { decisionAuthority } from "#src/authority/services/decision-authority/decision-authority.js";
 import { checksFile } from "#src/ci/services/checks-file/checks-file.js";
 import type { ChangeSet } from "#src/pull-request/models/change-set/change-set.js";
@@ -34,6 +35,7 @@ const GitHistoricReviewContextGathererPropsSchema = z.object({
   title: z.string().describe("The title the reviewer sees in place of a pull request title."),
   body: z.string().nullable().describe("The description the reviewer sees in place of a pull request description."),
   requireFileCoverage: z.boolean().describe("Ask the reviewer for file coverage and require it in the schema, as the action's `require-file-coverage` input does."),
+  passSettings: PassSettingsSchema.describe("The primary pass and the lens passes that follow it, planned the way the action's gather step plans them."),
 });
 export type GitHistoricReviewContextGathererProps = z.input<typeof GitHistoricReviewContextGathererPropsSchema>;
 
@@ -57,7 +59,7 @@ export class GitHistoricReviewContextGatherer implements HistoricReviewContextGa
     mkdirSync(contextDir, { recursive: true });
     const mergeBase = git.run(["merge-base", baseSha, headSha]);
     const changes = new LocalGitChangeSet({ git }).collect({ mergeBase, headSha });
-    const gathered: HistoricGather = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, prompt: "", schema: {}, charters: [], tierA: [], requireFileCoverage: this.props.requireFileCoverage, changedPaths: headPaths.of(changes.files), changedLines: changes.changedLines, incompleteReason: "" };
+    const gathered: HistoricGather = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, passes: [], schema: {}, charters: [], tierA: [], requireFileCoverage: this.props.requireFileCoverage, changedPaths: headPaths.of(changes.files), changedLines: changes.changedLines, incompleteReason: "" };
     if (changes.changedLines > maxChangedLines) return { ...gathered, incompleteReason: this.tooLarge(changes.changedLines) };
 
     const files = new ReviewerContextFiles({ directory: contextDir });
@@ -66,7 +68,17 @@ export class GitHistoricReviewContextGatherer implements HistoricReviewContextGa
     this.writeGitHubSubstitutes(files, changes, mergeBase);
     return {
       ...gathered,
-      prompt: reviewerPrompt.render({ kitHome: this.props.kitHome, prNumber: 0, repository: this.props.repository, contextDir, trustedRef: baseSha, headSha, requireFileCoverage: this.props.requireFileCoverage }),
+      passes: reviewPassPlanner.plan({
+        settings: this.props.passSettings,
+        kitHome: this.props.kitHome,
+        outDir: this.props.outDir,
+        prNumber: 0,
+        repository: this.props.repository,
+        contextDir,
+        trustedRef: baseSha,
+        headSha,
+        requireFileCoverage: this.props.requireFileCoverage,
+      }),
       schema: strictMode.reviewerSchema({ kitHome: this.props.kitHome, requireFileCoverage: this.props.requireFileCoverage }),
       charters: policy.charters,
       tierA: policy.tierA,

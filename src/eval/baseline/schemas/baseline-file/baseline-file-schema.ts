@@ -9,6 +9,12 @@ const BaselineFileObjectSchema = z.object({
       .boolean()
       .default(false)
       .describe("Whether the baseline's runs required file coverage. A baseline recorded before the flag existed has no value, and those runs did not require it."),
+    lens_model: z.string().optional().describe("The model of the baseline's lens passes. Absent for a baseline recorded without lens passes."),
+    lens_max_turns: z.number().int().positive().optional().describe("The turn budget of the baseline's lens passes. Absent for a baseline recorded without lens passes."),
+    ensemble_lenses: z
+      .array(z.string())
+      .default([])
+      .describe("The lens passes the baseline's reviews got after their primary pass. A baseline recorded before lens passes existed has no value, and those runs had a single pass."),
   }),
   aggregate: z.record(z.string(), z.object({ cases: z.array(z.object({ case_id: z.string(), recall: z.object({ mean: z.number() }).optional() })) })),
   noise_floor: z.array(z.object({ dataset: z.string(), repeats: z.number().int().positive(), recall: z.object({ sd: z.number().optional() }) })),
@@ -20,6 +26,9 @@ export const BaselineFileSchema = BaselineFileObjectSchema.transform(
     judgeModel: file.meta.judge_model,
     judgePromptSha256: file.meta.judge_prompt_sha256,
     requireFileCoverage: file.meta.require_file_coverage,
+    ensembleLenses: file.meta.ensemble_lenses,
+    ...(file.meta.lens_model === undefined ? {} : { lensModel: file.meta.lens_model }),
+    ...(file.meta.lens_max_turns === undefined ? {} : { lensMaxTurns: file.meta.lens_max_turns }),
     datasets: Object.fromEntries(
       Object.entries(file.aggregate).map(([dataset, aggregate]) => {
         const floor = file.noise_floor.find((entry) => entry.dataset === dataset);

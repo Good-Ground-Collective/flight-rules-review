@@ -1,7 +1,12 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { HistoricGather } from "#src/action-steps/models/historic-gather/historic-gather.js";
+import type { PassPlan } from "#src/action-steps/schemas/pass-plan/pass-plan-schema.js";
 import type { BuiltCase } from "#src/eval/models/built-case/built-case.js";
 import type { PlantedCase } from "#src/eval/schemas/planted-case/planted-case-schema.js";
 import type { ReviewSourceRequest } from "#src/eval/services/review-sources/review-source.js";
+import type { ReviewLens } from "#src/review/result/schemas/review-lens/review-lens-schema.js";
 
 /** Builds the planted case, built checkout and gathered context that eval tests review. */
 export class EvalCaseFixtures {
@@ -29,6 +34,18 @@ export class EvalCaseFixtures {
     return { workspace: "/work/case-a", baseSha: this.BASE, headSha: this.HEAD, pull: { title: "A title", body: "A body" } };
   }
 
+  /** The primary pass, then one lens pass per lens, each with a prompt file that says which pass it is. */
+  passes(lenses: ReviewLens[] = []): PassPlan {
+    const directory = mkdtempSync(join(tmpdir(), "eval-passes-"));
+    const pass = (id: string, lens: ReviewLens | undefined, prompt: string): PassPlan[number] => {
+      const promptFile = join(directory, `${id}.md`);
+      writeFileSync(promptFile, prompt);
+      return { id, role: lens === undefined ? "primary" : "lens", ...(lens === undefined ? {} : { lens }), promptFile, model: lens === undefined ? "claude-opus-5-5" : "claude-lens", maxTurns: lens === undefined ? 100 : 40 };
+    };
+
+    return [pass("primary", undefined, "Review it."), ...lenses.map((lens, index) => pass(`lens-${index + 1}`, lens, `Review it as ${lens}.`))];
+  }
+
   gathered(overrides: Partial<HistoricGather> = {}): HistoricGather {
     return {
       headSha: this.HEAD,
@@ -36,7 +53,7 @@ export class EvalCaseFixtures {
       mergeBase: this.BASE,
       trustedRef: this.BASE,
       contextDir: "/out/case-a/0/context",
-      prompt: "Review it.",
+      passes: this.passes(),
       schema: { type: "object" },
       charters: [],
       tierA: [],

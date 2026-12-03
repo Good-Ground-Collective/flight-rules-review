@@ -34,13 +34,15 @@ export class ConcatenatingShardReportMerger implements ShardReportMerger {
       reviewerPromptSha256: this.agreedValue(reports, "reviewerPromptSha256"),
       claudeCodeVersion: this.agreedValue(reports, "claudeCodeVersion"),
       requireFileCoverage: this.agreedFileCoverage(reports),
+      ensembleLenses: this.agreedEnsembleLenses(reports),
+      ...this.agreedLensSettings(reports),
       commit: this.agreedValue(reports, "commit"),
     };
 
     return reportAssembler.assemble({ cases: this.mergedCases(reports), meta, stopReason: this.stopReason(reports, missingShards) });
   }
 
-  private agreedValue(reports: readonly EvalReport[], field: Exclude<keyof EvalReportMeta, "model" | "requireFileCoverage" | "truncated" | "stopReason">): string {
+  private agreedValue(reports: readonly EvalReport[], field: Exclude<keyof EvalReportMeta, "model" | "requireFileCoverage" | "ensembleLenses" | "lensModel" | "lensMaxTurns" | "truncated" | "stopReason">): string {
     const values = [...new Set(reports.map((report) => report.meta[field]))];
     if (values.length > 1) throw new ShardConfigurationMismatchError({ field, values });
 
@@ -52,6 +54,22 @@ export class ConcatenatingShardReportMerger implements ShardReportMerger {
     if (values.length > 1) throw new ShardConfigurationMismatchError({ field: "requireFileCoverage", values: values.map(String) });
 
     return values[0] ?? false;
+  }
+
+  private agreedEnsembleLenses(reports: readonly EvalReport[]): string[] {
+    const settings = [...new Set(reports.map((report) => report.meta.ensembleLenses.join(",")))];
+    if (settings.length > 1) throw new ShardConfigurationMismatchError({ field: "ensembleLenses", values: settings.map((lenses) => (lenses === "" ? "none" : lenses)) });
+
+    return reports[0]?.meta.ensembleLenses ?? [];
+  }
+
+  private agreedLensSettings(reports: readonly EvalReport[]): Pick<EvalReportMeta, "lensModel" | "lensMaxTurns"> {
+    const models = [...new Set(reports.map((report) => report.meta.lensModel))];
+    if (models.length > 1) throw new ShardConfigurationMismatchError({ field: "lensModel", values: models.map((value) => value ?? "not used") });
+    const turns = [...new Set(reports.map((report) => report.meta.lensMaxTurns))];
+    if (turns.length > 1) throw new ShardConfigurationMismatchError({ field: "lensMaxTurns", values: turns.map((value) => String(value ?? "not used")) });
+
+    return { ...(models[0] === undefined ? {} : { lensModel: models[0] }), ...(turns[0] === undefined ? {} : { lensMaxTurns: turns[0] }) };
   }
 
   private agreedModel(reports: readonly EvalReport[]): string | undefined {

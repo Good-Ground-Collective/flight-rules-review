@@ -14,5 +14,11 @@ export interface Baseline {
   judgePromptSha256: string;
   /** Whether the recorded run required file coverage. */
   requireFileCoverage: boolean;
+  /** The lens passes the recorded run's reviews got after their primary pass, in slot order. */
+  ensembleLenses: string[];
+  /** The model the recorded run's lens passes ran with; absent when it had none. */
+  lensModel?: string;
+  /** The turn budget the recorded run's lens passes ran with; absent when it had none. */
+  lensMaxTurns?: number;
   datasets: Record<string, BaselineDataset>;
 }

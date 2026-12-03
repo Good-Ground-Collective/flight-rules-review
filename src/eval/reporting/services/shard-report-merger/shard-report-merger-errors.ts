@@ -15,7 +15,7 @@ export class NoShardReportsError extends Error {
 const ShardConfigurationMismatchErrorPropsSchema = z.object({ field: z.string(), values: z.array(z.string()) });
 export type ShardConfigurationMismatchErrorProps = z.input<typeof ShardConfigurationMismatchErrorPropsSchema>;
 
-/** Shards that ran with a different model, judge, prompt, Claude Code version, file-coverage setting or commit are not one run and are never merged. */
+/** Shards that ran with a different model, judge, prompt, Claude Code version, file-coverage setting, lens passes, lens model, lens turn budget or commit are not one run and are never merged. */
 export class ShardConfigurationMismatchError extends Error {
   constructor(props: ShardConfigurationMismatchErrorProps) {
     const { field, values } = ShardConfigurationMismatchErrorPropsSchema.parse(props);

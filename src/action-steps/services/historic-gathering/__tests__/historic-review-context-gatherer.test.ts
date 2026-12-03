@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import type { HistoricGather } from "#src/action-steps/models/historic-gather/historic-gather.js";
 import { WorkspaceHeadMismatchError } from "#src/action-steps/services/context-gathering/gather-errors.js";
 import { HistoricMissingCommitError } from "#src/action-steps/services/historic-gathering/historic-gather-errors.js";
 import { GitHistoricReviewContextGatherer } from "#src/action-steps/services/historic-gathering/historic-review-context-gatherer.js";
@@ -31,11 +32,14 @@ describe("GitHistoricReviewContextGatherer", () => {
       title: "Recorded title",
       body: "Recorded body",
       requireFileCoverage: false,
+      passSettings: { model: "claude-opus-5-5", maxTurns: 100, lenses: [] },
       ...overrides,
     });
 
   const flightRulesRequired = (schema: Record<string, unknown>): string[] =>
     (schema as { properties: { extensions: { properties: { flight_rules: { required: string[] } } } } }).properties.extensions.properties.flight_rules.required;
+
+  const primaryPrompt = (gathered: HistoricGather): string => readFileSync(gathered.passes[0]?.promptFile ?? "", "utf8");
 
   const contextJson = (name: string): Record<string, unknown> => JSON.parse(readFileSync(join(outDir, "context", name), "utf8")) as Record<string, unknown>;
 
@@ -70,9 +74,9 @@ describe("GitHistoricReviewContextGatherer", () => {
     const gathered = gatherer().gather();
 
     expect(gathered).toMatchObject({ headSha: head, baseSha: base, mergeBase: base, trustedRef: base, changedLines: 5, incompleteReason: "" });
-    expect(gathered.prompt).toContain(`head_sha: "${head}"`);
-    expect(gathered.prompt).toContain(`commit \`${base}\``);
-    expect(gathered.prompt).toContain(gathered.contextDir);
+    expect(primaryPrompt(gathered)).toContain(`head_sha: "${head}"`);
+    expect(primaryPrompt(gathered)).toContain(`commit \`${base}\``);
+    expect(primaryPrompt(gathered)).toContain(gathered.contextDir);
     expect((gathered.schema.required as string[]).includes("extensions")).toBe(true);
     expect(gathered.charters).toContain("coding-charter");
     expect(gathered.tierA.length).toBeGreaterThan(0);
@@ -82,7 +86,7 @@ describe("GitHistoricReviewContextGatherer", () => {
     const gathered = gatherer().gather();
 
     expect(gathered).toMatchObject({ requireFileCoverage: false, changedPaths: ["CODE-REVIEW.md", "a.ts", "b.ts"] });
-    expect(gathered.prompt).toContain("File coverage is optional here.");
+    expect(primaryPrompt(gathered)).toContain("File coverage is optional here.");
     expect(flightRulesRequired(gathered.schema)).not.toContain("coverage");
   });
 
@@ -90,7 +94,7 @@ describe("GitHistoricReviewContextGatherer", () => {
     const gathered = gatherer({ requireFileCoverage: true }).gather();
 
     expect(gathered.requireFileCoverage).toBe(true);
-    expect(gathered.prompt).toContain("File coverage is required.");
+    expect(primaryPrompt(gathered)).toContain("File coverage is required.");
     expect(flightRulesRequired(gathered.schema)).toContain("coverage");
   });
 
@@ -135,11 +139,22 @@ describe("GitHistoricReviewContextGatherer", () => {
     expect(rules).not.toContain("Rules rewritten by the change.");
   });
 
+  it("plans a lens pass after the primary pass with its own prompt, model and turns", () => {
+    const gathered = gatherer({ passSettings: { model: "claude-opus-5-5", maxTurns: 100, lenses: ["design"], lensModel: "claude-lens", lensMaxTurns: 30 } }).gather();
+
+    expect(gathered.passes.map(({ id, role, lens, model, maxTurns }) => ({ id, role, lens, model, maxTurns }))).toEqual([
+      { id: "primary", role: "primary", lens: undefined, model: "claude-opus-5-5", maxTurns: 100 },
+      { id: "lens-1", role: "lens", lens: "design", model: "claude-lens", maxTurns: 30 },
+    ]);
+    expect(readFileSync(gathered.passes[1]?.promptFile ?? "", "utf8")).toContain("Your lens is **design**");
+    expect(readFileSync(join(outDir, "pass-plan.json"), "utf8")).toContain('"id": "lens-1"');
+  });
+
   it("ends incomplete without writing context when the change exceeds the line limit", () => {
     const gathered = gatherer({ maxChangedLines: 4 }).gather();
 
     expect(gathered.incompleteReason).toBe("the recorded change touches 5 lines, above the 4-line review limit");
-    expect(gathered.prompt).toBe("");
+    expect(gathered.passes).toEqual([]);
     expect(existsSync(join(gathered.contextDir, "diff.patch"))).toBe(false);
   });
 

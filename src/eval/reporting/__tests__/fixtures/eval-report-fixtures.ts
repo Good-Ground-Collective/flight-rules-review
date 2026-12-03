@@ -13,6 +13,7 @@ export class EvalReportFixtures {
       reviewerPromptSha256: "r".repeat(64),
       claudeCodeVersion: "2.1.322 (Claude Code)",
       requireFileCoverage: false,
+      ensembleLenses: [],
       commit: "e".repeat(40),
       ...overrides,
     };

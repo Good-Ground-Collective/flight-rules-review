@@ -2,15 +2,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { BooleanFlagSchema } from "#src/config/schemas/action-inputs/action-input-schemas.js";
+import { BlankAsUnsetSchema } from "#src/config/schemas/blank-as-unset/blank-as-unset-schema.js";
+import { LensListSchema } from "#src/config/schemas/lens-list/lens-list-schema.js";
+import { ReviewLensSchema } from "#src/review/result/schemas/review-lens/review-lens-schema.js";
 
 const EvalReviewerSchema = z.enum(["claude", "oracle", "empty"]);
 const EvalModeSchema = z.enum(["plan", "run", "aggregate", "sample", "label", "agree", "rejudge"]);
 export const SlugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
-
-const BlankAsUnsetSchema = z
-  .string()
-  .optional()
-  .transform((value): unknown => (value === undefined || value.trim() === "" ? undefined : value));
 
 const EvalInputObjectSchema = z.object({
   EVAL_MODE: EvalModeSchema.default("run").describe("`run` reviews cases, `plan` lists the shards of a sharded run, `aggregate` merges the shard reports; `sample`, `label`, `agree` and `rejudge` check the judge against human labels."),
@@ -55,7 +53,12 @@ const EvalInputObjectSchema = z.object({
   EVAL_REPEATS: z.coerce.number().int().positive().max(10).default(1).describe("How many times each case is reviewed."),
   EVAL_REPEAT_INDEX: BlankAsUnsetSchema.pipe(z.coerce.number().int().min(0).optional()).describe("Runs only this zero-based repeat, so a matrix job can own one repeat of each case."),
   EVAL_MODEL: BlankAsUnsetSchema.pipe(z.string().min(1).default("claude-opus-5-5")),
-  EVAL_PASSES: z.coerce.number().int().min(1).max(3).default(1).describe("How many review passes each case gets: the review action runs one, so more is refused until it has lens passes."),
+  EVAL_PASSES: BlankAsUnsetSchema.pipe(z.coerce.number().int().min(1).max(4).optional()).describe(
+    "How many reviews each case gets in all: the primary pass, then the first passes-1 lenses in the order correctness, design, testing. Unset takes the count from `EVAL_ENSEMBLE_LENSES`; when both are set they must agree.",
+  ),
+  EVAL_ENSEMBLE_LENSES: LensListSchema.describe("The lens passes that follow the primary pass, in slot order, as the action's `ensemble-lenses` input names them; none when blank."),
+  EVAL_LENS_MODEL: BlankAsUnsetSchema.pipe(z.string().min(1).optional()).describe("The model of every lens pass; `EVAL_MODEL` when unset."),
+  EVAL_LENS_MAX_TURNS: BlankAsUnsetSchema.pipe(z.coerce.number().int().positive().optional()).describe("The turn budget of every lens pass; `EVAL_MAX_TURNS` when unset."),
   EVAL_REQUIRE_FILE_COVERAGE: BooleanFlagSchema.describe("Reviews ask for and enforce file coverage the way the action's `require-file-coverage` input does."),
   EVAL_MAX_TURNS: z.coerce.number().int().positive().default(100),
   EVAL_JUDGE_MODEL: BlankAsUnsetSchema.pipe(z.string().min(1).default("claude-sonnet-5-5")),
@@ -74,9 +77,28 @@ const EvalInputObjectSchema = z.object({
   GITHUB_STEP_SUMMARY: BlankAsUnsetSchema.pipe(z.string().min(1).optional()).describe("The file an `aggregate` run appends its markdown summary to, besides writing it to the output folder."),
 });
 
-/** The evaluation's environment inputs; the cases folder is resolved from the dataset when it is not given. */
-export const EvalInputSchema = EvalInputObjectSchema.transform((input) => ({
-  ...input,
-  EVAL_CASES_DIR: input.EVAL_CASES_DIR ?? `eval/datasets/${input.EVAL_DATASET ?? "planted-bugs"}/cases`,
-}));
+/**
+ * The evaluation's environment inputs. The cases folder is resolved from the dataset when it is not given, and the lens passes
+ * are resolved from `EVAL_PASSES` and `EVAL_ENSEMBLE_LENSES`: `EVAL_ENSEMBLE_LENSES` is then the lens list the run uses and
+ * `EVAL_PASSES` the number of reviews each case gets in all.
+ */
+export const EvalInputSchema = EvalInputObjectSchema.transform((input, context) => {
+  const named = input.EVAL_ENSEMBLE_LENSES;
+  if (input.EVAL_PASSES !== undefined && named.length > 0 && input.EVAL_PASSES !== named.length + 1) {
+    context.addIssue({
+      code: "custom",
+      path: ["EVAL_PASSES"],
+      message: `EVAL_PASSES is ${input.EVAL_PASSES}, but EVAL_ENSEMBLE_LENSES names ${named.length} lens${named.length === 1 ? "" : "es"}, which make ${named.length + 1} passes; set one of them or make them agree`,
+    });
+    return z.NEVER;
+  }
+
+  const lenses = named.length > 0 ? named : ReviewLensSchema.options.slice(0, (input.EVAL_PASSES ?? 1) - 1);
+  return {
+    ...input,
+    EVAL_PASSES: lenses.length + 1,
+    EVAL_ENSEMBLE_LENSES: lenses,
+    EVAL_CASES_DIR: input.EVAL_CASES_DIR ?? `eval/datasets/${input.EVAL_DATASET ?? "planted-bugs"}/cases`,
+  };
+});
 export type EvalInput = z.output<typeof EvalInputSchema>;

@@ -55,7 +55,7 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
     const marker = this.markerFor(input, input.informational);
     const parts = this.sectionParts(input);
     const ladder: string[][][] = [
-      [parts.sections, parts.optional, parts.progress, parts.risk, parts.notesSection, parts.coverage, parts.notes],
+      [parts.sections, parts.optional, parts.progress, parts.risk, parts.notesSection, parts.coverage, parts.ensemble, parts.notes],
       [parts.sections, parts.optional.slice(0, 2), parts.progress, parts.risk, parts.coverageSummary],
       [parts.sections, parts.optional.slice(0, 2), parts.risk],
       [parts.sections.slice(0, 1), parts.risk],
@@ -83,6 +83,7 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
       notes: input.notes.length > 0 ? [this.fold("Reconciliation notes", input.notes.map((note) => `- ${note}`).join("\n"))] : [],
       coverage: this.coverageSection(input, true),
       coverageSummary: this.coverageSection(input, false),
+      ensemble: this.ensembleSection(input),
       notesSection: this.praiseSection(input),
     };
   }
@@ -105,7 +106,7 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
       "",
       `> [!${alert.kind}]\n> **${title}.** ${input.outcome === "INCOMPLETE" ? "\n> " : ""}${reason}`,
       "",
-      `Reviewed \`${input.headSha.slice(0, 7)}\` in strict comprehensive mode · ${blockingCount} blocking · ${optionalCount} optional${input.model ? ` · ${input.model}` : ""}${input.runUrl ? ` · [run](${input.runUrl})` : ""}`,
+      `Reviewed \`${input.headSha.slice(0, 7)}\` in strict comprehensive mode · ${blockingCount} blocking · ${optionalCount} optional${input.model ? ` · ${input.model}` : ""}${input.ensemble ? ` · ${input.ensemble.lensCount} lens pass${input.ensemble.lensCount === 1 ? "" : "es"}` : ""}${input.runUrl ? ` · [run](${input.runUrl})` : ""}`,
     ];
     if (input.reviewSummary) head.push("", input.reviewSummary);
     return head;
@@ -177,6 +178,20 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
           ),
           ...(input.requireFileCoverage ? this.fileCoverage(coverage, withFileTable) : []),
         ].join("\n"),
+      ),
+    ];
+  }
+
+  private ensembleSection(input: SummaryInput): string[] {
+    const { ensemble } = input;
+    if (ensemble === undefined) return [];
+
+    const pass = (index: number): string => (index === 0 ? "primary" : `lens ${index}`);
+    const merged = ensemble.trace.map((entry) => `- \`${entry.survivor}\` absorbed ${entry.merged.map((key) => `\`${key}\``).join(", ")} (${entry.lens_indexes.map(pass).join(", ")})`);
+    return [
+      this.fold(
+        `Lens passes: ${ensemble.lensCount} · ${ensemble.trace.length} merged finding${ensemble.trace.length === 1 ? "" : "s"}`,
+        merged.length > 0 ? merged.join("\n") : "No finding was reported by more than one pass.",
       ),
     ];
   }

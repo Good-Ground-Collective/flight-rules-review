@@ -13,6 +13,7 @@ describe("BaselineFileSchema", () => {
       judgeModel: "judge-1",
       judgePromptSha256: "abc",
       requireFileCoverage: false,
+      ensembleLenses: [],
       datasets: { "planted-bugs-v1": { caseRecalls: { a: 0.5 }, recallSd: 0.02, repeats: 5 } },
     });
   });
@@ -20,6 +21,18 @@ describe("BaselineFileSchema", () => {
   it("reads the recorded file-coverage setting and treats a baseline recorded before it existed as not required", () => {
     expect(BaselineFileSchema.parse({ ...file, meta: { ...file.meta, require_file_coverage: true } }).requireFileCoverage).toBe(true);
     expect(BaselineFileSchema.parse(file).requireFileCoverage).toBe(false);
+  });
+
+  it("reads the recorded lens passes and treats a baseline recorded before they existed as a single pass", () => {
+    expect(BaselineFileSchema.parse({ ...file, meta: { ...file.meta, ensemble_lenses: ["correctness", "design"] } }).ensembleLenses).toEqual(["correctness", "design"]);
+    expect(BaselineFileSchema.parse(file).ensembleLenses).toEqual([]);
+  });
+
+  it("reads the recorded lens model and turn budget, and leaves them out for a baseline without lens passes", () => {
+    const parsed = BaselineFileSchema.parse({ ...file, meta: { ...file.meta, ensemble_lenses: ["design"], lens_model: "m1", lens_max_turns: 40 } });
+
+    expect(parsed).toMatchObject({ lensModel: "m1", lensMaxTurns: 40 });
+    expect(Object.keys(BaselineFileSchema.parse(file))).not.toContain("lensModel");
   });
 
   it("leaves the spread out for a dataset with no noise floor", () => {

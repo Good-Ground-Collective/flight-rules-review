@@ -2,26 +2,30 @@ import { createRequire as __cr } from 'node:module'; const require = __cr(import
 import {
   GitChangeHistory,
   LocalWorkspaceGit,
+  PassSettingsSchema,
   ReviewerContextFiles,
   WorkspaceHeadMismatchError,
   checksFile,
   headPaths,
-  reviewerPrompt
-} from "./chunks/chunk-ILW74DL4.mjs";
+  reviewPassPlanner
+} from "./chunks/chunk-D4ZL4CPA.mjs";
 import {
+  ensembleReview,
   reviewValidator,
-  transcriptReader,
   usageLimitDetector
-} from "./chunks/chunk-QSRBILTC.mjs";
+} from "./chunks/chunk-LYJ62CYJ.mjs";
 import {
+  BlankAsUnsetSchema,
   BooleanFlagSchema,
   FileReviewPolicy,
+  LensListSchema,
+  ReviewLensSchema,
   ZodError,
   decisionAuthority,
   external_exports,
   reviewContract,
   strictMode
-} from "./chunks/chunk-3UVWNG6J.mjs";
+} from "./chunks/chunk-YDFGX45U.mjs";
 
 // src/config/schemas/eval-inputs/eval-input-schemas.ts
 import { tmpdir } from "node:os";
@@ -29,7 +33,6 @@ import { join } from "node:path";
 var EvalReviewerSchema = external_exports.enum(["claude", "oracle", "empty"]);
 var EvalModeSchema = external_exports.enum(["plan", "run", "aggregate", "sample", "label", "agree", "rejudge"]);
 var SlugSchema = external_exports.string().regex(/^[a-z0-9][a-z0-9-]*$/);
-var BlankAsUnsetSchema = external_exports.string().optional().transform((value) => value === void 0 || value.trim() === "" ? void 0 : value);
 var EvalInputObjectSchema = external_exports.object({
   EVAL_MODE: EvalModeSchema.default("run").describe("`run` reviews cases, `plan` lists the shards of a sharded run, `aggregate` merges the shard reports; `sample`, `label`, `agree` and `rejudge` check the judge against human labels."),
   EVAL_CACHE_DIR: external_exports.string().min(1).default(() => join(tmpdir(), "flight-rules-review-eval")).describe("Where evaluation clones and case workspaces live."),
@@ -59,7 +62,12 @@ var EvalInputObjectSchema = external_exports.object({
   EVAL_REPEATS: external_exports.coerce.number().int().positive().max(10).default(1).describe("How many times each case is reviewed."),
   EVAL_REPEAT_INDEX: BlankAsUnsetSchema.pipe(external_exports.coerce.number().int().min(0).optional()).describe("Runs only this zero-based repeat, so a matrix job can own one repeat of each case."),
   EVAL_MODEL: BlankAsUnsetSchema.pipe(external_exports.string().min(1).default("claude-opus-5-5")),
-  EVAL_PASSES: external_exports.coerce.number().int().min(1).max(3).default(1).describe("How many review passes each case gets: the review action runs one, so more is refused until it has lens passes."),
+  EVAL_PASSES: BlankAsUnsetSchema.pipe(external_exports.coerce.number().int().min(1).max(4).optional()).describe(
+    "How many reviews each case gets in all: the primary pass, then the first passes-1 lenses in the order correctness, design, testing. Unset takes the count from `EVAL_ENSEMBLE_LENSES`; when both are set they must agree."
+  ),
+  EVAL_ENSEMBLE_LENSES: LensListSchema.describe("The lens passes that follow the primary pass, in slot order, as the action's `ensemble-lenses` input names them; none when blank."),
+  EVAL_LENS_MODEL: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The model of every lens pass; `EVAL_MODEL` when unset."),
+  EVAL_LENS_MAX_TURNS: BlankAsUnsetSchema.pipe(external_exports.coerce.number().int().positive().optional()).describe("The turn budget of every lens pass; `EVAL_MAX_TURNS` when unset."),
   EVAL_REQUIRE_FILE_COVERAGE: BooleanFlagSchema.describe("Reviews ask for and enforce file coverage the way the action's `require-file-coverage` input does."),
   EVAL_MAX_TURNS: external_exports.coerce.number().int().positive().default(100),
   EVAL_JUDGE_MODEL: BlankAsUnsetSchema.pipe(external_exports.string().min(1).default("claude-sonnet-5-5")),
@@ -77,10 +85,24 @@ var EvalInputObjectSchema = external_exports.object({
   GITHUB_OUTPUT: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The file a `plan` run appends its step outputs to; they go to standard output when unset."),
   GITHUB_STEP_SUMMARY: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The file an `aggregate` run appends its markdown summary to, besides writing it to the output folder.")
 });
-var EvalInputSchema = EvalInputObjectSchema.transform((input) => ({
-  ...input,
-  EVAL_CASES_DIR: input.EVAL_CASES_DIR ?? `eval/datasets/${input.EVAL_DATASET ?? "planted-bugs"}/cases`
-}));
+var EvalInputSchema = EvalInputObjectSchema.transform((input, context) => {
+  const named = input.EVAL_ENSEMBLE_LENSES;
+  if (input.EVAL_PASSES !== void 0 && named.length > 0 && input.EVAL_PASSES !== named.length + 1) {
+    context.addIssue({
+      code: "custom",
+      path: ["EVAL_PASSES"],
+      message: `EVAL_PASSES is ${input.EVAL_PASSES}, but EVAL_ENSEMBLE_LENSES names ${named.length} lens${named.length === 1 ? "" : "es"}, which make ${named.length + 1} passes; set one of them or make them agree`
+    });
+    return external_exports.NEVER;
+  }
+  const lenses = named.length > 0 ? named : ReviewLensSchema.options.slice(0, (input.EVAL_PASSES ?? 1) - 1);
+  return {
+    ...input,
+    EVAL_PASSES: lenses.length + 1,
+    EVAL_ENSEMBLE_LENSES: lenses,
+    EVAL_CASES_DIR: input.EVAL_CASES_DIR ?? `eval/datasets/${input.EVAL_DATASET ?? "planted-bugs"}/cases`
+  };
+});
 
 // src/config/services/eval-environment/eval-environment.ts
 var ProcessEvalEnvironment = class {
@@ -1141,6 +1163,23 @@ var FileCoverageMismatchError = class extends Error {
     this.name = "FileCoverageMismatchError";
   }
 };
+var EnsembleLensesMismatchErrorPropsSchema = external_exports.object({ baselineLenses: external_exports.array(external_exports.string()), runLenses: external_exports.array(external_exports.string()) });
+var EnsembleLensesMismatchError = class extends Error {
+  constructor(props) {
+    const { baselineLenses, runLenses } = EnsembleLensesMismatchErrorPropsSchema.parse(props);
+    const describe = (lenses) => lenses.length === 0 ? "no lens passes" : `lens passes ${lenses.join(", ")}`;
+    super(`the baseline ran with ${describe(baselineLenses)} but this run with ${describe(runLenses)}; no comparison is reported`);
+    this.name = "EnsembleLensesMismatchError";
+  }
+};
+var LensSettingsMismatchErrorPropsSchema = external_exports.object({ baselineSettings: external_exports.string(), runSettings: external_exports.string() });
+var LensSettingsMismatchError = class extends Error {
+  constructor(props) {
+    const { baselineSettings, runSettings } = LensSettingsMismatchErrorPropsSchema.parse(props);
+    super(`the baseline ran its lens passes with ${baselineSettings} but this run with ${runSettings}; no comparison is reported`);
+    this.name = "LensSettingsMismatchError";
+  }
+};
 var BaselineDatasetMissingErrorPropsSchema = external_exports.object({ dataset: external_exports.string(), known: external_exports.array(external_exports.string()) });
 var BaselineDatasetMissingError = class extends Error {
   constructor(props) {
@@ -1170,6 +1209,12 @@ var RecordedBaselineComparer = class {
     }
     if (report.meta.requireFileCoverage !== baseline.requireFileCoverage)
       throw new FileCoverageMismatchError({ baselineRequired: baseline.requireFileCoverage, runRequired: report.meta.requireFileCoverage });
+    const runLenses = report.meta.ensembleLenses.join(",");
+    if (runLenses !== baseline.ensembleLenses.join(","))
+      throw new EnsembleLensesMismatchError({ baselineLenses: baseline.ensembleLenses, runLenses: report.meta.ensembleLenses });
+    const lensSettings = (meta) => `${meta.lensModel ?? "not used"}, ${meta.lensMaxTurns ?? "not used"} turns`;
+    if (lensSettings(report.meta) !== lensSettings(baseline))
+      throw new LensSettingsMismatchError({ baselineSettings: lensSettings(baseline), runSettings: lensSettings(report.meta) });
     const datasets = [...new Set(report.cases.map((entry) => entry.dataset))].sort();
     return { judgeModel, judgePromptSha256, datasets: datasets.map((dataset) => this.forDataset(dataset, report, baseline)) };
   }
@@ -1215,7 +1260,10 @@ var BaselineFileObjectSchema = external_exports.object({
   meta: external_exports.object({
     judge_model: external_exports.string().min(1),
     judge_prompt_sha256: external_exports.string().min(1),
-    require_file_coverage: external_exports.boolean().default(false).describe("Whether the baseline's runs required file coverage. A baseline recorded before the flag existed has no value, and those runs did not require it.")
+    require_file_coverage: external_exports.boolean().default(false).describe("Whether the baseline's runs required file coverage. A baseline recorded before the flag existed has no value, and those runs did not require it."),
+    lens_model: external_exports.string().optional().describe("The model of the baseline's lens passes. Absent for a baseline recorded without lens passes."),
+    lens_max_turns: external_exports.number().int().positive().optional().describe("The turn budget of the baseline's lens passes. Absent for a baseline recorded without lens passes."),
+    ensemble_lenses: external_exports.array(external_exports.string()).default([]).describe("The lens passes the baseline's reviews got after their primary pass. A baseline recorded before lens passes existed has no value, and those runs had a single pass.")
   }),
   aggregate: external_exports.record(external_exports.string(), external_exports.object({ cases: external_exports.array(external_exports.object({ case_id: external_exports.string(), recall: external_exports.object({ mean: external_exports.number() }).optional() })) })),
   noise_floor: external_exports.array(external_exports.object({ dataset: external_exports.string(), repeats: external_exports.number().int().positive(), recall: external_exports.object({ sd: external_exports.number().optional() }) }))
@@ -1225,6 +1273,9 @@ var BaselineFileSchema = BaselineFileObjectSchema.transform(
     judgeModel: file.meta.judge_model,
     judgePromptSha256: file.meta.judge_prompt_sha256,
     requireFileCoverage: file.meta.require_file_coverage,
+    ensembleLenses: file.meta.ensemble_lenses,
+    ...file.meta.lens_model === void 0 ? {} : { lensModel: file.meta.lens_model },
+    ...file.meta.lens_max_turns === void 0 ? {} : { lensMaxTurns: file.meta.lens_max_turns },
     datasets: Object.fromEntries(
       Object.entries(file.aggregate).map(([dataset, aggregate]) => {
         const floor = file.noise_floor.find((entry) => entry.dataset === dataset);
@@ -1402,6 +1453,9 @@ var MetaFileSchema = external_exports.object({
   reviewer_prompt_sha256: external_exports.string(),
   claude_code_version: external_exports.string(),
   require_file_coverage: external_exports.boolean(),
+  ensemble_lenses: external_exports.array(external_exports.string()),
+  lens_model: external_exports.string().optional().describe("Absent when the run had no lens passes."),
+  lens_max_turns: external_exports.number().int().positive().optional().describe("Absent when the run had no lens passes."),
   commit: external_exports.string(),
   truncated: external_exports.boolean(),
   stop_reason: external_exports.enum(["cost-cap", "usage-limit", "missing-shards", "interrupted"]).optional()
@@ -1413,6 +1467,9 @@ var MetaFileSchema = external_exports.object({
   reviewerPromptSha256: meta.reviewer_prompt_sha256,
   claudeCodeVersion: meta.claude_code_version,
   requireFileCoverage: meta.require_file_coverage,
+  ensembleLenses: meta.ensemble_lenses,
+  ...meta.lens_model === void 0 ? {} : { lensModel: meta.lens_model },
+  ...meta.lens_max_turns === void 0 ? {} : { lensMaxTurns: meta.lens_max_turns },
   commit: meta.commit,
   truncated: meta.truncated,
   ...meta.stop_reason === void 0 ? {} : { stopReason: meta.stop_reason }
@@ -1474,6 +1531,9 @@ var EvalReportWireSchema = external_exports.custom((value) => typeof value === "
     reviewer_prompt_sha256: report.meta.reviewerPromptSha256,
     claude_code_version: report.meta.claudeCodeVersion,
     require_file_coverage: report.meta.requireFileCoverage,
+    ensemble_lenses: report.meta.ensembleLenses,
+    lens_model: report.meta.lensModel,
+    lens_max_turns: report.meta.lensMaxTurns,
     commit: report.meta.commit,
     truncated: report.meta.truncated,
     stop_reason: report.meta.stopReason
@@ -2071,6 +2131,8 @@ var ConcatenatingShardReportMerger = class {
       reviewerPromptSha256: this.agreedValue(reports, "reviewerPromptSha256"),
       claudeCodeVersion: this.agreedValue(reports, "claudeCodeVersion"),
       requireFileCoverage: this.agreedFileCoverage(reports),
+      ensembleLenses: this.agreedEnsembleLenses(reports),
+      ...this.agreedLensSettings(reports),
       commit: this.agreedValue(reports, "commit")
     };
     return reportAssembler.assemble({ cases: this.mergedCases(reports), meta, stopReason: this.stopReason(reports, missingShards) });
@@ -2084,6 +2146,18 @@ var ConcatenatingShardReportMerger = class {
     const values = [...new Set(reports.map((report) => report.meta.requireFileCoverage))];
     if (values.length > 1) throw new ShardConfigurationMismatchError({ field: "requireFileCoverage", values: values.map(String) });
     return values[0] ?? false;
+  }
+  agreedEnsembleLenses(reports) {
+    const settings = [...new Set(reports.map((report) => report.meta.ensembleLenses.join(",")))];
+    if (settings.length > 1) throw new ShardConfigurationMismatchError({ field: "ensembleLenses", values: settings.map((lenses) => lenses === "" ? "none" : lenses) });
+    return reports[0]?.meta.ensembleLenses ?? [];
+  }
+  agreedLensSettings(reports) {
+    const models = [...new Set(reports.map((report) => report.meta.lensModel))];
+    if (models.length > 1) throw new ShardConfigurationMismatchError({ field: "lensModel", values: models.map((value) => value ?? "not used") });
+    const turns = [...new Set(reports.map((report) => report.meta.lensMaxTurns))];
+    if (turns.length > 1) throw new ShardConfigurationMismatchError({ field: "lensMaxTurns", values: turns.map((value) => String(value ?? "not used")) });
+    return { ...models[0] === void 0 ? {} : { lensModel: models[0] }, ...turns[0] === void 0 ? {} : { lensMaxTurns: turns[0] } };
   }
   agreedModel(reports) {
     const values = [...new Set(reports.map((report) => report.meta.model))];
@@ -2136,6 +2210,9 @@ var MarkdownSummaryRenderer = class {
       `| Reviewer prompt sha256 | \`${report.meta.reviewerPromptSha256}\` |`,
       `| Claude Code | ${report.meta.claudeCodeVersion} |`,
       `| File coverage required | ${report.meta.requireFileCoverage ? "yes" : "no"} |`,
+      `| Lens passes | ${report.meta.ensembleLenses.length === 0 ? "none" : report.meta.ensembleLenses.join(", ")} |`,
+      `| Lens model | ${report.meta.lensModel ?? "not used"} |`,
+      `| Lens max turns | ${report.meta.lensMaxTurns ?? "not used"} |`,
       `| Commit | \`${report.meta.commit.slice(0, 12)}\` |`,
       `| Shards | ${run.receivedShards} merged, ${run.missingShards} missing |`,
       ""
@@ -2208,7 +2285,7 @@ var DirectoryAggregateEvalCommand = class {
   }
   /**
    * The step-summary section comparing the run with the baseline, with its annotation printed, run after the run's own
-   * files are written. A refusal (another judge, a dataset or cases the baseline lacks) becomes a section and a warning
+   * files are written. A refusal (another judge, another file-coverage or lens setting, a dataset or cases the baseline lacks) becomes a section and a warning
    * without figures and does not fail the job. A baseline file that is missing or not a metrics file is a
    * misconfiguration: it is reported the same way, and the job exits 1.
    */
@@ -2220,7 +2297,7 @@ var DirectoryAggregateEvalCommand = class {
       return { section: `
 ${comparisonRenderer.summary(comparison)}`, failed: false };
     } catch (error) {
-      const refused = error instanceof JudgeMismatchError || error instanceof BaselineDatasetMissingError || error instanceof NoComparableCasesError;
+      const refused = error instanceof JudgeMismatchError || error instanceof FileCoverageMismatchError || error instanceof EnsembleLensesMismatchError || error instanceof LensSettingsMismatchError || error instanceof BaselineDatasetMissingError || error instanceof NoComparableCasesError;
       const unusable = error instanceof BaselineUnreadableError || error instanceof BaselineInvalidError;
       if (!refused && !unusable) throw error;
       process.stdout.write(`${comparisonRenderer.refusalNotice(error.message)}
@@ -2604,7 +2681,8 @@ var GitHistoricReviewContextGathererPropsSchema = external_exports.object({
   maxChangedLines: external_exports.number().int().positive(),
   title: external_exports.string().describe("The title the reviewer sees in place of a pull request title."),
   body: external_exports.string().nullable().describe("The description the reviewer sees in place of a pull request description."),
-  requireFileCoverage: external_exports.boolean().describe("Ask the reviewer for file coverage and require it in the schema, as the action's `require-file-coverage` input does.")
+  requireFileCoverage: external_exports.boolean().describe("Ask the reviewer for file coverage and require it in the schema, as the action's `require-file-coverage` input does."),
+  passSettings: PassSettingsSchema.describe("The primary pass and the lens passes that follow it, planned the way the action's gather step plans them.")
 });
 var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
   static recordedHead = "recorded-head";
@@ -2621,7 +2699,7 @@ var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
     mkdirSync5(contextDir, { recursive: true });
     const mergeBase = git.run(["merge-base", baseSha, headSha]);
     const changes = new LocalGitChangeSet({ git }).collect({ mergeBase, headSha });
-    const gathered = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, prompt: "", schema: {}, charters: [], tierA: [], requireFileCoverage: this.props.requireFileCoverage, changedPaths: headPaths.of(changes.files), changedLines: changes.changedLines, incompleteReason: "" };
+    const gathered = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, passes: [], schema: {}, charters: [], tierA: [], requireFileCoverage: this.props.requireFileCoverage, changedPaths: headPaths.of(changes.files), changedLines: changes.changedLines, incompleteReason: "" };
     if (changes.changedLines > maxChangedLines) return { ...gathered, incompleteReason: this.tooLarge(changes.changedLines) };
     const files = new ReviewerContextFiles({ directory: contextDir });
     const policy = this.writeReviewPolicy(files, changes);
@@ -2629,7 +2707,17 @@ var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
     this.writeGitHubSubstitutes(files, changes, mergeBase);
     return {
       ...gathered,
-      prompt: reviewerPrompt.render({ kitHome: this.props.kitHome, prNumber: 0, repository: this.props.repository, contextDir, trustedRef: baseSha, headSha, requireFileCoverage: this.props.requireFileCoverage }),
+      passes: reviewPassPlanner.plan({
+        settings: this.props.passSettings,
+        kitHome: this.props.kitHome,
+        outDir: this.props.outDir,
+        prNumber: 0,
+        repository: this.props.repository,
+        contextDir,
+        trustedRef: baseSha,
+        headSha,
+        requireFileCoverage: this.props.requireFileCoverage
+      }),
       schema: strictMode.reviewerSchema({ kitHome: this.props.kitHome, requireFileCoverage: this.props.requireFileCoverage }),
       charters: policy.charters,
       tierA: policy.tierA
@@ -2691,7 +2779,8 @@ var GitCaseContextGathererPropsSchema = external_exports.object({
   outDir: external_exports.string().min(1).describe("Absolute; the reviewer is pointed at the context directory from the case worktree."),
   contextPath: external_exports.string().min(1).describe("The repository's own review rules file, read at each case's base."),
   maxChangedLines: external_exports.number().int().positive(),
-  requireFileCoverage: external_exports.boolean().describe("Ask each case's reviewer for file coverage and require it, as the action's `require-file-coverage` input does.")
+  requireFileCoverage: external_exports.boolean().describe("Ask each case's reviewer for file coverage and require it, as the action's `require-file-coverage` input does."),
+  passSettings: PassSettingsSchema.describe("The primary pass and the lens passes each case gets.")
 });
 var GitCaseContextGatherer = class {
   props;
@@ -2711,7 +2800,8 @@ var GitCaseContextGatherer = class {
       maxChangedLines: this.props.maxChangedLines,
       title: built.pull.title,
       body: built.pull.body,
-      requireFileCoverage: this.props.requireFileCoverage
+      requireFileCoverage: this.props.requireFileCoverage,
+      passSettings: this.props.passSettings
     }).gather();
   }
 };
@@ -2837,6 +2927,9 @@ var StreamTranscriptSchema = external_exports.string().transform(
 var ReviewerSessionRequestSchema = external_exports.object({
   caseId: external_exports.string().min(1),
   run: external_exports.number().int().min(0),
+  passId: external_exports.string().min(1).describe("Names the pass's transcript, `<passId>.json`."),
+  model: external_exports.string().min(1),
+  maxTurns: external_exports.number().int().positive(),
   workspace: external_exports.string().min(1).describe("The case worktree the session runs from."),
   contextDir: external_exports.string().min(1).describe("The directory the reviewer reads its context from, added to the session."),
   prompt: external_exports.string().min(1),
@@ -2844,10 +2937,8 @@ var ReviewerSessionRequestSchema = external_exports.object({
 });
 var ClaudeCliSessionPropsSchema = external_exports.object({
   claudeBin: external_exports.string().min(1),
-  model: external_exports.string().min(1),
-  maxTurns: external_exports.number().int().positive(),
   timeoutMs: external_exports.number().int().positive().describe("Wall-clock limit for one session."),
-  outDir: external_exports.string().min(1).describe("Holds `<case>/<run>/execution.json` for every session.")
+  outDir: external_exports.string().min(1).describe("Holds `<case>/<run>/<passId>.json` for every session.")
 });
 var ClaudeCliSession = class {
   props;
@@ -2855,8 +2946,8 @@ var ClaudeCliSession = class {
     this.props = ClaudeCliSessionPropsSchema.parse(props);
   }
   async run(request) {
-    const { caseId, run, workspace, contextDir, prompt, schema } = ReviewerSessionRequestSchema.parse(request);
-    const { claudeBin, model, maxTurns, timeoutMs, outDir } = this.props;
+    const { caseId, run, passId, model, maxTurns, workspace, contextDir, prompt, schema } = ReviewerSessionRequestSchema.parse(request);
+    const { claudeBin, timeoutMs, outDir } = this.props;
     const output = await new ExecFileClaudeProcess({ claudeBin }).run({
       args: [
         "-p",
@@ -2884,7 +2975,7 @@ var ClaudeCliSession = class {
     });
     const runDir = join10(outDir, caseId, String(run));
     mkdirSync6(runDir, { recursive: true });
-    const executionFile = join10(runDir, "execution.json");
+    const executionFile = join10(runDir, `${passId}.json`);
     writeFileSync5(executionFile, JSON.stringify(StreamTranscriptSchema.parse(output.stdout)));
     return { executionFile, timedOut: output.timedOut };
   }
@@ -3082,8 +3173,9 @@ var RecordingJudge = class {
 };
 
 // src/eval/services/review-sources/claude-review-source.ts
+import { readFileSync as readFileSync9 } from "node:fs";
 var ClaudeReviewSourcePropsSchema = external_exports.object({
-  session: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Runs the reviewer on a case.")
+  session: external_exports.custom((value) => typeof value === "object" && value !== null).describe("Runs each review pass on a case.")
 });
 var ClaudeReviewSource = class {
   reviewer = "claude";
@@ -3093,35 +3185,47 @@ var ClaudeReviewSource = class {
   }
   async obtain(request) {
     const { plantedCase, built, gathered, run } = request;
-    const session = await this.props.session.run({
-      caseId: plantedCase.eval.id,
-      run,
-      workspace: built.workspace,
-      contextDir: gathered.contextDir,
-      prompt: gathered.prompt,
-      schema: gathered.schema
-    });
-    const execution = transcriptReader.read(session.executionFile);
-    if (!execution.ok) {
-      const reason = session.timedOut ? "the review session outlived its wall-clock limit" : execution.reason;
-      const failure = { valid: false, problems: [reason], costUsd: execution.totalCostUsd };
-      return execution.usageLimit === void 0 ? failure : { ...failure, usageLimit: execution.usageLimit };
+    const sessions = [];
+    for (const pass of gathered.passes) {
+      sessions.push(
+        await this.props.session.run({
+          caseId: plantedCase.eval.id,
+          run,
+          passId: pass.id,
+          model: pass.model,
+          maxTurns: pass.maxTurns,
+          workspace: built.workspace,
+          contextDir: gathered.contextDir,
+          prompt: readFileSync9(pass.promptFile, "utf8"),
+          schema: gathered.schema
+        })
+      );
     }
+    const read = ensembleReview.read({
+      transcripts: gathered.passes.map((pass, index) => ({ passId: pass.id, lens: pass.lens, file: sessions[index]?.executionFile ?? "" }))
+    });
+    if (!read.ok) return this.failure({ read, timedOut: sessions.some((session) => session.timedOut) });
     try {
       const validated = reviewValidator.validate({
-        output: execution.output,
+        output: read.output,
         openFindingIds: [],
         tierA: gathered.tierA,
         charters: gathered.charters,
         requireFileCoverage: gathered.requireFileCoverage,
         changedPaths: gathered.changedPaths
       });
-      if (validated.problems.length > 0) return { valid: false, problems: validated.problems, costUsd: execution.totalCostUsd };
-      return { valid: true, review: validated.review, costUsd: execution.totalCostUsd, durationMs: execution.durationMs };
+      if (validated.problems.length > 0) return { valid: false, problems: validated.problems, costUsd: read.totalCostUsd };
+      return { valid: true, review: validated.review, costUsd: read.totalCostUsd, durationMs: read.durationMs };
     } catch (error) {
       if (!(error instanceof ZodError)) throw error;
-      return { valid: false, problems: [`the review result was rejected: ${error.message}`], costUsd: execution.totalCostUsd };
+      return { valid: false, problems: [`the review result was rejected: ${error.message}`], costUsd: read.totalCostUsd };
     }
+  }
+  failure(request) {
+    const { read, timedOut } = request;
+    const problems = timedOut ? ["the review session outlived its wall-clock limit"] : read.problems.length > 0 ? read.problems : ["the review session stopped at a Claude usage limit"];
+    const failure = { valid: false, problems, costUsd: read.totalCostUsd };
+    return read.usageLimit === void 0 ? failure : { ...failure, usageLimit: read.usageLimit };
   }
 };
 
@@ -3204,7 +3308,20 @@ var EnvironmentEvalCommand = class {
     const runner = new OfflineEvalRunner({
       store,
       builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve6(input.EVAL_CACHE_DIR), gitPassthrough: { PATH: input.PATH, HOME: input.HOME } }),
-      gatherer: new GitCaseContextGatherer({ kitHome, outDir, contextPath: input.EVAL_CONTEXT_PATH, maxChangedLines: input.EVAL_MAX_CHANGED_LINES, requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE }),
+      gatherer: new GitCaseContextGatherer({
+        kitHome,
+        outDir,
+        contextPath: input.EVAL_CONTEXT_PATH,
+        maxChangedLines: input.EVAL_MAX_CHANGED_LINES,
+        requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE,
+        passSettings: {
+          model: input.EVAL_MODEL,
+          maxTurns: input.EVAL_MAX_TURNS,
+          lenses: input.EVAL_ENSEMBLE_LENSES,
+          lensModel: input.EVAL_LENS_MODEL,
+          lensMaxTurns: input.EVAL_LENS_MAX_TURNS
+        }
+      }),
       source: this.source(input, outDir),
       judge: new RecordingJudge({
         judge: new ClaudeCliJudge({ claudeBin, model: input.EVAL_JUDGE_MODEL, kitHome }),
@@ -3226,6 +3343,7 @@ var EnvironmentEvalCommand = class {
         reviewerPromptSha256: promptDigest.sha256(join11(kitHome, "prompts", "reviewer.md")),
         claudeCodeVersion: claudeVersion,
         requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE,
+        ...this.lensMeta(input),
         commit: new LocalWorkspaceGit({ cwd: process.cwd() }).run(["rev-parse", "HEAD"])
       }
     });
@@ -3234,14 +3352,20 @@ var EnvironmentEvalCommand = class {
     const everyRunInvalid = report.cases.length > 0 && report.invalidRuns === report.cases.length;
     return report.meta.stopReason === "usage-limit" || everyRunInvalid ? 1 : 0;
   }
+  lensMeta(input) {
+    if (input.EVAL_REVIEWER !== "claude" || input.EVAL_ENSEMBLE_LENSES.length === 0) return { ensembleLenses: [] };
+    return {
+      ensembleLenses: input.EVAL_ENSEMBLE_LENSES,
+      lensModel: input.EVAL_LENS_MODEL ?? input.EVAL_MODEL,
+      lensMaxTurns: input.EVAL_LENS_MAX_TURNS ?? input.EVAL_MAX_TURNS
+    };
+  }
   source(input, outDir) {
     if (input.EVAL_REVIEWER === "oracle") return new OracleReviewSource();
     if (input.EVAL_REVIEWER === "empty") return new EmptyReviewSource();
     return new ClaudeReviewSource({
       session: new ClaudeCliSession({
         claudeBin: input.EVAL_CLAUDE_BIN,
-        model: input.EVAL_MODEL,
-        maxTurns: input.EVAL_MAX_TURNS,
         timeoutMs: input.EVAL_SESSION_TIMEOUT_SECONDS * 1e3,
         outDir
       })
@@ -3298,14 +3422,6 @@ var ShardMatrixWireSchema = external_exports.custom((value) => typeof value === 
 }));
 
 // src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.ts
-var UnsupportedPassesErrorPropsSchema = external_exports.object({ passes: external_exports.number() });
-var UnsupportedPassesError = class extends Error {
-  constructor(props) {
-    const { passes } = UnsupportedPassesErrorPropsSchema.parse(props);
-    super(`${passes} passes requested but the review action runs one; passes above 1 need lens passes, which it does not have yet`);
-    this.name = "UnsupportedPassesError";
-  }
-};
 var DuplicateCaseIdsErrorPropsSchema = external_exports.object({ caseIds: external_exports.array(external_exports.string()).min(1) });
 var DuplicateCaseIdsError = class extends Error {
   constructor(props) {
@@ -3392,7 +3508,6 @@ var DirectoryPlanEvalCommand = class {
   }
   async run() {
     const input = this.props.environment.evalInput();
-    if (input.EVAL_PASSES > 1) throw new UnsupportedPassesError({ passes: input.EVAL_PASSES });
     const directory = resolve7(input.EVAL_CASES_DIR);
     const available = existsSync7(directory) ? new DirectoryCaseStore({ directory }).ids() : [];
     const selected = input.EVAL_CASE_IDS ?? available;
@@ -3406,7 +3521,7 @@ var DirectoryPlanEvalCommand = class {
     const plan = shardPlanner.plan({
       caseIds,
       repeats: input.EVAL_REPEATS,
-      shardMaxRuns: input.EVAL_SHARD_MAX_RUNS,
+      shardMaxRuns: Math.max(1, Math.floor(input.EVAL_SHARD_MAX_RUNS / input.EVAL_PASSES)),
       maxParallel: input.EVAL_MAX_PARALLEL,
       costCapUsd: input.EVAL_COST_CAP_USD
     });

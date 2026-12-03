@@ -5,7 +5,10 @@ import type { EvalEnvironment } from "#src/config/services/eval-environment/eval
 import { baselineComparer } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer.js";
 import {
   BaselineDatasetMissingError,
+  EnsembleLensesMismatchError,
+  FileCoverageMismatchError,
   JudgeMismatchError,
+  LensSettingsMismatchError,
   NoComparableCasesError,
 } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.js";
 import { baselineSource } from "#src/eval/baseline/services/baseline-source/baseline-source.js";
@@ -66,7 +69,7 @@ export class DirectoryAggregateEvalCommand implements EvalCommand {
 
   /**
    * The step-summary section comparing the run with the baseline, with its annotation printed, run after the run's own
-   * files are written. A refusal (another judge, a dataset or cases the baseline lacks) becomes a section and a warning
+   * files are written. A refusal (another judge, another file-coverage or lens setting, a dataset or cases the baseline lacks) becomes a section and a warning
    * without figures and does not fail the job. A baseline file that is missing or not a metrics file is a
    * misconfiguration: it is reported the same way, and the job exits 1.
    */
@@ -76,7 +79,13 @@ export class DirectoryAggregateEvalCommand implements EvalCommand {
       process.stdout.write(`${comparisonRenderer.notice(comparison)}\n`);
       return { section: `\n${comparisonRenderer.summary(comparison)}`, failed: false };
     } catch (error) {
-      const refused = error instanceof JudgeMismatchError || error instanceof BaselineDatasetMissingError || error instanceof NoComparableCasesError;
+      const refused =
+        error instanceof JudgeMismatchError ||
+        error instanceof FileCoverageMismatchError ||
+        error instanceof EnsembleLensesMismatchError ||
+        error instanceof LensSettingsMismatchError ||
+        error instanceof BaselineDatasetMissingError ||
+        error instanceof NoComparableCasesError;
       const unusable = error instanceof BaselineUnreadableError || error instanceof BaselineInvalidError;
       if (!refused && !unusable) throw error;
 

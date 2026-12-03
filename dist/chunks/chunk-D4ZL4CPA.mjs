@@ -1,7 +1,9 @@
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
+  PassPlanSchema,
+  ReviewLensSchema,
   external_exports
-} from "./chunk-3UVWNG6J.mjs";
+} from "./chunk-YDFGX45U.mjs";
 
 // src/action-steps/services/context-gathering/change-history.ts
 var GitChangeHistoryPropsSchema = external_exports.object({
@@ -231,27 +233,97 @@ var MissingCommitError = class extends Error {
   }
 };
 
+// src/action-steps/services/pass-planning/review-pass-planner.ts
+import { mkdirSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join3 } from "node:path";
+
+// src/action-steps/schemas/pass-settings/pass-settings-schema.ts
+var PassSettingsSchema = external_exports.object({
+  model: external_exports.string().min(1).describe("The primary pass's model."),
+  maxTurns: external_exports.number().int().positive().describe("The primary pass's turn budget."),
+  lenses: external_exports.array(ReviewLensSchema).describe("The lens passes that follow the primary pass, in slot order. None means a single pass."),
+  lensModel: external_exports.string().min(1).optional().describe("The model of every lens pass; the primary model when unset."),
+  lensMaxTurns: external_exports.number().int().positive().optional().describe("The turn budget of every lens pass; the primary turn budget when unset.")
+});
+
 // src/action-steps/services/prompt-rendering/reviewer-prompt.ts
 import { readFileSync } from "node:fs";
 import { join as join2 } from "node:path";
 var ReviewerPromptRequestSchema = external_exports.object({
-  kitHome: external_exports.string().describe("The directory holding `prompts/reviewer.md`."),
+  kitHome: external_exports.string().describe("The directory holding `prompts/`."),
   prNumber: external_exports.number(),
   repository: external_exports.string().describe("The repository as owner/name."),
   contextDir: external_exports.string().describe("The directory the reviewer reads."),
   trustedRef: external_exports.string(),
   headSha: external_exports.string(),
-  requireFileCoverage: external_exports.boolean().describe("Whether the reviewer must account for every changed file in `coverage.files`.")
+  requireFileCoverage: external_exports.boolean().describe("Whether the reviewer must account for every changed file in `coverage.files`."),
+  lens: ReviewLensSchema.optional().describe("Renders a lens pass, `prompts/lens.md` with that lens's addendum, instead of the primary pass's `prompts/reviewer.md`.")
 });
 var TemplateReviewerPrompt = class _TemplateReviewerPrompt {
   static optionalFileCoverage = "**File coverage is optional here.** You may include `extensions.flight_rules.coverage.files` as `method.md` describes, but this action does not yet check it against the changed files. Where `method.md` says a changed file missing from `coverage.files` is reported as incomplete coverage, that does not apply in this action: leaving a file out does not make the pass INCOMPLETE.";
   static requiredFileCoverage = "**File coverage is required.** `extensions.flight_rules.coverage.files` must hold exactly one entry for every changed file in `pull-request.json`, as `method.md` describes: the new path for a renamed file, none for a deleted one. A changed file missing from `coverage.files`, or listed twice, makes the pass INCOMPLETE. Mark a file `reviewed` only after you read its diff.";
   render(request) {
-    const { kitHome, prNumber, repository, contextDir, trustedRef, headSha, requireFileCoverage } = ReviewerPromptRequestSchema.parse(request);
-    return readFileSync(join2(kitHome, "prompts", "reviewer.md"), "utf8").replaceAll("{{PR_NUMBER}}", String(prNumber)).replaceAll("{{REPOSITORY}}", repository).replaceAll("{{CONTEXT_DIR}}", contextDir).replaceAll("{{TRUSTED_REF}}", trustedRef).replaceAll("{{HEAD_SHA}}", headSha).replaceAll("{{FILE_COVERAGE}}", requireFileCoverage ? _TemplateReviewerPrompt.requiredFileCoverage : _TemplateReviewerPrompt.optionalFileCoverage);
+    const { kitHome, prNumber, repository, contextDir, trustedRef, headSha, requireFileCoverage, lens } = ReviewerPromptRequestSchema.parse(request);
+    return this.template(kitHome, lens).replaceAll("{{PR_NUMBER}}", String(prNumber)).replaceAll("{{REPOSITORY}}", repository).replaceAll("{{CONTEXT_DIR}}", contextDir).replaceAll("{{TRUSTED_REF}}", trustedRef).replaceAll("{{HEAD_SHA}}", headSha).replaceAll("{{FILE_COVERAGE}}", requireFileCoverage ? _TemplateReviewerPrompt.requiredFileCoverage : _TemplateReviewerPrompt.optionalFileCoverage);
+  }
+  template(kitHome, lens) {
+    if (lens === void 0) return readFileSync(join2(kitHome, "prompts", "reviewer.md"), "utf8");
+    const focus = readFileSync(join2(kitHome, "prompts", "lenses", `${lens}.md`), "utf8").trim();
+    return readFileSync(join2(kitHome, "prompts", "lens.md"), "utf8").replaceAll("{{LENS_NAME}}", lens).replaceAll("{{LENS_FOCUS}}", focus);
   }
 };
 var reviewerPrompt = new TemplateReviewerPrompt();
+
+// src/action-steps/services/pass-planning/review-pass-planner.ts
+var ReviewPassPlanRequestSchema = external_exports.object({
+  settings: PassSettingsSchema,
+  kitHome: external_exports.string().describe("The directory holding `prompts/`."),
+  outDir: external_exports.string().describe("Where `prompts/<id>.md` for every pass and `pass-plan.json` are written."),
+  prNumber: external_exports.number(),
+  repository: external_exports.string().describe("The repository as owner/name."),
+  contextDir: external_exports.string().describe("The directory every pass reads."),
+  trustedRef: external_exports.string(),
+  headSha: external_exports.string(),
+  requireFileCoverage: external_exports.boolean().describe("Whether every pass must account for every changed file in `coverage.files`.")
+});
+var FileReviewPassPlanner = class {
+  plan(request) {
+    const { settings, outDir, ...promptRequest } = ReviewPassPlanRequestSchema.parse(request);
+    const promptsDir = join3(outDir, "prompts");
+    mkdirSync(promptsDir, { recursive: true });
+    const lensSlots = settings.lenses.map((lens, index) => ({ id: `lens-${index + 1}`, lens }));
+    const passes = [
+      this.pass({ id: "primary", model: settings.model, maxTurns: settings.maxTurns, promptsDir, prompt: reviewerPrompt.render(promptRequest) }),
+      ...lensSlots.map(
+        ({ id, lens }) => this.pass({
+          id,
+          lens,
+          model: settings.lensModel ?? settings.model,
+          maxTurns: settings.lensMaxTurns ?? settings.maxTurns,
+          promptsDir,
+          prompt: reviewerPrompt.render({ ...promptRequest, lens })
+        })
+      )
+    ];
+    const plan = PassPlanSchema.parse(passes);
+    writeFileSync2(join3(outDir, "pass-plan.json"), `${JSON.stringify(plan, null, 2)}
+`);
+    return plan;
+  }
+  pass(input) {
+    const promptFile = join3(input.promptsDir, `${input.id}.md`);
+    writeFileSync2(promptFile, input.prompt);
+    return {
+      id: input.id,
+      role: input.lens === void 0 ? "primary" : "lens",
+      ...input.lens === void 0 ? {} : { lens: input.lens },
+      promptFile,
+      model: input.model,
+      maxTurns: input.maxTurns
+    };
+  }
+};
+var reviewPassPlanner = new FileReviewPassPlanner();
 
 // src/ci/services/checks-file/checks-file.ts
 var ChecksFileSchema = external_exports.object({
@@ -380,7 +452,8 @@ export {
   ManualReviewRefusedError,
   WorkspaceHeadMismatchError,
   MissingCommitError,
-  reviewerPrompt,
+  PassSettingsSchema,
+  reviewPassPlanner,
   checksFile,
   headPaths,
   LocalWorkspaceGit

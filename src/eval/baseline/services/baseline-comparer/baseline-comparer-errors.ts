@@ -25,6 +25,31 @@ export class FileCoverageMismatchError extends Error {
   }
 }
 
+const EnsembleLensesMismatchErrorPropsSchema = z.object({ baselineLenses: z.array(z.string()), runLenses: z.array(z.string()) });
+export type EnsembleLensesMismatchErrorProps = z.input<typeof EnsembleLensesMismatchErrorPropsSchema>;
+
+/** The baseline and the run differ in their lens passes, so a recall difference could come from the ensemble rather than from what the run set out to measure. */
+export class EnsembleLensesMismatchError extends Error {
+  constructor(props: EnsembleLensesMismatchErrorProps) {
+    const { baselineLenses, runLenses } = EnsembleLensesMismatchErrorPropsSchema.parse(props);
+    const describe = (lenses: string[]): string => (lenses.length === 0 ? "no lens passes" : `lens passes ${lenses.join(", ")}`);
+    super(`the baseline ran with ${describe(baselineLenses)} but this run with ${describe(runLenses)}; no comparison is reported`);
+    this.name = "EnsembleLensesMismatchError";
+  }
+}
+
+const LensSettingsMismatchErrorPropsSchema = z.object({ baselineSettings: z.string(), runSettings: z.string() });
+export type LensSettingsMismatchErrorProps = z.input<typeof LensSettingsMismatchErrorPropsSchema>;
+
+/** The baseline and the run ran their lens passes with a different model or turn budget, so a recall difference could come from them. */
+export class LensSettingsMismatchError extends Error {
+  constructor(props: LensSettingsMismatchErrorProps) {
+    const { baselineSettings, runSettings } = LensSettingsMismatchErrorPropsSchema.parse(props);
+    super(`the baseline ran its lens passes with ${baselineSettings} but this run with ${runSettings}; no comparison is reported`);
+    this.name = "LensSettingsMismatchError";
+  }
+}
+
 const BaselineDatasetMissingErrorPropsSchema = z.object({ dataset: z.string(), known: z.array(z.string()) });
 export type BaselineDatasetMissingErrorProps = z.input<typeof BaselineDatasetMissingErrorPropsSchema>;
 

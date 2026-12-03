@@ -24,6 +24,7 @@ recovered findings     returns one JSON review object     publish findings, repl
 
 - **Gather.** Loads the PR, its diff (merge-base to head, so a stacked PR is reviewed only for its own changes), review threads and earlier finding records. It also snapshots the head's check runs and commit statuses (excluding the review's own jobs), so the reviewer can cite a passed check run as evidence. Repository rules (`CODE-REVIEW.md`, `AGENTS.md`, `CLAUDE.md`, `CODEOWNERS`) are read from the default branch's commit, never from the PR head.
 - **Review.** [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action) runs Claude with only Read, Glob and Grep: no shell at all. Git history the reviewer needs (the diff, the PR's commits, recent history of changed files) is precomputed into context files. The flight-rules transport schema is enforced as structured output and extended so `extensions.flight_rules` (charter coverage) is required. With `require-file-coverage` on, the reviewer is also asked for `coverage.files`, one entry per changed file, and post ends the pass INCOMPLETE when a changed file is missing or listed twice.
+- **Lens passes (optional).** With `ensemble-lenses` set, up to three further review sessions run one after another after the primary pass, each through one lens (`correctness`, `design` or `testing`) with the same read-only tools and schema. Post merges every pass into one review before the evidence checks. See [Lens passes](#lens-passes).
 - **Defer.** On a later pass the reviewer may raise findings about code that was already in the PR at the last reviewed head. In post, each new finding whose lines were all unchanged since that head and whose severity ranks below `late-finding-threshold` (default `critical`) is deferred: it is never posted, never becomes a record and never counts toward the outcome. PR-wide findings always post, and with no trusted last reviewed head every finding posts. If deferral removes every blocking finding, a claimed `CHANGES_NEEDED` or `ESCALATE` is treated as `APPROVED` so the outcome comes from what remains. After publishing, deferred findings are merged, by fingerprint, into one `potential-follow-up-issue` comment on the PR, which is written only when its content changes. A rerun at the same head has no changed lines, so it defers every new finding below the threshold. The reviewer is not shown that comment.
 - **Post.** Validates the result with `reviewContract.parse`, then plans transitions with the flight-rules `EvidenceReviewPlanner` and `GitHubReviewVerifier`. It persists records in contract order and computes the outcome. The model's proposed outcome is never trusted on its own.
 
@@ -69,6 +70,9 @@ The review runs alongside CI rather than after it, so CI is often still pending 
 | `fail-on` | `not-approved` | `not-approved`, `incomplete` or `never`. |
 | `late-finding-threshold` | `critical` | `critical`, `major`, `minor` or `trivial`. On a later pass, new findings on lines the PR already had at the last reviewed head are posted only at or above this severity; the rest go to the follow-up comment. |
 | `require-file-coverage` | `false` | Ask the reviewer to account for every changed file in `coverage.files` and require it in the output schema. A changed file that is missing, or listed twice, ends the pass INCOMPLETE, and the summary's coverage fold gains a file table. |
+| `ensemble-lenses` | empty | Lens passes to run after the primary pass, in order: a comma list drawn from `correctness`, `design` and `testing`. Empty runs the primary pass alone. Each lens is another full review session, so raise the job's `timeout-minutes`; see [Lens passes](#lens-passes). |
+| `lens-model` | empty | Model for every lens pass. Empty uses `model`. |
+| `lens-max-turns` | empty | Turn budget for every lens pass. Empty uses `max-turns`. |
 | `skip-label` | `skip-review` | PRs with this label are skipped. |
 | `max-changed-lines` | `20000` | Larger PRs end INCOMPLETE without a model run. |
 | `dry-run` | `false` | Log GitHub writes instead of making them. |
@@ -119,7 +123,7 @@ npm run build
 EVAL_CASE_LIMIT=2 node dist/eval.mjs
 ```
 
-It writes `eval-report.json` (saved after every case and marked truncated with the stop reason `interrupted` until the run ends, so a run that is cancelled or times out leaves a partial report), `judgements.jsonl` (the judge verdicts of every scored run, with its case and repeat, the full issue and finding, the judge model and the judge-prompt hash; a run invalidated by a judge failure leaves no verdicts, so the judge-agreement sample never draws from one) and, per run, the context directory and `execution.json` transcript under `eval/out/` (ignored by git). The report holds each run's score, an aggregate and a recall noise floor per dataset, the count of invalid runs, and the model, judge model, prompt hashes, Claude Code version and commit the run used. The oracle and empty reviewers run no model, so the report has no model for them. In the run mode, `dist/eval.mjs` exits 1 when every run it made is invalid, for example when the judge never answers.
+It writes `eval-report.json` (saved after every case and marked truncated with the stop reason `interrupted` until the run ends, so a run that is cancelled or times out leaves a partial report), `judgements.jsonl` (the judge verdicts of every scored run, with its case and repeat, the full issue and finding, the judge model and the judge-prompt hash; a run invalidated by a judge failure leaves no verdicts, so the judge-agreement sample never draws from one) and, per run, the context directory and one transcript per review pass (`primary.json`, then `lens-1.json` and so on) under `eval/out/` (ignored by git). The report holds each run's score, an aggregate and a recall noise floor per dataset, the count of invalid runs, and the model, judge model, prompt hashes, Claude Code version and commit the run used. The oracle and empty reviewers run no model, so the report has no model for them. In the run mode, `dist/eval.mjs` exits 1 when every run it made is invalid, for example when the judge never answers.
 
 - **Invalid runs.** A result that does not parse, fails strict mode, is missing, or was refused for usage is reported as invalid, counted and left out of every aggregate. It is never scored as an empty review.
 - **Noise floor.** Recall is taken once per repeat and summarised as mean, sd, min and max, with the mean per-case sd. In a run that stopped early, a repeat with fewer runs than the fullest repeat is left out; a run that stopped during its only repeat keeps it. Run with `EVAL_REPEATS=3` or more, and adopt a change only when it beats that spread. Compare only reports with the same judge model and judge prompt hash.
@@ -144,7 +148,10 @@ It writes `eval-report.json` (saved after every case and marked truncated with t
 | `EVAL_SESSION_TIMEOUT_SECONDS` | `1800` | Wall-clock limit per review; the session is interrupted with SIGINT and killed if it has not exited 10 seconds later |
 | `EVAL_COST_CAP_USD` | none | Cumulative cost cap (sessions that report no cost are not counted) |
 | `EVAL_REQUIRE_FILE_COVERAGE` | `false` | `true` makes each review ask for and enforce file coverage the way the action's `require-file-coverage` input does; a changed file that is missing or listed twice makes the run invalid |
-| `EVAL_PASSES` | `1` | Review passes per case; `plan` refuses more than 1 until the action has lens passes |
+| `EVAL_PASSES` | from `EVAL_ENSEMBLE_LENSES` | Reviews per case in all (1 to 4): the primary pass, then the first passes-1 lenses in the order `correctness`, `design`, `testing`. When `EVAL_ENSEMBLE_LENSES` is also set, the two must agree |
+| `EVAL_ENSEMBLE_LENSES` | empty | The lens passes that follow the primary pass, in order, as the action's `ensemble-lenses` input names them; the same prompts and merge run, and cost and duration are summed over the passes |
+| `EVAL_LENS_MODEL` | `EVAL_MODEL` | Model of every lens pass |
+| `EVAL_LENS_MAX_TURNS` | `EVAL_MAX_TURNS` | Turn budget of every lens pass |
 | `EVAL_JUDGEMENTS_PATH` | `eval/out/judgements.jsonl` | `sample`: the judgements a run recorded |
 | `EVAL_LABELS_PATH` | `eval/labels/judge-pairs.v1.jsonl` | The pairs a human labels (no verdicts) |
 | `EVAL_VERDICTS_PATH` | `eval/labels/judge-verdicts.v1.jsonl` | `sample` writes and `agree` reads the judge's verdict for each pair |
@@ -182,7 +189,10 @@ gh workflow run eval.yml -f repeats=5 -f max-cost-usd=200
 | `model` | the action's default model | Reviewer model |
 | `repeats` | `1` | Reviews per case (1 to 10); the noise floor needs 3 or more |
 | `case-limit` | `0` | First N cases by id; `0` is every case |
-| `passes` | `1` | Review passes per case; anything above 1 fails the plan until the action has lens passes |
+| `passes` | from `ensemble-lenses` | Reviews per case in all (1 to 4): the primary pass, then the first passes-1 lenses in the order `correctness`, `design`, `testing`. When `ensemble-lenses` is also set, the two must agree |
+| `ensemble-lenses` | none | Comma list drawn from `correctness`, `design` and `testing`; the lens passes that follow the primary pass |
+| `lens-model` | the reviewer model | Model of every lens pass |
+| `lens-max-turns` | the reviewer turn budget | Turn budget of every lens pass |
 | `reviewer` | `claude` | `claude`, `oracle` or `empty` |
 | `judge-model` | the eval default | Judge model |
 | `max-cost-usd` | none | Cost cap for the whole run, split evenly across the shards, each stopping at its share |
@@ -194,9 +204,9 @@ gh workflow run eval.yml -f repeats=5 -f max-cost-usd=200
 
 Three jobs run in order:
 
-- **plan** runs `EVAL_MODE=plan`, which validates the inputs and writes the shard matrix: one shard per repeat, and a repeat with more than `EVAL_SHARD_MAX_RUNS` cases split into the fewest even chunks, so no job nears GitHub's six-hour limit. It fails past 256 shards.
+- **plan** runs `EVAL_MODE=plan`, which validates the inputs and writes the shard matrix: one shard per repeat, and a repeat with more than `EVAL_SHARD_MAX_RUNS` cases split into the fewest even chunks, so no job nears GitHub's six-hour limit. With lens passes a shard's case count shrinks by the number of passes each case gets, so a shard still performs at most `EVAL_SHARD_MAX_RUNS` sessions. It fails past 256 shards.
 - **shard** installs the Claude Code version that the `claude-code-action` pin in `action.yml` installs (read from that action's `base-action/action.yml` at run time, so the two cannot drift), reviews its chunk of cases and uploads `eval-shard-<index>` with the report and `judgements.jsonl`, even when the shard failed or reached its job timeout, in which case the report holds the cases finished so far and is marked interrupted. Shards run at most `max-parallel` at a time so the subscription behind the token is not drained. A shard that reaches a Claude usage limit stops without scoring, writes its partial report and fails; the shards that follow also stop at their first review.
-- **aggregate** runs `EVAL_MODE=aggregate`: it merges the shard reports, recomputes each dataset's aggregate and noise floor with the same scorer and noise floor a single run uses (datasets are never blended), and writes `metrics.json` and `summary.md` to the `eval-metrics` artifact, kept 30 days, and the summary table to the run's step summary. The table shows, per dataset, recall mean ± sd across repeats, union recall, precision, estimated cost, mean duration and valid and invalid runs, then the model, judge model and prompt hashes. It refuses to merge shards that ran with a different model, judge, prompt, Claude Code version or commit.
+- **aggregate** runs `EVAL_MODE=aggregate`: it merges the shard reports, recomputes each dataset's aggregate and noise floor with the same scorer and noise floor a single run uses (datasets are never blended), and writes `metrics.json` and `summary.md` to the `eval-metrics` artifact, kept 30 days, and the summary table to the run's step summary. The table shows, per dataset, recall mean ± sd across repeats, union recall, precision, estimated cost, mean duration and valid and invalid runs, then the model, judge model and prompt hashes. It refuses to merge shards that ran with a different model, judge, prompt, Claude Code version, file-coverage setting, lens passes or commit.
 
 #### Comparing with a baseline
 
@@ -248,6 +258,20 @@ Only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repea
 `require-file-coverage` (and `EVAL_REQUIRE_FILE_COVERAGE` for the eval) is off by default. It flips to on only if a 5-repeat run with coverage on beats a 5-repeat run with coverage off by more than the noise floor. Those two full runs are compared directly, and the result is recorded here.
 
 A run's report records whether coverage was required (`require_file_coverage`). Shards with different settings are never merged, and the baseline comparison used by the prompt-change check refuses a run whose setting differs from its baseline, because that check measures a prompt change, not the coverage setting.
+
+### Lens passes
+
+`ensemble-lenses` (and `EVAL_ENSEMBLE_LENSES` for the eval) is empty by default, which runs the primary pass alone. The default stays off until a 5-repeat run with lens passes on and a 5-repeat run with them off, over the planted-bug dataset, show a recall gain beyond the noise floor; those two full runs are compared directly and the result is recorded here.
+
+How the passes run:
+
+- Gather writes `pass-plan.json` (one entry per pass: `id`, `role`, `lens`, `promptFile`, `model`, `maxTurns`) and a prompt for each pass. The primary pass keeps `prompts/reviewer.md`. A lens pass is `prompts/lens.md` plus the lens's addendum from `prompts/lenses/`, drawn from the holistic lenses of the flight-rules review method, and it returns the same strict structured output.
+- `action.yml` has three fixed lens slots after the primary step, each running only when gather filled it and the primary step succeeded, so a primary failure or usage limit spends no lens sessions. Composite actions cannot loop or run steps in parallel, so the passes run one after another and the job takes about (1 + lenses) times as long as a single pass. Raise `timeout-minutes` in the calling workflow to match: the example workflow's 45 minutes suits a single pass.
+- `claude-code-action` writes every session's transcript to the same `claude-execution-output.json` under `RUNNER_TEMP`, and reports that path even when the current session wrote nothing, so a step after each Claude step moves the transcript to `transcripts/<pass>.json`. Moving rather than copying keeps a pass that wrote nothing from picking up the previous pass's file.
+- Post reads every transcript and merges the reviews with the flight-rules `ReviewEnsemble.merge`, with the primary pass leading, before the strict, coverage, late-finding and evidence checks run on the merged review. A finding two lenses both report is kept once, at the higher severity, and blocking if either copy blocks. Mandate coverage and file coverage are unioned. The summary shows the lens count and a folded merge trace.
+- The pass ends INCOMPLETE when a lens has no usable transcript, a lens or the primary pass stopped at a Claude usage limit, or the merge rejects the reviews; the summary names the lens.
+
+A run's report records its lens passes (`ensemble_lenses`, in order) and, when there are any, the model and turn budget they ran with (`lens_model`, `lens_max_turns`, resolved against the reviewer's). Shards that differ in any of these are never merged, and the baseline comparison used by the prompt-change check refuses a run that differs from its baseline in any of them, because that check measures a prompt change, not the ensemble.
 
 ## License
 

@@ -27,8 +27,77 @@ describe("ClaudeReviewSource", () => {
     await source.obtain(evalCaseFixtures.request({ gathered }));
 
     expect(requests).toEqual([
-      { caseId: "case-a", run: 0, workspace: "/work/case-a", contextDir: "/out/case-a/0/context", prompt: "Review it.", schema: { type: "object" } },
+      { caseId: "case-a", run: 0, passId: "primary", model: "claude-opus-5-5", maxTurns: 100, workspace: "/work/case-a", contextDir: "/out/case-a/0/context", prompt: "Review it.", schema: { type: "object" } },
     ]);
+  });
+
+  describe("with lens passes", () => {
+    const lensed = evalCaseFixtures.gathered({ tierA: ["M-1"], charters: ["coding-charter"], passes: evalCaseFixtures.passes(["correctness", "design"]) });
+    const sourceForPasses = (transcripts: unknown[][]) => {
+      const requests: ReviewerSessionRequest[] = [];
+      const session: ReviewerSession = {
+        run: async (request): Promise<ReviewerSessionRun> => {
+          requests.push(request);
+          return { executionFile: files.write(transcripts[requests.length - 1]), timedOut: false };
+        },
+      };
+      return { requests, source: new ClaudeReviewSource({ session }) };
+    };
+
+    it("runs each planned pass in order with that pass's prompt, model and turn budget", async () => {
+      const review = reviewFixtures.review([], "APPROVED");
+      const { source, requests } = sourceForPasses([[result({ structured_output: review })], [result({ structured_output: review })], [result({ structured_output: review })]]);
+
+      await source.obtain(evalCaseFixtures.request({ gathered: lensed }));
+
+      expect(requests.map(({ passId, model, maxTurns, prompt }) => ({ passId, model, maxTurns, prompt }))).toEqual([
+        { passId: "primary", model: "claude-opus-5-5", maxTurns: 100, prompt: "Review it." },
+        { passId: "lens-1", model: "claude-lens", maxTurns: 40, prompt: "Review it as correctness." },
+        { passId: "lens-2", model: "claude-lens", maxTurns: 40, prompt: "Review it as design." },
+      ]);
+    });
+
+    it("merges the lens reviews into the one review it scores and sums the cost and duration of every pass", async () => {
+      const own = reviewFixtures.newFinding({ severity: "minor", blocking: false, path: "src/own.ts", line: 2, subject: "Name the retry limit" });
+      const found = reviewFixtures.newFinding({ severity: "major", blocking: true, path: "src/found.ts", line: 8, subject: "Check the tenant before the query" });
+      const { source } = sourceForPasses([
+        [result({ structured_output: reviewFixtures.review([own], "APPROVED"), total_cost_usd: 1, duration_ms: 1000 })],
+        [result({ structured_output: reviewFixtures.review([found], "CHANGES_NEEDED"), total_cost_usd: 0.5, duration_ms: 2000 })],
+        [result({ structured_output: reviewFixtures.review([], "APPROVED"), total_cost_usd: 0.25, duration_ms: 3000 })],
+      ]);
+
+      const attempt = await source.obtain(evalCaseFixtures.request({ gathered: lensed }));
+
+      expect(attempt).toMatchObject({ valid: true, costUsd: 1.75, durationMs: 6000 });
+      expect(attempt.valid && attempt.review.findings.map((finding) => finding.path)).toEqual(["src/own.ts", "src/found.ts"]);
+      expect(attempt.valid && attempt.review.outcome).toBe("CHANGES_NEEDED");
+    });
+
+    it("makes the run invalid, keeping the cost spent, when a lens ended without a review", async () => {
+      const review = reviewFixtures.review([], "APPROVED");
+      const { source } = sourceForPasses([
+        [result({ structured_output: review, total_cost_usd: 1 })],
+        [result({ subtype: "error_max_turns", is_error: true, total_cost_usd: 0.5 })],
+        [result({ structured_output: review, total_cost_usd: 0.25 })],
+      ]);
+
+      const attempt = await source.obtain(evalCaseFixtures.request({ gathered: lensed }));
+
+      expect(attempt).toEqual({ valid: false, problems: ["the correctness lens pass: the reviewer ended with error_max_turns"], costUsd: 1.75 });
+    });
+
+    it("carries a lens's usage limit so the run stops, and says which pass hit it", async () => {
+      const review = reviewFixtures.review([], "APPROVED");
+      const limited = [
+        { type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1_764_486_000, rateLimitType: "five_hour" } },
+        result({ is_error: true, result: "You've hit your limit" }),
+      ];
+      const { source } = sourceForPasses([[result({ structured_output: review })], limited, [result({ structured_output: review })]]);
+
+      const attempt = await source.obtain(evalCaseFixtures.request({ gathered: lensed }));
+
+      expect(attempt).toMatchObject({ valid: false, problems: ["the correctness lens pass stopped at a Claude usage limit"], usageLimit: { limitType: "five_hour" } });
+    });
   });
 
   it("returns a validated review with the cost, duration and turns the session reported", async () => {
@@ -44,7 +113,7 @@ describe("ClaudeReviewSource", () => {
     expect(await source.obtain(evalCaseFixtures.request({ gathered }))).toEqual({ valid: false, problems: ["the reviewer returned no structured review"], costUsd: 0.75 });
   });
 
-  it("makes a usage-limited run invalid and carries the limit", async () => {
+  it("makes a usage-limited primary pass invalid with a reason of its own and carries the limit", async () => {
     const { source } = sourceFor([
       { type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1_764_486_000, rateLimitType: "five_hour" } },
       result({ is_error: true, result: "You've hit your limit" }),
@@ -52,7 +121,7 @@ describe("ClaudeReviewSource", () => {
 
     const attempt = await source.obtain(evalCaseFixtures.request({ gathered }));
 
-    expect(attempt).toMatchObject({ valid: false, usageLimit: { limitType: "five_hour" } });
+    expect(attempt).toMatchObject({ valid: false, problems: ["the review session stopped at a Claude usage limit"], usageLimit: { limitType: "five_hour" } });
   });
 
   it("makes an output that does not parse as a review invalid", async () => {

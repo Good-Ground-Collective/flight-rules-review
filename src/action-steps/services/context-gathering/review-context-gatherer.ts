@@ -7,12 +7,14 @@ import { GitChangeHistory } from "#src/action-steps/services/context-gathering/c
 import { AuthorityCommenterDirectory } from "#src/action-steps/services/context-gathering/commenter-directory.js";
 import { GitHubCommitsSince } from "#src/action-steps/services/context-gathering/commits-since.js";
 import { ReviewerContextFiles, type ContextFiles } from "#src/action-steps/services/context-gathering/context-files.js";
+import { ThreadedConversationEntries } from "#src/action-steps/services/context-gathering/conversation-entries.js";
 import { ManualReviewRefusedError, MissingCommitError, WorkspaceHeadMismatchError } from "#src/action-steps/services/context-gathering/gather-errors.js";
 import { ThreadedPriorFindings } from "#src/action-steps/services/context-gathering/prior-findings.js";
 import { skipReasons } from "#src/action-steps/services/context-gathering/skip-reasons.js";
 import { JsonGatherStateFile, type GatherStateFile } from "#src/action-steps/services/gather-state/gather-state-file.js";
 import { jsonQuoter } from "#src/action-steps/services/json-quoting/json-quoter.js";
-import { reviewerPrompt } from "#src/action-steps/services/prompt-rendering/reviewer-prompt.js";
+import { passPublisher } from "#src/action-steps/services/pass-planning/pass-publisher.js";
+import { reviewPassPlanner } from "#src/action-steps/services/pass-planning/review-pass-planner.js";
 import { GitHubStepOutput, type StepOutput } from "#src/action-steps/services/step-output/step-output.js";
 import type { AuthorityPolicy } from "#src/authority/models/policy/authority-policy.js";
 import { GitHubCommenterAuthorityResolver } from "#src/authority/services/commenter-authority-resolver/commenter-authority-resolver.js";
@@ -23,13 +25,12 @@ import type { GatherInput } from "#src/config/schemas/action-inputs/action-input
 import type { ActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { decisionOwnerParser } from "#src/config/services/decision-owners/decision-owner-parser.js";
 import { FetchGitHubClient, type GitHubClient } from "#src/github/services/client/client.js";
-import type { GitHubUser, IssueComment } from "#src/pull-request/models/wire/pull-request-wire.js";
+import type { GitHubUser } from "#src/pull-request/models/wire/pull-request-wire.js";
 import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 import { headPaths } from "#src/pull-request/services/head-paths/head-paths.js";
 import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import { GitReviewedChanges, type ReviewedChanges } from "#src/pull-request/services/reviewed-changes/reviewed-changes.js";
 import { LocalWorkspaceGit, type WorkspaceGit } from "#src/pull-request/services/workspace-git/workspace-git.js";
-import { FOLLOW_UP_MARKER } from "#src/review/publishing/models/follow-up-marker/follow-up-marker.js";
 import { stateRecovery } from "#src/review/state/services/recovery/state-recovery.js";
 import { strictMode } from "#src/review/result/services/strict-mode/strict-mode.js";
 
@@ -143,6 +144,7 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
       charters: [],
       tierA: [],
       requireFileCoverage: input.REQUIRE_FILE_COVERAGE,
+      passes: [],
       changedPaths: headPaths.of(snapshot.files),
       policy,
       recovered,
@@ -192,20 +194,7 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
 
     const commitsSince = await new GitHubCommitsSince({ client, repo }).describe(state.recovered.state?.sha, headSha);
     files.writePriorFindings(new ThreadedPriorFindings().build({ snapshot, recovered: state.recovered, directory, commitsSince }));
-    files.writeConversation({
-      issueComments: snapshot.issueComments
-        .filter((comment) => comment.id !== state.recovered.summaryCommentId && !this.isFollowUpComment(comment, bot.id))
-        .map((comment) => ({
-          commentId: comment.id,
-          url: comment.html_url,
-          createdAt: comment.created_at,
-          author: directory.person(comment.user),
-          body: comment.body,
-        })),
-      reviews: snapshot.reviews
-        .filter((review) => review.user?.id !== bot.id && review.body)
-        .map((review) => ({ reviewId: review.id, state: review.state, url: review.html_url, author: directory.person(review.user), body: review.body })),
-    });
+    files.writeConversation(new ThreadedConversationEntries().build({ snapshot, directory, botId: bot.id, summaryCommentId: state.recovered.summaryCommentId }));
     files.writePullRequest({
       repository: repo,
       number: pull.number,
@@ -227,10 +216,6 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
     });
     files.writeChecks(checksFile.build(await this.loadChecks(client, input, headSha), headSha, new Date().toISOString()));
     files.writeAuthority({ policyDescription: decisionAuthority.describePolicy(state.policy, pull.user.login), commenters: authority });
-  }
-
-  private isFollowUpComment(comment: IssueComment, botId: number): boolean {
-    return comment.user?.id === botId && (comment.body ?? "").trimStart().startsWith(FOLLOW_UP_MARKER);
   }
 
   private async verifyCheckout(git: WorkspaceGit, client: GitHubClient, run: GatherRun): Promise<string> {
@@ -269,8 +254,10 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
 
   private publishPrompt(run: GatherRun): void {
     const { input, state, snapshot } = run;
-    const prompt = reviewerPrompt.render({
+    const plan = reviewPassPlanner.plan({
+      settings: { model: input.MODEL, maxTurns: input.MAX_TURNS, lenses: input.ENSEMBLE_LENSES, lensModel: input.LENS_MODEL, lensMaxTurns: input.LENS_MAX_TURNS },
       kitHome: input.KIT_HOME,
+      outDir: input.OUT_DIR,
       prNumber: snapshot.pull.number,
       repository: input.GITHUB_REPOSITORY,
       contextDir: run.contextDir,
@@ -278,8 +265,9 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
       headSha: snapshot.pull.head.sha,
       requireFileCoverage: state.requireFileCoverage,
     });
+    state.passes = plan;
     state.run = true;
-    run.output.set("prompt", prompt);
+    passPublisher.publish({ output: run.output, plan });
     run.output.set("schema", jsonQuoter.quote(strictMode.reviewerSchema({ kitHome: input.KIT_HOME, requireFileCoverage: state.requireFileCoverage })));
   }
 

@@ -3,8 +3,10 @@ import type { Baseline } from "#src/eval/baseline/models/baseline/baseline.js";
 import { RecordedBaselineComparer } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer.js";
 import {
   BaselineDatasetMissingError,
+  EnsembleLensesMismatchError,
   FileCoverageMismatchError,
   JudgeMismatchError,
+  LensSettingsMismatchError,
   NoComparableCasesError,
 } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.js";
 import { evalReportFixtures as fixtures } from "#src/eval/reporting/__tests__/fixtures/eval-report-fixtures.js";
@@ -16,6 +18,7 @@ describe("RecordedBaselineComparer", () => {
     judgeModel: meta.judgeModel,
     judgePromptSha256: meta.judgePromptSha256,
     requireFileCoverage: false,
+    ensembleLenses: [],
     datasets: { "planted-bugs-v1": { caseRecalls: { a: 1, b: 0.5, c: 1 }, recallSd: 0.05, repeats: 5 } },
     ...overrides,
   });
@@ -88,6 +91,34 @@ describe("RecordedBaselineComparer", () => {
 
   it("compares runs that both required file coverage", () => {
     const [dataset] = comparer.compare({ report: report({ a: 1 }, { meta: { requireFileCoverage: true } }), baseline: baseline({ requireFileCoverage: true }) }).datasets;
+
+    expect(dataset).toMatchObject({ delta: 0 });
+  });
+
+  it("refuses a run whose lens passes differ from the baseline's", () => {
+    expect(() => comparer.compare({ report: report({ a: 1 }, { meta: { ensembleLenses: ["correctness"] } }), baseline: baseline() })).toThrow(
+      new EnsembleLensesMismatchError({ baselineLenses: [], runLenses: ["correctness"] }),
+    );
+    expect(() => comparer.compare({ report: report({ a: 1 }), baseline: baseline({ ensembleLenses: ["design"] }) })).toThrow(EnsembleLensesMismatchError);
+    expect(() => comparer.compare({ report: report({ a: 1 }, { meta: { ensembleLenses: ["design", "testing"] } }), baseline: baseline({ ensembleLenses: ["testing", "design"] }) })).toThrow(
+      EnsembleLensesMismatchError,
+    );
+  });
+
+  it("refuses a run whose lens model or turn budget differs from the baseline's", () => {
+    const run = (meta: { lensModel?: string; lensMaxTurns?: number }) => report({ a: 1 }, { meta: { ensembleLenses: ["design"], ...meta } });
+    const recorded = baseline({ ensembleLenses: ["design"], lensModel: "m1", lensMaxTurns: 40 });
+
+    expect(() => comparer.compare({ report: run({ lensModel: "m2", lensMaxTurns: 40 }), baseline: recorded })).toThrow(
+      new LensSettingsMismatchError({ baselineSettings: "m1, 40 turns", runSettings: "m2, 40 turns" }),
+    );
+    expect(() => comparer.compare({ report: run({ lensModel: "m1", lensMaxTurns: 50 }), baseline: recorded })).toThrow(LensSettingsMismatchError);
+    expect(comparer.compare({ report: run({ lensModel: "m1", lensMaxTurns: 40 }), baseline: recorded }).datasets).toHaveLength(1);
+  });
+
+  it("compares runs that both ran the same lens passes", () => {
+    const lenses = ["correctness", "design"];
+    const [dataset] = comparer.compare({ report: report({ a: 1 }, { meta: { ensembleLenses: lenses } }), baseline: baseline({ ensembleLenses: lenses }) }).datasets;
 
     expect(dataset).toMatchObject({ delta: 0 });
   });
