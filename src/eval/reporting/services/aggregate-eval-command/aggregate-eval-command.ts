@@ -2,14 +2,15 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { basename, join, resolve } from "node:path";
 import { z } from "zod";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
-import { baselineComparer } from "#src/eval/baseline/services/baseline-comparison/baseline-comparison.js";
+import { baselineComparer } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer.js";
 import {
   BaselineDatasetMissingError,
   JudgeMismatchError,
   NoComparableCasesError,
-} from "#src/eval/baseline/services/baseline-comparison/baseline-comparison-errors.js";
+} from "#src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.js";
 import { baselineSource } from "#src/eval/baseline/services/baseline-source/baseline-source.js";
 import { comparisonRenderer } from "#src/eval/baseline/services/comparison-renderer/comparison-renderer.js";
+import { BaselineInvalidError, BaselineUnreadableError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
 import type { MergedRun } from "#src/eval/reporting/models/merged-run/merged-run.js";
 import { EvalReportJsonSchema } from "#src/eval/reporting/schemas/eval-report-file/eval-report-file-schema.js";
@@ -46,33 +47,41 @@ export class DirectoryAggregateEvalCommand implements EvalCommand {
     const reports = this.shardReports(shardsDir);
     const missingShards = Math.max(0, (input.EVAL_EXPECTED_SHARDS ?? reports.length) - reports.length);
     const merged: MergedRun = { report: shardReportMerger.merge({ reports, missingShards }), receivedShards: reports.length, missingShards };
-    const comparison = input.EVAL_BASELINE_PATH === undefined ? "" : this.compare(merged, resolve(input.EVAL_BASELINE_PATH));
-    const summary = `${summaryRenderer.render(merged)}${comparison}`;
+    const summary = summaryRenderer.render(merged);
 
     mkdirSync(outDir, { recursive: true });
     writeFileSync(join(outDir, "metrics.json"), `${JSON.stringify(MetricsWireSchema.parse(merged), null, 2)}\n`);
     writeFileSync(join(outDir, "summary.md"), summary);
     if (input.GITHUB_STEP_SUMMARY !== undefined) appendFileSync(input.GITHUB_STEP_SUMMARY, `${summary}\n`);
 
-    return this.report(merged, outDir);
+    const code = this.report(merged, outDir);
+    if (input.EVAL_BASELINE_PATH === undefined) return code;
+
+    const comparison = this.compare(merged, resolve(input.EVAL_BASELINE_PATH));
+    appendFileSync(join(outDir, "summary.md"), comparison.section);
+    if (input.GITHUB_STEP_SUMMARY !== undefined) appendFileSync(input.GITHUB_STEP_SUMMARY, `${comparison.section}\n`);
+
+    return comparison.failed ? 1 : code;
   }
 
   /**
-   * The step-summary section comparing the run with the baseline, with its annotation printed. A refusal (another judge,
-   * a dataset or cases the baseline lacks) becomes a section and a warning without figures and never fails the job; a
-   * baseline file that is missing or not a metrics file is a misconfiguration and throws.
+   * The step-summary section comparing the run with the baseline, with its annotation printed, run after the run's own
+   * files are written. A refusal (another judge, a dataset or cases the baseline lacks) becomes a section and a warning
+   * without figures and does not fail the job. A baseline file that is missing or not a metrics file is a
+   * misconfiguration: it is reported the same way, and the job exits 1.
    */
-  private compare(merged: MergedRun, baselinePath: string): string {
-    const baseline = baselineSource.load(baselinePath);
+  private compare(merged: MergedRun, baselinePath: string): { section: string; failed: boolean } {
     try {
-      const comparison = baselineComparer.compare({ report: merged.report, baseline });
+      const comparison = baselineComparer.compare({ report: merged.report, baseline: baselineSource.load(baselinePath) });
       process.stdout.write(`${comparisonRenderer.notice(comparison)}\n`);
-      return `\n${comparisonRenderer.summary(comparison)}`;
+      return { section: `\n${comparisonRenderer.summary(comparison)}`, failed: false };
     } catch (error) {
-      if (!(error instanceof JudgeMismatchError || error instanceof BaselineDatasetMissingError || error instanceof NoComparableCasesError)) throw error;
+      const refused = error instanceof JudgeMismatchError || error instanceof BaselineDatasetMissingError || error instanceof NoComparableCasesError;
+      const unusable = error instanceof BaselineUnreadableError || error instanceof BaselineInvalidError;
+      if (!refused && !unusable) throw error;
 
       process.stdout.write(`${comparisonRenderer.refusalNotice(error.message)}\n`);
-      return `\n${comparisonRenderer.refusalSummary(error.message)}`;
+      return { section: `\n${comparisonRenderer.refusalSummary(error.message)}`, failed: unusable };
     }
   }
 

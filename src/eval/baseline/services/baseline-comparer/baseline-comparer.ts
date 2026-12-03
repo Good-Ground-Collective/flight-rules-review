@@ -4,7 +4,7 @@ import {
   BaselineDatasetMissingError,
   JudgeMismatchError,
   NoComparableCasesError,
-} from "#src/eval/baseline/services/baseline-comparison/baseline-comparison-errors.js";
+} from "#src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.js";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
 
 /** Sets a run's recall beside a recorded baseline's, on the cases both scored. */

@@ -29,7 +29,12 @@ jobs:
           persist-credentials: false
 
       - id: subset
-        run: echo "case-ids=$(jq -r '.case_ids | join(",")' eval/subsets/prompt-check.json)" >> "$GITHUB_OUTPUT"
+        shell: bash
+        run: |
+          set -euo pipefail
+          ids=$(jq -er '.case_ids | join(",")' eval/subsets/prompt-check.json)
+          test -n "$ids"
+          echo "case-ids=$ids" >> "$GITHUB_OUTPUT"
 
   eval:
     needs: subset
@@ -38,4 +43,5 @@ jobs:
       case-ids: ${{ needs.subset.outputs.case-ids }}
       baseline: eval/results/baseline-planted-bugs-v1.json
       repeats: '1'
-    secrets: inherit
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

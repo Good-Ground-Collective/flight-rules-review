@@ -1120,7 +1120,7 @@ Judge verdicts (do not open before labelling): ${verdictsPath}
 import { appendFileSync, existsSync as existsSync4, mkdirSync as mkdirSync3, readdirSync, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "node:fs";
 import { basename, join as join4, resolve as resolve5 } from "node:path";
 
-// src/eval/baseline/services/baseline-comparison/baseline-comparison-errors.ts
+// src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.ts
 var JudgeMismatchErrorPropsSchema = external_exports.object({ baselineJudge: external_exports.string(), runJudge: external_exports.string() });
 var JudgeMismatchError = class extends Error {
   constructor(props) {
@@ -1146,7 +1146,7 @@ var NoComparableCasesError = class extends Error {
   }
 };
 
-// src/eval/baseline/services/baseline-comparison/baseline-comparison.ts
+// src/eval/baseline/services/baseline-comparer/baseline-comparer.ts
 var RecordedBaselineComparer = class {
   compare({ report, baseline }) {
     const { judgeModel, judgePromptSha256 } = report.meta;
@@ -2162,35 +2162,42 @@ var DirectoryAggregateEvalCommand = class {
     const reports = this.shardReports(shardsDir);
     const missingShards = Math.max(0, (input.EVAL_EXPECTED_SHARDS ?? reports.length) - reports.length);
     const merged = { report: shardReportMerger.merge({ reports, missingShards }), receivedShards: reports.length, missingShards };
-    const comparison = input.EVAL_BASELINE_PATH === void 0 ? "" : this.compare(merged, resolve5(input.EVAL_BASELINE_PATH));
-    const summary = `${summaryRenderer.render(merged)}${comparison}`;
+    const summary = summaryRenderer.render(merged);
     mkdirSync3(outDir, { recursive: true });
     writeFileSync3(join4(outDir, "metrics.json"), `${JSON.stringify(MetricsWireSchema.parse(merged), null, 2)}
 `);
     writeFileSync3(join4(outDir, "summary.md"), summary);
     if (input.GITHUB_STEP_SUMMARY !== void 0) appendFileSync(input.GITHUB_STEP_SUMMARY, `${summary}
 `);
-    return this.report(merged, outDir);
+    const code = this.report(merged, outDir);
+    if (input.EVAL_BASELINE_PATH === void 0) return code;
+    const comparison = this.compare(merged, resolve5(input.EVAL_BASELINE_PATH));
+    appendFileSync(join4(outDir, "summary.md"), comparison.section);
+    if (input.GITHUB_STEP_SUMMARY !== void 0) appendFileSync(input.GITHUB_STEP_SUMMARY, `${comparison.section}
+`);
+    return comparison.failed ? 1 : code;
   }
   /**
-   * The step-summary section comparing the run with the baseline, with its annotation printed. A refusal (another judge,
-   * a dataset or cases the baseline lacks) becomes a section and a warning without figures and never fails the job; a
-   * baseline file that is missing or not a metrics file is a misconfiguration and throws.
+   * The step-summary section comparing the run with the baseline, with its annotation printed, run after the run's own
+   * files are written. A refusal (another judge, a dataset or cases the baseline lacks) becomes a section and a warning
+   * without figures and does not fail the job. A baseline file that is missing or not a metrics file is a
+   * misconfiguration: it is reported the same way, and the job exits 1.
    */
   compare(merged, baselinePath) {
-    const baseline = baselineSource.load(baselinePath);
     try {
-      const comparison = baselineComparer.compare({ report: merged.report, baseline });
+      const comparison = baselineComparer.compare({ report: merged.report, baseline: baselineSource.load(baselinePath) });
       process.stdout.write(`${comparisonRenderer.notice(comparison)}
 `);
-      return `
-${comparisonRenderer.summary(comparison)}`;
+      return { section: `
+${comparisonRenderer.summary(comparison)}`, failed: false };
     } catch (error) {
-      if (!(error instanceof JudgeMismatchError || error instanceof BaselineDatasetMissingError || error instanceof NoComparableCasesError)) throw error;
+      const refused = error instanceof JudgeMismatchError || error instanceof BaselineDatasetMissingError || error instanceof NoComparableCasesError;
+      const unusable = error instanceof BaselineUnreadableError || error instanceof BaselineInvalidError;
+      if (!refused && !unusable) throw error;
       process.stdout.write(`${comparisonRenderer.refusalNotice(error.message)}
 `);
-      return `
-${comparisonRenderer.refusalSummary(error.message)}`;
+      return { section: `
+${comparisonRenderer.refusalSummary(error.message)}`, failed: unusable };
     }
   }
   shardReports(shardsDir) {
@@ -3259,6 +3266,14 @@ var UnsupportedPassesError = class extends Error {
     this.name = "UnsupportedPassesError";
   }
 };
+var DuplicateCaseIdsErrorPropsSchema = external_exports.object({ caseIds: external_exports.array(external_exports.string()).min(1) });
+var DuplicateCaseIdsError = class extends Error {
+  constructor(props) {
+    const { caseIds } = DuplicateCaseIdsErrorPropsSchema.parse(props);
+    super(`EVAL_CASE_IDS lists these cases more than once: ${caseIds.join(", ")}`);
+    this.name = "DuplicateCaseIdsError";
+  }
+};
 
 // src/eval/sharding/services/shard-planner/shard-planner-errors.ts
 var ShardLimitExceededErrorPropsSchema = external_exports.object({ shardCount: external_exports.number(), limit: external_exports.number() });
@@ -3341,6 +3356,8 @@ var DirectoryPlanEvalCommand = class {
     const directory = resolve7(input.EVAL_CASES_DIR);
     const available = existsSync7(directory) ? new DirectoryCaseStore({ directory }).ids() : [];
     const selected = input.EVAL_CASE_IDS ?? available;
+    const duplicates = [...new Set(selected.filter((caseId, index) => selected.indexOf(caseId) !== index))];
+    if (duplicates.length > 0) throw new DuplicateCaseIdsError({ caseIds: duplicates });
     const unknown = selected.find((caseId) => !available.includes(caseId));
     if (unknown !== void 0) throw new UnknownCaseError({ caseId: unknown, directory });
     const caseIds = selected.slice(0, input.EVAL_CASE_LIMIT);

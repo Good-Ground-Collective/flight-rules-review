@@ -135,10 +135,28 @@ describe("DirectoryAggregateEvalCommand", () => {
       expect(stdout.join("")).not.toContain("::notice");
     });
 
-    it("fails with a named error when the baseline file is missing", async () => {
+    it("keeps the run's metrics, reports the missing baseline in the summary and exits 1", async () => {
       writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })]));
+      const path = join(root, "none.json");
 
-      await expect(command({ EVAL_BASELINE_PATH: join(root, "none.json") }).run()).rejects.toThrow(BaselineUnreadableError);
+      const exitCode = await command({ EVAL_BASELINE_PATH: path }).run();
+
+      expect(exitCode).toBe(1);
+      expect(metrics()).toMatchObject({ shards: { received: 1, missing: 0 } });
+      expect(readFileSync(join(root, "step-summary.md"), "utf8")).toContain(new BaselineUnreadableError({ path }).message);
+      expect(readFileSync(join(root, "step-summary.md"), "utf8")).toContain("| planted-bugs-v1 |");
+      expect(stdout.join("")).toContain("::warning title=Baseline comparison refused::");
+    });
+
+    it("keeps the run's metrics and exits 1 when the baseline is not a metrics file", async () => {
+      writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })]));
+      const path = join(root, "bad.json");
+      writeFileSync(path, "{}");
+
+      const exitCode = await command({ EVAL_BASELINE_PATH: path }).run();
+
+      expect(exitCode).toBe(1);
+      expect(readFileSync(join(root, "out", "summary.md"), "utf8")).toContain(`the baseline file ${path} is not a metrics file`);
     });
 
     it("adds no comparison when no baseline is given", async () => {

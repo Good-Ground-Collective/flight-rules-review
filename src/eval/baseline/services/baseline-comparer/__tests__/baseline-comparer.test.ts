@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Baseline } from "#src/eval/baseline/models/baseline/baseline.js";
-import { RecordedBaselineComparer } from "#src/eval/baseline/services/baseline-comparison/baseline-comparison.js";
+import { RecordedBaselineComparer } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer.js";
 import {
   BaselineDatasetMissingError,
   JudgeMismatchError,
   NoComparableCasesError,
-} from "#src/eval/baseline/services/baseline-comparison/baseline-comparison-errors.js";
+} from "#src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.js";
 import { evalReportFixtures as fixtures } from "#src/eval/reporting/__tests__/fixtures/eval-report-fixtures.js";
 
 describe("RecordedBaselineComparer", () => {

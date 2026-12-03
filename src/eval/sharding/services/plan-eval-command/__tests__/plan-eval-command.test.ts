@@ -6,7 +6,7 @@ import { ZodError } from "zod";
 import { EvalInputSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import { UnknownCaseError } from "#src/eval/services/case-store/case-store-errors.js";
 import { DirectoryPlanEvalCommand } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command.js";
-import { UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
+import { DuplicateCaseIdsError, UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
 import { NoCasesToPlanError } from "#src/eval/sharding/services/shard-planner/shard-planner-errors.js";
 
 describe("DirectoryPlanEvalCommand", () => {
@@ -80,6 +80,12 @@ describe("DirectoryPlanEvalCommand", () => {
     addCases("case-a");
 
     await expect(command({ EVAL_CASE_IDS: "case-a,case-z" }).run()).rejects.toThrow(new UnknownCaseError({ caseId: "case-z", directory: join(root, "cases") }));
+  });
+
+  it("fails with DuplicateCaseIdsError when EVAL_CASE_IDS repeats a case", async () => {
+    addCases("case-a", "case-b");
+
+    await expect(command({ EVAL_CASE_IDS: "case-a,case-b,case-a" }).run()).rejects.toThrow(new DuplicateCaseIdsError({ caseIds: ["case-a"] }));
   });
 
   it("prints the outputs when there is no GitHub output file", async () => {

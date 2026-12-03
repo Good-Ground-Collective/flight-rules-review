@@ -7,7 +7,7 @@ import { DirectoryCaseStore } from "#src/eval/services/case-store/case-store.js"
 import { UnknownCaseError } from "#src/eval/services/case-store/case-store-errors.js";
 import type { EvalCommand } from "#src/eval/services/eval-command/eval-command.js";
 import { ShardMatrixWireSchema } from "#src/eval/sharding/schemas/shard-matrix/shard-matrix-schema.js";
-import { UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
+import { DuplicateCaseIdsError, UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
 import { shardPlanner } from "#src/eval/sharding/services/shard-planner/shard-planner.js";
 import { NoCasesToPlanError } from "#src/eval/sharding/services/shard-planner/shard-planner-errors.js";
 
@@ -35,6 +35,8 @@ export class DirectoryPlanEvalCommand implements EvalCommand {
     const directory = resolve(input.EVAL_CASES_DIR);
     const available = existsSync(directory) ? new DirectoryCaseStore({ directory }).ids() : [];
     const selected = input.EVAL_CASE_IDS ?? available;
+    const duplicates = [...new Set(selected.filter((caseId, index) => selected.indexOf(caseId) !== index))];
+    if (duplicates.length > 0) throw new DuplicateCaseIdsError({ caseIds: duplicates });
     const unknown = selected.find((caseId) => !available.includes(caseId));
     if (unknown !== undefined) throw new UnknownCaseError({ caseId: unknown, directory });
 
