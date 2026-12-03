@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { BooleanFlagSchema } from "#src/config/schemas/action-inputs/action-input-schemas.js";
 
 const EvalReviewerSchema = z.enum(["claude", "oracle", "empty"]);
 const EvalModeSchema = z.enum(["plan", "run", "aggregate", "sample", "label", "agree", "rejudge"]);
@@ -54,6 +55,7 @@ const EvalInputObjectSchema = z.object({
   EVAL_REPEAT_INDEX: BlankAsUnsetSchema.pipe(z.coerce.number().int().min(0).optional()).describe("Runs only this zero-based repeat, so a matrix job can own one repeat of each case."),
   EVAL_MODEL: BlankAsUnsetSchema.pipe(z.string().min(1).default("claude-opus-5-5")),
   EVAL_PASSES: z.coerce.number().int().min(1).max(3).default(1).describe("How many review passes each case gets: the review action runs one, so more is refused until it has lens passes."),
+  EVAL_REQUIRE_FILE_COVERAGE: BooleanFlagSchema.describe("Reviews ask for and enforce file coverage the way the action's `require-file-coverage` input does."),
   EVAL_MAX_TURNS: z.coerce.number().int().positive().default(100),
   EVAL_JUDGE_MODEL: BlankAsUnsetSchema.pipe(z.string().min(1).default("claude-sonnet-5-5")),
   EVAL_LINE_WINDOW: z.coerce.number().int().min(0).default(3).describe("How many lines from an issue a finding may anchor and still be offered to the judge."),

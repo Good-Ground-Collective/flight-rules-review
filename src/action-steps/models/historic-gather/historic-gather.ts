@@ -9,6 +9,10 @@ export interface HistoricGather {
   schema: Record<string, unknown>;
   charters: string[];
   tierA: string[];
+  /** Whether the reviewer was asked for file coverage; the run is validated against exactly this. */
+  requireFileCoverage: boolean;
+  /** The files the recorded change leaves at its head. */
+  changedPaths: string[];
   changedLines: number;
   /** Set when the change is too large to review; the context directory is then empty and no reviewer should run. */
   incompleteReason: string;

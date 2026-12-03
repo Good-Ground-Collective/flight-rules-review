@@ -27,6 +27,16 @@ describe("ProcessEvalEnvironment", () => {
     expect([input.EVAL_CASE_LIMIT, input.EVAL_REPEAT_INDEX, input.EVAL_COST_CAP_USD]).toEqual([undefined, undefined, undefined]);
   });
 
+  it("leaves file coverage optional unless EVAL_REQUIRE_FILE_COVERAGE is true", () => {
+    expect(evalInput().EVAL_REQUIRE_FILE_COVERAGE).toBe(false);
+
+    vi.stubEnv("EVAL_REQUIRE_FILE_COVERAGE", "true");
+    expect(evalInput().EVAL_REQUIRE_FILE_COVERAGE).toBe(true);
+
+    vi.stubEnv("EVAL_REQUIRE_FILE_COVERAGE", "");
+    expect(evalInput().EVAL_REQUIRE_FILE_COVERAGE).toBe(false);
+  });
+
   it("coerces numeric inputs and treats blank optional inputs as unset", () => {
     vi.stubEnv("EVAL_REPEATS", "3");
     vi.stubEnv("EVAL_CASE_LIMIT", "");

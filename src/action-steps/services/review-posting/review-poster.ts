@@ -218,6 +218,7 @@ export class ActionReviewPoster implements ReviewPoster {
       unrecovered: gathered.recovered.unrecovered,
       transitions: published.transitions,
       coverage: coverage.success ? coverage.data : undefined,
+      requireFileCoverage: gathered.requireFileCoverage,
       trustedRef: gathered.trustedRef || undefined,
       runUrl,
       model: input.MODEL || undefined,

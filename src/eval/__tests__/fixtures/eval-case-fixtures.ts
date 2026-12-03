@@ -40,6 +40,8 @@ export class EvalCaseFixtures {
       schema: { type: "object" },
       charters: [],
       tierA: [],
+      requireFileCoverage: false,
+      changedPaths: [],
       changedLines: 4,
       incompleteReason: "",
       ...overrides,

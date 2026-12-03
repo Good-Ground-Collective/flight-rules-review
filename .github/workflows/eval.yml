@@ -48,6 +48,11 @@ on:
         type: string
         required: false
         default: ''
+      require-file-coverage:
+        description: "Ask for and enforce file coverage, as the action's require-file-coverage input does (true or false)."
+        type: string
+        required: false
+        default: 'false'
   workflow_call:
     inputs:
       model:
@@ -95,6 +100,11 @@ on:
         type: string
         required: false
         default: ''
+      require-file-coverage:
+        description: "Ask for and enforce file coverage, as the action's require-file-coverage input does (true or false)."
+        type: string
+        required: false
+        default: 'false'
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
@@ -176,6 +186,7 @@ jobs:
           EVAL_MODEL: ${{ inputs.model || '' }}
           EVAL_JUDGE_MODEL: ${{ inputs.judge-model || '' }}
           EVAL_DATASET: ${{ inputs.dataset || '' }}
+          EVAL_REQUIRE_FILE_COVERAGE: ${{ inputs.require-file-coverage || 'false' }}
           EVAL_REPEAT_INDEX: ${{ matrix.repeat }}
           EVAL_CASE_IDS: ${{ matrix.case_ids }}
           EVAL_COST_CAP_USD: ${{ matrix.cost_cap_usd }}

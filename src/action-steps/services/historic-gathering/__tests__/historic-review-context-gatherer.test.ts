@@ -30,8 +30,12 @@ describe("GitHistoricReviewContextGatherer", () => {
       maxChangedLines: 100,
       title: "Recorded title",
       body: "Recorded body",
+      requireFileCoverage: false,
       ...overrides,
     });
+
+  const flightRulesRequired = (schema: Record<string, unknown>): string[] =>
+    (schema as { properties: { extensions: { properties: { flight_rules: { required: string[] } } } } }).properties.extensions.properties.flight_rules.required;
 
   const contextJson = (name: string): Record<string, unknown> => JSON.parse(readFileSync(join(outDir, "context", name), "utf8")) as Record<string, unknown>;
 
@@ -72,6 +76,22 @@ describe("GitHistoricReviewContextGatherer", () => {
     expect((gathered.schema.required as string[]).includes("extensions")).toBe(true);
     expect(gathered.charters).toContain("coding-charter");
     expect(gathered.tierA.length).toBeGreaterThan(0);
+  });
+
+  it("leaves file coverage optional by default and lists the head paths", () => {
+    const gathered = gatherer().gather();
+
+    expect(gathered).toMatchObject({ requireFileCoverage: false, changedPaths: ["CODE-REVIEW.md", "a.ts", "b.ts"] });
+    expect(gathered.prompt).toContain("File coverage is optional here.");
+    expect(flightRulesRequired(gathered.schema)).not.toContain("coverage");
+  });
+
+  it("asks for and requires file coverage when told to", () => {
+    const gathered = gatherer({ requireFileCoverage: true }).gather();
+
+    expect(gathered.requireFileCoverage).toBe(true);
+    expect(gathered.prompt).toContain("File coverage is required.");
+    expect(flightRulesRequired(gathered.schema)).toContain("coverage");
   });
 
   it("builds pull-request.json from the supplied title and body and the git change set", () => {

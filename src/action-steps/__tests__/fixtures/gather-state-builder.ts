@@ -14,6 +14,8 @@ export class GatherStateBuilder {
       trustedRef: "c".repeat(40),
       charters: ["coding-charter"],
       tierA: ["M-1"],
+      requireFileCoverage: false,
+      changedPaths: [],
       policy: { owners: { "*": ["owner"] }, requireMapping: false },
       recovered: {
         summaryCommentId: null,

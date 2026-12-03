@@ -23,7 +23,7 @@ recovered findings     returns one JSON review object     publish findings, repl
 ```
 
 - **Gather.** Loads the PR, its diff (merge-base to head, so a stacked PR is reviewed only for its own changes), review threads and earlier finding records. It also snapshots the head's check runs and commit statuses (excluding the review's own jobs), so the reviewer can cite a passed check run as evidence. Repository rules (`CODE-REVIEW.md`, `AGENTS.md`, `CLAUDE.md`, `CODEOWNERS`) are read from the default branch's commit, never from the PR head.
-- **Review.** [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action) runs Claude with only Read, Glob and Grep: no shell at all. Git history the reviewer needs (the diff, the PR's commits, recent history of changed files) is precomputed into context files. The flight-rules transport schema is enforced as structured output and extended so `extensions.flight_rules` (charter coverage) is required.
+- **Review.** [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action) runs Claude with only Read, Glob and Grep: no shell at all. Git history the reviewer needs (the diff, the PR's commits, recent history of changed files) is precomputed into context files. The flight-rules transport schema is enforced as structured output and extended so `extensions.flight_rules` (charter coverage) is required. With `require-file-coverage` on, the reviewer is also asked for `coverage.files`, one entry per changed file, and post ends the pass INCOMPLETE when a changed file is missing or listed twice.
 - **Defer.** On a later pass the reviewer may raise findings about code that was already in the PR at the last reviewed head. In post, each new finding whose lines were all unchanged since that head and whose severity ranks below `late-finding-threshold` (default `critical`) is deferred: it is never posted, never becomes a record and never counts toward the outcome. PR-wide findings always post, and with no trusted last reviewed head every finding posts. If deferral removes every blocking finding, a claimed `CHANGES_NEEDED` or `ESCALATE` is treated as `APPROVED` so the outcome comes from what remains. After publishing, deferred findings are merged, by fingerprint, into one `potential-follow-up-issue` comment on the PR, which is written only when its content changes. A rerun at the same head has no changed lines, so it defers every new finding below the threshold. The reviewer is not shown that comment.
 - **Post.** Validates the result with `reviewContract.parse`, then plans transitions with the flight-rules `EvidenceReviewPlanner` and `GitHubReviewVerifier`. It persists records in contract order and computes the outcome. The model's proposed outcome is never trusted on its own.
 
@@ -68,6 +68,7 @@ The review runs alongside CI rather than after it, so CI is often still pending 
 | `approve` | `false` | Approve, instead of only dismissing, when nothing blocking is left and every other check and status on the head has passed. While CI is pending or failing, the review only dismisses. |
 | `fail-on` | `not-approved` | `not-approved`, `incomplete` or `never`. |
 | `late-finding-threshold` | `critical` | `critical`, `major`, `minor` or `trivial`. On a later pass, new findings on lines the PR already had at the last reviewed head are posted only at or above this severity; the rest go to the follow-up comment. |
+| `require-file-coverage` | `false` | Ask the reviewer to account for every changed file in `coverage.files` and require it in the output schema. A changed file that is missing, or listed twice, ends the pass INCOMPLETE, and the summary's coverage fold gains a file table. |
 | `skip-label` | `skip-review` | PRs with this label are skipped. |
 | `max-changed-lines` | `20000` | Larger PRs end INCOMPLETE without a model run. |
 | `dry-run` | `false` | Log GitHub writes instead of making them. |
@@ -141,6 +142,7 @@ It writes `eval-report.json` (saved after every case and marked truncated with t
 | `EVAL_LINE_WINDOW` | `3` | How far from an issue a finding may anchor and still be judged |
 | `EVAL_SESSION_TIMEOUT_SECONDS` | `1800` | Wall-clock limit per review; the session is interrupted with SIGINT and killed if it has not exited 10 seconds later |
 | `EVAL_COST_CAP_USD` | none | Cumulative cost cap (sessions that report no cost are not counted) |
+| `EVAL_REQUIRE_FILE_COVERAGE` | `false` | `true` makes each review ask for and enforce file coverage the way the action's `require-file-coverage` input does; a changed file that is missing or listed twice makes the run invalid |
 | `EVAL_PASSES` | `1` | Review passes per case; `plan` refuses more than 1 until the action has lens passes |
 | `EVAL_JUDGEMENTS_PATH` | `eval/out/judgements.jsonl` | `sample`: the judgements a run recorded |
 | `EVAL_LABELS_PATH` | `eval/labels/judge-pairs.v1.jsonl` | The pairs a human labels (no verdicts) |
@@ -185,6 +187,7 @@ gh workflow run eval.yml -f repeats=5 -f max-cost-usd=200
 | `max-cost-usd` | none | Cost cap for the whole run, split evenly across the shards, each stopping at its share |
 | `max-parallel` | `1` | Shards that run at once (1 to 4) |
 | `dataset` | `planted-bugs` | Folder under `eval/datasets` to review |
+| `require-file-coverage` | `false` | `true` or `false`; reviews ask for and enforce file coverage, so coverage on and off can be compared |
 
 Three jobs run in order:
 
@@ -226,6 +229,12 @@ Recorded on `planted-bugs-v1` (30 cases) with reviewer `claude-opus-5-5`, judge 
 | Baseline cost | about $0.97 per review (estimate from `total_cost_usd`; $146 for 150 reviews) | `eval/results/baseline-planted-bugs-v1.json` |
 
 Only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repeats. Of the 40 labelled pairs, 12 were judged different and 11 of those came from that one case, so agreement tests the judge's matches more than its rejection of near misses. Each results file records how its runs were made, including the runs that used a local Claude Code login while the organisation token was rate-limited.
+
+### File coverage
+
+`require-file-coverage` (and `EVAL_REQUIRE_FILE_COVERAGE` for the eval) is off by default. The default flips to on only if recall with coverage on beats recall with coverage off by more than the baseline noise floor.
+
+TODO(orchestrator): record the 5-repeat coverage on vs off results on `planted-bugs-v1`, the chosen default and its reason here. No comparison has been run yet.
 
 ## License
 

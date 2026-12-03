@@ -8,7 +8,7 @@ import {
   JsonGatherStateFile,
   ProcessActionEnvironment,
   SUMMARY_MARKER
-} from "./chunks/chunk-XFX6C6HO.mjs";
+} from "./chunks/chunk-OTAFEUES.mjs";
 import {
   GitChangeHistory,
   LocalWorkspaceGit,
@@ -17,15 +17,16 @@ import {
   ReviewerContextFiles,
   WorkspaceHeadMismatchError,
   checksFile,
+  headPaths,
   reviewerPrompt
-} from "./chunks/chunk-CGBVGWXI.mjs";
+} from "./chunks/chunk-ILW74DL4.mjs";
 import {
   FileReviewPolicy,
   JsonReviewCodec,
   decisionAuthority,
   external_exports,
   strictMode
-} from "./chunks/chunk-DGDYEIGX.mjs";
+} from "./chunks/chunk-3UVWNG6J.mjs";
 
 // src/action-steps/services/context-gathering/review-context-gatherer.ts
 import { mkdirSync } from "node:fs";
@@ -426,6 +427,8 @@ var ActionReviewContextGatherer = class {
       trustedRef: "",
       charters: [],
       tierA: [],
+      requireFileCoverage: input.REQUIRE_FILE_COVERAGE,
+      changedPaths: headPaths.of(snapshot.files),
       policy,
       recovered,
       summaryUrl: summary?.html_url ?? pull.html_url,
@@ -540,11 +543,12 @@ var ActionReviewContextGatherer = class {
       repository: input.GITHUB_REPOSITORY,
       contextDir: run.contextDir,
       trustedRef: state.trustedRef,
-      headSha: snapshot.pull.head.sha
+      headSha: snapshot.pull.head.sha,
+      requireFileCoverage: state.requireFileCoverage
     });
     state.run = true;
     run.output.set("prompt", prompt);
-    run.output.set("schema", jsonQuoter.quote(strictMode.reviewerSchema(input.KIT_HOME)));
+    run.output.set("schema", jsonQuoter.quote(strictMode.reviewerSchema({ kitHome: input.KIT_HOME, requireFileCoverage: state.requireFileCoverage })));
   }
   finish(run) {
     const { state, output } = run;

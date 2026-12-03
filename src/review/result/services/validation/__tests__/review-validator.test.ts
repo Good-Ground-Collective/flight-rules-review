@@ -4,7 +4,7 @@ import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.j
 import { reviewValidator } from "#src/review/result/services/validation/review-validator.js";
 
 describe("StrictReviewValidator", () => {
-  const request = (output: unknown, openFindingIds: string[] = []) => ({ output, openFindingIds, tierA: ["M-1"], charters: ["coding-charter"] });
+  const request = (output: unknown, openFindingIds: string[] = []) => ({ output, openFindingIds, tierA: ["M-1"], charters: ["coding-charter"], requireFileCoverage: false, changedPaths: [] as string[] });
   const stillOpen = (id: string) => ({ id, status: "still_open" as const, reason: "Still there." });
 
   it("returns a complete review with no problems", () => {
@@ -31,6 +31,20 @@ describe("StrictReviewValidator", () => {
     const validated = reviewValidator.validate({ ...request(output), tierA: ["M-1", "M-9"] });
 
     expect(validated.problems).toEqual(["Tier A coverage omits M-9"]);
+  });
+
+  it("leaves file coverage unchecked unless the request asks for it", () => {
+    const output = reviewFixtures.review([], "APPROVED");
+
+    expect(reviewValidator.validate({ ...request(output), changedPaths: ["src/a.ts"] }).problems).toEqual([]);
+  });
+
+  it("reports changed files the review omits when file coverage is required", () => {
+    const output = reviewFixtures.review([], "APPROVED");
+
+    const validated = reviewValidator.validate({ ...request(output), requireFileCoverage: true, changedPaths: ["src/a.ts"] });
+
+    expect(validated.problems).toEqual(["file coverage omits src/a.ts"]);
   });
 
   it("throws when the output is not a review", () => {

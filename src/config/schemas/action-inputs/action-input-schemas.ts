@@ -4,7 +4,7 @@ import { z } from "zod";
 export const FailOnSchema = z.enum(["not-approved", "incomplete", "never"]);
 export type FailOn = z.infer<typeof FailOnSchema>;
 
-const BooleanFlagSchema = z
+export const BooleanFlagSchema = z
   .string()
   .default("false")
   .transform((value) => value.trim().toLowerCase() === "true");
@@ -25,6 +25,7 @@ export const GatherInputSchema = BaseSchema.extend({
   CONTEXT_PATH: z.string().min(1).default("CODE-REVIEW.md"),
   DECISION_OWNERS: z.string().default(""),
   REQUIRE_DECISION_MAPPING: BooleanFlagSchema,
+  REQUIRE_FILE_COVERAGE: BooleanFlagSchema,
   SKIP_LABEL: z.string().default(""),
   EVENT_NAME: z.string().default(""),
   EXPECTED_HEAD_SHA: z.string().default(""),

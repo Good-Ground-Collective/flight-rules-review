@@ -5,21 +5,23 @@ import {
   ReviewerContextFiles,
   WorkspaceHeadMismatchError,
   checksFile,
+  headPaths,
   reviewerPrompt
-} from "./chunks/chunk-CGBVGWXI.mjs";
+} from "./chunks/chunk-ILW74DL4.mjs";
 import {
   reviewValidator,
   transcriptReader,
   usageLimitDetector
-} from "./chunks/chunk-IVISBZDI.mjs";
+} from "./chunks/chunk-QSRBILTC.mjs";
 import {
+  BooleanFlagSchema,
   FileReviewPolicy,
   ZodError,
   decisionAuthority,
   external_exports,
   reviewContract,
   strictMode
-} from "./chunks/chunk-DGDYEIGX.mjs";
+} from "./chunks/chunk-3UVWNG6J.mjs";
 
 // src/config/schemas/eval-inputs/eval-input-schemas.ts
 import { tmpdir } from "node:os";
@@ -57,6 +59,7 @@ var EvalInputObjectSchema = external_exports.object({
   EVAL_REPEAT_INDEX: BlankAsUnsetSchema.pipe(external_exports.coerce.number().int().min(0).optional()).describe("Runs only this zero-based repeat, so a matrix job can own one repeat of each case."),
   EVAL_MODEL: BlankAsUnsetSchema.pipe(external_exports.string().min(1).default("claude-opus-5-5")),
   EVAL_PASSES: external_exports.coerce.number().int().min(1).max(3).default(1).describe("How many review passes each case gets: the review action runs one, so more is refused until it has lens passes."),
+  EVAL_REQUIRE_FILE_COVERAGE: BooleanFlagSchema.describe("Reviews ask for and enforce file coverage the way the action's `require-file-coverage` input does."),
   EVAL_MAX_TURNS: external_exports.coerce.number().int().positive().default(100),
   EVAL_JUDGE_MODEL: BlankAsUnsetSchema.pipe(external_exports.string().min(1).default("claude-sonnet-5-5")),
   EVAL_LINE_WINDOW: external_exports.coerce.number().int().min(0).default(3).describe("How many lines from an issue a finding may anchor and still be offered to the judge."),
@@ -2349,7 +2352,8 @@ var GitHistoricReviewContextGathererPropsSchema = external_exports.object({
   contextPath: external_exports.string().describe("The repository's own review rules file, read at the base commit."),
   maxChangedLines: external_exports.number().int().positive(),
   title: external_exports.string().describe("The title the reviewer sees in place of a pull request title."),
-  body: external_exports.string().nullable().describe("The description the reviewer sees in place of a pull request description.")
+  body: external_exports.string().nullable().describe("The description the reviewer sees in place of a pull request description."),
+  requireFileCoverage: external_exports.boolean().describe("Ask the reviewer for file coverage and require it in the schema, as the action's `require-file-coverage` input does.")
 });
 var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
   static recordedHead = "recorded-head";
@@ -2366,7 +2370,7 @@ var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
     mkdirSync5(contextDir, { recursive: true });
     const mergeBase = git.run(["merge-base", baseSha, headSha]);
     const changes = new LocalGitChangeSet({ git }).collect({ mergeBase, headSha });
-    const gathered = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, prompt: "", schema: {}, charters: [], tierA: [], changedLines: changes.changedLines, incompleteReason: "" };
+    const gathered = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, prompt: "", schema: {}, charters: [], tierA: [], requireFileCoverage: this.props.requireFileCoverage, changedPaths: headPaths.of(changes.files), changedLines: changes.changedLines, incompleteReason: "" };
     if (changes.changedLines > maxChangedLines) return { ...gathered, incompleteReason: this.tooLarge(changes.changedLines) };
     const files = new ReviewerContextFiles({ directory: contextDir });
     const policy = this.writeReviewPolicy(files, changes);
@@ -2374,8 +2378,8 @@ var GitHistoricReviewContextGatherer = class _GitHistoricReviewContextGatherer {
     this.writeGitHubSubstitutes(files, changes, mergeBase);
     return {
       ...gathered,
-      prompt: reviewerPrompt.render({ kitHome: this.props.kitHome, prNumber: 0, repository: this.props.repository, contextDir, trustedRef: baseSha, headSha }),
-      schema: strictMode.reviewerSchema(this.props.kitHome),
+      prompt: reviewerPrompt.render({ kitHome: this.props.kitHome, prNumber: 0, repository: this.props.repository, contextDir, trustedRef: baseSha, headSha, requireFileCoverage: this.props.requireFileCoverage }),
+      schema: strictMode.reviewerSchema({ kitHome: this.props.kitHome, requireFileCoverage: this.props.requireFileCoverage }),
       charters: policy.charters,
       tierA: policy.tierA
     };
@@ -2435,7 +2439,8 @@ var GitCaseContextGathererPropsSchema = external_exports.object({
   kitHome: external_exports.string().min(1).describe("The directory holding `prompts/`, `flight-rules/` and the contracts."),
   outDir: external_exports.string().min(1).describe("Absolute; the reviewer is pointed at the context directory from the case worktree."),
   contextPath: external_exports.string().min(1).describe("The repository's own review rules file, read at each case's base."),
-  maxChangedLines: external_exports.number().int().positive()
+  maxChangedLines: external_exports.number().int().positive(),
+  requireFileCoverage: external_exports.boolean().describe("Ask each case's reviewer for file coverage and require it, as the action's `require-file-coverage` input does.")
 });
 var GitCaseContextGatherer = class {
   props;
@@ -2454,7 +2459,8 @@ var GitCaseContextGatherer = class {
       contextPath: this.props.contextPath,
       maxChangedLines: this.props.maxChangedLines,
       title: built.pull.title,
-      body: built.pull.body
+      body: built.pull.body,
+      requireFileCoverage: this.props.requireFileCoverage
     }).gather();
   }
 };
@@ -2851,7 +2857,14 @@ var ClaudeReviewSource = class {
       return execution.usageLimit === void 0 ? failure : { ...failure, usageLimit: execution.usageLimit };
     }
     try {
-      const validated = reviewValidator.validate({ output: execution.output, openFindingIds: [], tierA: gathered.tierA, charters: gathered.charters });
+      const validated = reviewValidator.validate({
+        output: execution.output,
+        openFindingIds: [],
+        tierA: gathered.tierA,
+        charters: gathered.charters,
+        requireFileCoverage: gathered.requireFileCoverage,
+        changedPaths: gathered.changedPaths
+      });
       if (validated.problems.length > 0) return { valid: false, problems: validated.problems, costUsd: execution.totalCostUsd };
       return { valid: true, review: validated.review, costUsd: execution.totalCostUsd, durationMs: execution.durationMs };
     } catch (error) {
@@ -2940,7 +2953,7 @@ var EnvironmentEvalCommand = class {
     const runner = new OfflineEvalRunner({
       store,
       builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve6(input.EVAL_CACHE_DIR), gitPassthrough: { PATH: input.PATH, HOME: input.HOME } }),
-      gatherer: new GitCaseContextGatherer({ kitHome, outDir, contextPath: input.EVAL_CONTEXT_PATH, maxChangedLines: input.EVAL_MAX_CHANGED_LINES }),
+      gatherer: new GitCaseContextGatherer({ kitHome, outDir, contextPath: input.EVAL_CONTEXT_PATH, maxChangedLines: input.EVAL_MAX_CHANGED_LINES, requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE }),
       source: this.source(input, outDir),
       judge: new RecordingJudge({
         judge: new ClaudeCliJudge({ claudeBin, model: input.EVAL_JUDGE_MODEL, kitHome }),

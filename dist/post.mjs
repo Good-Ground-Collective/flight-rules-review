@@ -10,11 +10,11 @@ import {
   ProcessActionEnvironment,
   SUMMARY_MARKER,
   checksVerdict
-} from "./chunks/chunk-XFX6C6HO.mjs";
+} from "./chunks/chunk-OTAFEUES.mjs";
 import {
   reviewValidator,
   transcriptReader
-} from "./chunks/chunk-IVISBZDI.mjs";
+} from "./chunks/chunk-QSRBILTC.mjs";
 import {
   EvidenceReviewPlanner,
   FlightRulesExtensionSchema,
@@ -27,7 +27,7 @@ import {
   UnifiedDiffChanges,
   decisionAuthority,
   external_exports
-} from "./chunks/chunk-DGDYEIGX.mjs";
+} from "./chunks/chunk-3UVWNG6J.mjs";
 
 // src/action-steps/services/review-posting/review-poster.ts
 import { appendFileSync } from "node:fs";
@@ -210,7 +210,14 @@ var TranscriptReviewEvaluator = class {
   }
   async plan(gathered, output, changes, evaluated) {
     const open = gathered.recovered.records.filter((entry) => entry.record.status === "open").map((entry) => entry.record.finding.id);
-    const validated = reviewValidator.validate({ output, openFindingIds: open, tierA: gathered.tierA, charters: gathered.charters });
+    const validated = reviewValidator.validate({
+      output,
+      openFindingIds: open,
+      tierA: gathered.tierA,
+      charters: gathered.charters,
+      requireFileCoverage: gathered.requireFileCoverage,
+      changedPaths: gathered.changedPaths
+    });
     evaluated.problems.push(...validated.problems);
     const { review, deferred } = this.props.lateFindings.split({ review: validated.review, changes, threshold: this.props.lateFindingThreshold });
     evaluated.review = review;
@@ -876,7 +883,7 @@ var MarkdownSummaryRenderer = class _MarkdownSummaryRenderer {
     const parts = this.sectionParts(input);
     const ladder = [
       [parts.sections, parts.optional, parts.progress, parts.risk, parts.notesSection, parts.coverage, parts.notes],
-      [parts.sections, parts.optional.slice(0, 2), parts.progress, parts.risk, parts.coverage],
+      [parts.sections, parts.optional.slice(0, 2), parts.progress, parts.risk, parts.coverageSummary],
       [parts.sections, parts.optional.slice(0, 2), parts.risk],
       [parts.sections.slice(0, 1), parts.risk],
       []
@@ -899,7 +906,8 @@ var MarkdownSummaryRenderer = class _MarkdownSummaryRenderer {
       progress: this.progressSection(input),
       risk: input.remainingRisk ? ["### Remaining risk", "", input.remainingRisk] : [],
       notes: input.notes.length > 0 ? [this.fold("Reconciliation notes", input.notes.map((note) => `- ${note}`).join("\n"))] : [],
-      coverage: this.coverageSection(input),
+      coverage: this.coverageSection(input, true),
+      coverageSummary: this.coverageSection(input, false),
       notesSection: this.praiseSection(input)
     };
   }
@@ -963,7 +971,7 @@ var MarkdownSummaryRenderer = class _MarkdownSummaryRenderer {
       )
     ];
   }
-  coverageSection(input) {
+  coverageSection(input, withFileTable) {
     const coverage = input.coverage;
     if (!coverage) return [];
     return [
@@ -977,9 +985,25 @@ var MarkdownSummaryRenderer = class _MarkdownSummaryRenderer {
           "| --- | --- | --- | --- |",
           ...coverage.charterCoverage.mandates.map(
             (mandate) => `| ${mandate.id} | ${mandate.charter} | ${mandate.state} | ${mandate.files.length > 0 ? this.escapeCell(mandate.files.join(", ")) : "none"} |`
-          )
+          ),
+          ...input.requireFileCoverage ? this.fileCoverage(coverage, withFileTable) : []
         ].join("\n")
       )
+    ];
+  }
+  fileCoverage(coverage, withFileTable) {
+    const files = coverage.coverage?.files;
+    if (files === void 0) return [];
+    const reviewed = files.filter((file) => file.state === "reviewed").length;
+    return [
+      "",
+      `Files: ${reviewed} reviewed \xB7 ${files.length - reviewed} skipped`,
+      ...withFileTable ? [
+        "",
+        "| File | State | Hunks | Note |",
+        "| --- | --- | --- | --- |",
+        ...files.map((file) => `| ${this.escapeCell(file.path)} | ${file.state} | ${file.hunks_reviewed ?? ""} | ${this.escapeCell(file.note ?? "")} |`)
+      ] : []
     ];
   }
   praiseSection(input) {
@@ -1220,6 +1244,7 @@ var ActionReviewPoster = class {
       unrecovered: gathered.recovered.unrecovered,
       transitions: published.transitions,
       coverage: coverage.success ? coverage.data : void 0,
+      requireFileCoverage: gathered.requireFileCoverage,
       trustedRef: gathered.trustedRef || void 0,
       runUrl,
       model: input.MODEL || void 0,

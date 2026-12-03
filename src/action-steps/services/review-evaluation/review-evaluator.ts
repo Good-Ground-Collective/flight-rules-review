@@ -69,7 +69,14 @@ export class TranscriptReviewEvaluator implements ReviewEvaluator {
 
   private async plan(gathered: GatherState, output: unknown, changes: UnifiedDiffChanges | undefined, evaluated: EvaluatedReview): Promise<void> {
     const open = gathered.recovered.records.filter((entry) => entry.record.status === "open").map((entry) => entry.record.finding.id);
-    const validated = reviewValidator.validate({ output, openFindingIds: open, tierA: gathered.tierA, charters: gathered.charters });
+    const validated = reviewValidator.validate({
+      output,
+      openFindingIds: open,
+      tierA: gathered.tierA,
+      charters: gathered.charters,
+      requireFileCoverage: gathered.requireFileCoverage,
+      changedPaths: gathered.changedPaths,
+    });
     evaluated.problems.push(...validated.problems);
 
     const { review, deferred } = this.props.lateFindings.split({ review: validated.review, changes, threshold: this.props.lateFindingThreshold });
