@@ -53,6 +53,16 @@ on:
         type: string
         required: false
         default: 'false'
+      case-ids:
+        description: "Comma-separated case ids to review instead of every case; each must exist in the dataset."
+        type: string
+        required: false
+        default: ''
+      baseline:
+        description: "A recorded metrics.json, such as eval/results/baseline-planted-bugs-v1.json. Blank skips the comparison."
+        type: string
+        required: false
+        default: ''
   workflow_call:
     inputs:
       model:
@@ -105,6 +115,16 @@ on:
         type: string
         required: false
         default: 'false'
+      case-ids:
+        description: "Comma-separated case ids to review instead of every case; each must exist in the dataset."
+        type: string
+        required: false
+        default: ''
+      baseline:
+        description: "A recorded metrics.json, such as eval/results/baseline-planted-bugs-v1.json. Blank skips the comparison."
+        type: string
+        required: false
+        default: ''
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
@@ -142,6 +162,7 @@ jobs:
           EVAL_JUDGE_MODEL: ${{ inputs.judge-model || '' }}
           EVAL_DATASET: ${{ inputs.dataset || '' }}
           EVAL_REPEATS: ${{ inputs.repeats || '1' }}
+          EVAL_CASE_IDS: ${{ inputs.case-ids || '' }}
           EVAL_CASE_LIMIT: ${{ inputs.case-limit || '0' }}
           EVAL_PASSES: ${{ inputs.passes || '1' }}
           EVAL_COST_CAP_USD: ${{ inputs.max-cost-usd || '' }}
@@ -224,6 +245,7 @@ jobs:
         env:
           EVAL_MODE: aggregate
           EVAL_EXPECTED_SHARDS: ${{ needs.plan.outputs.shard-count }}
+          EVAL_BASELINE_PATH: ${{ inputs.baseline || '' }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

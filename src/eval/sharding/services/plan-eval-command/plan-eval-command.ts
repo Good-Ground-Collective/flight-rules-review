@@ -4,9 +4,10 @@ import { z } from "zod";
 import { SlugSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
 import { DirectoryCaseStore } from "#src/eval/services/case-store/case-store.js";
+import { UnknownCaseError } from "#src/eval/services/case-store/case-store-errors.js";
 import type { EvalCommand } from "#src/eval/services/eval-command/eval-command.js";
 import { ShardMatrixWireSchema } from "#src/eval/sharding/schemas/shard-matrix/shard-matrix-schema.js";
-import { UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
+import { DuplicateCaseIdsError, UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
 import { shardPlanner } from "#src/eval/sharding/services/shard-planner/shard-planner.js";
 import { NoCasesToPlanError } from "#src/eval/sharding/services/shard-planner/shard-planner-errors.js";
 
@@ -16,7 +17,7 @@ const DirectoryPlanEvalCommandPropsSchema = z.object({
 export type DirectoryPlanEvalCommandProps = z.input<typeof DirectoryPlanEvalCommandPropsSchema>;
 
 /**
- * Lists the cases in the cases folder, applies the case limit and plans the shards. The step outputs `matrix` (the
+ * Lists the cases in the cases folder, or the ones `EVAL_CASE_IDS` names (each must exist), applies the case limit and plans the shards. The step outputs `matrix` (the
  * shard list as JSON), `shard-count` and `max-parallel` are appended to the file named by `GITHUB_OUTPUT`, or printed
  * when there is none. An input the schema rejects, a case id that is not a slug, or more than one review pass, fails the plan before any shard starts.
  */
@@ -32,7 +33,14 @@ export class DirectoryPlanEvalCommand implements EvalCommand {
     if (input.EVAL_PASSES > 1) throw new UnsupportedPassesError({ passes: input.EVAL_PASSES });
 
     const directory = resolve(input.EVAL_CASES_DIR);
-    const caseIds = existsSync(directory) ? new DirectoryCaseStore({ directory }).ids().slice(0, input.EVAL_CASE_LIMIT) : [];
+    const available = existsSync(directory) ? new DirectoryCaseStore({ directory }).ids() : [];
+    const selected = input.EVAL_CASE_IDS ?? available;
+    const duplicates = [...new Set(selected.filter((caseId, index) => selected.indexOf(caseId) !== index))];
+    if (duplicates.length > 0) throw new DuplicateCaseIdsError({ caseIds: duplicates });
+    const unknown = selected.find((caseId) => !available.includes(caseId));
+    if (unknown !== undefined) throw new UnknownCaseError({ caseId: unknown, directory });
+
+    const caseIds = selected.slice(0, input.EVAL_CASE_LIMIT);
     if (caseIds.length === 0) throw new NoCasesToPlanError({ directory });
     z.array(SlugSchema).parse(caseIds);
 

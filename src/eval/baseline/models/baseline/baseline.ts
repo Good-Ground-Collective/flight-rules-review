@@ -1,0 +1,16 @@
+/** What a recorded run says about one dataset: each case's mean recall and the spread across its repeats. */
+export interface BaselineDataset {
+  /** Mean recall by case id; a case the recorded run never scored is absent. */
+  caseRecalls: Record<string, number>;
+  /** The sample sd of recall across the repeats of the whole dataset; absent for a single repeat. */
+  recallSd?: number;
+  /** How many repeats the spread comes from. */
+  repeats?: number;
+}
+
+/** A recorded run a new run is compared with, and the judge that scored it. */
+export interface Baseline {
+  judgeModel: string;
+  judgePromptSha256: string;
+  datasets: Record<string, BaselineDataset>;
+}
