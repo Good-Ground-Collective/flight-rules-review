@@ -11,9 +11,9 @@ import {
   LensSettingsMismatchError,
   NoComparableCasesError,
 } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.js";
+import { BaselineInvalidError, BaselineMissingError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
 import { baselineSource } from "#src/eval/baseline/services/baseline-source/baseline-source.js";
 import { comparisonRenderer } from "#src/eval/baseline/services/comparison-renderer/comparison-renderer.js";
-import { BaselineInvalidError, BaselineUnreadableError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
 import type { MergedRun } from "#src/eval/reporting/models/merged-run/merged-run.js";
 import { EvalReportJsonSchema } from "#src/eval/reporting/schemas/eval-report-file/eval-report-file-schema.js";
@@ -86,7 +86,7 @@ export class DirectoryAggregateEvalCommand implements EvalCommand {
         error instanceof LensSettingsMismatchError ||
         error instanceof BaselineDatasetMissingError ||
         error instanceof NoComparableCasesError;
-      const unusable = error instanceof BaselineUnreadableError || error instanceof BaselineInvalidError;
+      const unusable = error instanceof BaselineMissingError || error instanceof BaselineInvalidError;
       if (!refused && !unusable) throw error;
 
       process.stdout.write(`${comparisonRenderer.refusalNotice(error.message)}\n`);

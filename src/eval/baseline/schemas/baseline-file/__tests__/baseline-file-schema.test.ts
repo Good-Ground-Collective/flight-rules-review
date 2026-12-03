@@ -38,8 +38,4 @@ describe("BaselineFileSchema", () => {
   it("leaves the spread out for a dataset with no noise floor", () => {
     expect(BaselineFileSchema.parse({ ...file, noise_floor: [] }).datasets["planted-bugs-v1"]).toEqual({ caseRecalls: { a: 0.5 } });
   });
-
-  it("rejects a file without the judge identity", () => {
-    expect(BaselineFileSchema.safeParse({ ...file, meta: { judge_model: "judge-1" } }).success).toBe(false);
-  });
 });

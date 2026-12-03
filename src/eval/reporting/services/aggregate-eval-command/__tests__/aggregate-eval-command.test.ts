@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EvalInputSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
-import { BaselineUnreadableError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
+import { BaselineMissingError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
 import { evalReportFixtures as fixtures } from "#src/eval/reporting/__tests__/fixtures/eval-report-fixtures.js";
 import { DirectoryAggregateEvalCommand } from "#src/eval/reporting/services/aggregate-eval-command/aggregate-eval-command.js";
@@ -154,7 +154,7 @@ describe("DirectoryAggregateEvalCommand", () => {
 
       expect(exitCode).toBe(1);
       expect(metrics()).toMatchObject({ shards: { received: 1, missing: 0 } });
-      expect(readFileSync(join(root, "step-summary.md"), "utf8")).toContain(new BaselineUnreadableError({ path }).message);
+      expect(readFileSync(join(root, "step-summary.md"), "utf8")).toContain(new BaselineMissingError({ path }).message);
       expect(readFileSync(join(root, "step-summary.md"), "utf8")).toContain("| planted-bugs-v1 |");
       expect(stdout.join("")).toContain("::warning title=Baseline comparison refused::");
     });

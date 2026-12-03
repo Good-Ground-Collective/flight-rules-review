@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FileBaselineSource } from "#src/eval/baseline/services/baseline-source/baseline-source.js";
-import { BaselineInvalidError, BaselineUnreadableError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
+import { BaselineInvalidError, BaselineMissingError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
 
 describe("FileBaselineSource", () => {
   let root: string;
@@ -24,15 +24,19 @@ describe("FileBaselineSource", () => {
     expect(source.load(path)).toEqual({ judgeModel: "j", judgePromptSha256: "h", requireFileCoverage: false, ensembleLenses: [], datasets: { d: { caseRecalls: { a: 1 } } } });
   });
 
-  it("throws BaselineUnreadableError for a missing file", () => {
-    expect(() => source.load(join(root, "none.json"))).toThrow(BaselineUnreadableError);
+  it("throws BaselineMissingError for a missing file", () => {
+    expect(() => source.load(join(root, "none.json"))).toThrow(BaselineMissingError);
   });
 
   it("throws BaselineInvalidError for text that is not JSON", () => {
     const path = join(root, "bad.json");
     writeFileSync(path, "{");
 
-    expect(() => source.load(path)).toThrow(new BaselineInvalidError({ path, detail: "it is not valid JSON" }));
+    expect(() => source.load(path)).toThrow(/the baseline is not valid JSON/);
+  });
+
+  it("lets a read failure other than a missing file propagate rather than calling it invalid JSON", () => {
+    expect(() => source.load(root)).toThrow(/EISDIR/);
   });
 
   it("throws BaselineInvalidError for JSON that is not a metrics file", () => {

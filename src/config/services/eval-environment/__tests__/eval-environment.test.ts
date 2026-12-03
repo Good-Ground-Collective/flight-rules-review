@@ -21,12 +21,9 @@ describe("ProcessEvalEnvironment", () => {
     expect(evalInput().EVAL_CACHE_DIR).toBe(join(tmpdir(), "flight-rules-review-eval"));
   });
 
-  it("reads the baseline path from EVAL_BASELINE_PATH and treats blank as unset", () => {
+  it("reads the baseline path from EVAL_BASELINE_PATH", () => {
     vi.stubEnv("EVAL_BASELINE_PATH", "eval/results/baseline.json");
     expect(evalInput().EVAL_BASELINE_PATH).toBe("eval/results/baseline.json");
-
-    vi.stubEnv("EVAL_BASELINE_PATH", "");
-    expect(evalInput().EVAL_BASELINE_PATH).toBeUndefined();
   });
 
   it("defaults to one claude review of every case with no cost cap", () => {

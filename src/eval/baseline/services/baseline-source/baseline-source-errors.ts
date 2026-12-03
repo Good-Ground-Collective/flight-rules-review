@@ -1,14 +1,14 @@
 import { z } from "zod";
 
-const BaselineUnreadableErrorPropsSchema = z.object({ path: z.string() });
-export type BaselineUnreadableErrorProps = z.input<typeof BaselineUnreadableErrorPropsSchema>;
+const BaselineMissingErrorPropsSchema = z.object({ path: z.string() });
+export type BaselineMissingErrorProps = z.input<typeof BaselineMissingErrorPropsSchema>;
 
 /** The baseline file named by `EVAL_BASELINE_PATH` does not exist. */
-export class BaselineUnreadableError extends Error {
-  constructor(props: BaselineUnreadableErrorProps) {
-    const { path } = BaselineUnreadableErrorPropsSchema.parse(props);
+export class BaselineMissingError extends Error {
+  constructor(props: BaselineMissingErrorProps) {
+    const { path } = BaselineMissingErrorPropsSchema.parse(props);
     super(`no baseline file at ${path}`);
-    this.name = "BaselineUnreadableError";
+    this.name = "BaselineMissingError";
   }
 }
 
