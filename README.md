@@ -255,7 +255,14 @@ Only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repea
 
 ### File coverage
 
-`require-file-coverage` (and `EVAL_REQUIRE_FILE_COVERAGE` for the eval) is off by default. It flips to on only if a 5-repeat run with coverage on beats a 5-repeat run with coverage off by more than the noise floor. Those two full runs are compared directly, and the result is recorded here.
+`require-file-coverage` (and `EVAL_REQUIRE_FILE_COVERAGE` for the eval) is off by default, and stays off. Requiring coverage did not improve recall in a 1-repeat screen at `cb0b968`, run locally on 2026-12-03 with `claude-opus-5-5`:
+
+| Dataset | Coverage off | Coverage on |
+| --- | --- | --- |
+| `planted-bugs-v1` (30 cases) | 0.973 (5 repeats, the recorded baseline) | 0.967 |
+| `planted-bugs-hard-v1` (10 cases) | 0.80 (1 repeat, at `ef1bcc6`) | 0.70 |
+
+On v1, coverage on missed the same case the baseline misses. On the hard dataset, it missed one more case than coverage off. Cost and duration per review were about the same. Because the screen showed no gain, the full 5-repeat coverage-on run was not made. Revisit the default only if a later prompt change gives coverage a reason to help, and then compare 5-repeat runs with coverage on and off.
 
 A run's report records whether coverage was required (`require_file_coverage`). Shards with different settings are never merged, and the baseline comparison used by the prompt-change check refuses a run whose setting differs from its baseline, because that check measures a prompt change, not the coverage setting.
 
