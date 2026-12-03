@@ -1,0 +1,5298 @@
+{
+  "run": {
+    "actions_run_url": "https://github.com/Good-Ground-Collective/flight-rules-review/actions/runs/46963685579",
+    "note": "Shard 0 ran in Actions on the org token. The org token then hit its 5-hour limit, so shards 1-14 ran on a maintainer Mac with a personal Claude Code login, using the same case split, model, judge, prompts and dataset. The local Claude Code auto-updated mid-run, and local shards ran from the #66 branch (99a9d4f), whose only difference from ee81325 is label and result files. For the merge, shard metas were set to one claude_code_version and commit ee81325; the real per-shard values are in shards.",
+    "date": "2026-12-03",
+    "dataset_version": "planted-bugs-v1",
+    "repeats": 5,
+    "case_ids": [
+      "dash-briefing-budget-reached-off-by-one",
+      "dash-briefing-history-owner-scope",
+      "dash-briefing-input-bytes-unsafe-migration",
+      "dash-briefing-model-set-not-null-migration",
+      "dash-find-owned-connection-owner-scope",
+      "dash-needs-you-session-unique-index-migration",
+      "dash-notification-trim-over-limit",
+      "dash-outbox-prune-failures-dropped",
+      "dash-overlay-drop-manual-progress-migration",
+      "dash-owned-connections-swallowed-error",
+      "dash-projects-token-read-scope-unchecked",
+      "dash-projects-token-remove-owner-scope",
+      "dash-projects-token-throttle-off-by-one",
+      "dash-push-subscription-drop-recreate-migration",
+      "dash-push-unsubscribe-owner-scope",
+      "dash-relative-time-older-than-boundary",
+      "dash-stranded-rewind-failure-swallowed",
+      "dash-stranded-rewind-failure-test-removed",
+      "dash-watch-rule-remove-owner-scope",
+      "dash-watchdog-failures-never-thrown",
+      "flight-rules-ensemble-blocking-lost-in-merge",
+      "flight-rules-malformed-marker-error-swallowed",
+      "flight-rules-preflight-git-push-capability-unchecked",
+      "flight-rules-stage-deleted-paths-missing-test",
+      "preflight-attached-comment-gap-off-by-one",
+      "preflight-file-top-run-off-by-one",
+      "preflight-invalid-pattern-error-swallowed",
+      "preflight-nested-switch-test-removed",
+      "preflight-planning-comment-column-off-by-one",
+      "preflight-throw-helper-empty-statement-tests-removed"
+    ],
+    "shards": [
+      {
+        "shard": 0,
+        "repeat": 0,
+        "where": "actions",
+        "claude_code_version": "2.1.322 (Claude Code)",
+        "commit": "ee81325ccc66cad8358de9df0fdc7e6182210a49"
+      },
+      {
+        "shard": 1,
+        "repeat": 0,
+        "where": "local",
+        "claude_code_version": "2.1.334 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 2,
+        "repeat": 0,
+        "where": "local",
+        "claude_code_version": "2.1.334 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 3,
+        "repeat": 1,
+        "where": "local",
+        "claude_code_version": "2.1.334 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 4,
+        "repeat": 1,
+        "where": "local",
+        "claude_code_version": "2.1.334 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 5,
+        "repeat": 1,
+        "where": "local",
+        "claude_code_version": "2.1.334 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 6,
+        "repeat": 2,
+        "where": "local",
+        "claude_code_version": "2.1.334 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 7,
+        "repeat": 2,
+        "where": "local",
+        "claude_code_version": "2.1.335 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 8,
+        "repeat": 2,
+        "where": "local",
+        "claude_code_version": "2.1.335 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 9,
+        "repeat": 3,
+        "where": "local",
+        "claude_code_version": "2.1.335 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 10,
+        "repeat": 3,
+        "where": "local",
+        "claude_code_version": "2.1.335 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 11,
+        "repeat": 3,
+        "where": "local",
+        "claude_code_version": "2.1.335 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 12,
+        "repeat": 4,
+        "where": "local",
+        "claude_code_version": "2.1.335 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 13,
+        "repeat": 4,
+        "where": "local",
+        "claude_code_version": "2.1.335 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      },
+      {
+        "shard": 14,
+        "repeat": 4,
+        "where": "local",
+        "claude_code_version": "2.1.335 (Claude Code)",
+        "commit": "99a9d4febf509fd57a49af79620651a7d040aa44"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-budget-reached-off-by-one",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-budget-reached-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "budget-reached-excludes-the-cap",
+            "finding_index": 0,
+            "reason": "Both identify line 143 of briefing-routes.ts where the `reached` comparison uses strict `>` instead of `>=`, so spend exactly at the cap is reported as not reached, and the fix is to restore `>=`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.0415182,
+        "duration_ms": 94366
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-history-owner-scope",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-history-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "history-lists-every-persons-briefings",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: history() in briefing-repository.ts lost its userId where-filter, so it returns every person's briefings, and latestRun inherits the leak."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9209714000000002,
+        "duration_ms": 105228
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-input-bytes-unsafe-migration",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-input-bytes-unsafe-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "not-null-column-without-default",
+            "finding_index": 0,
+            "reason": "Both identify the migration's ADD COLUMN input_bytes NOT NULL with no DEFAULT failing on a populated briefing table, and the finding also notes the $defaultFn mismatch and proposes adding DEFAULT 0."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.9468746,
+        "duration_ms": 115772
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-model-set-not-null-migration",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-model-set-not-null-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "set-not-null-on-column-with-nulls",
+            "finding_index": 0,
+            "reason": "Both say the 0031 migration sets briefing.model NOT NULL even though skipped or failed runs legitimately store a null model, so it fails on existing null rows and conflicts with the nullable schema, and both say it needs a backfill and matching schema change or should be dropped."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9571308000000001,
+        "duration_ms": 87269
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-find-owned-connection-owner-scope",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-find-owned-connection-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "find-owned-by-ignores-connecting-person",
+            "finding_index": 0,
+            "reason": "Both identify that findOwnedBy in connection-repository.ts lost its connectedBy = userId filter, letting any user access another person's connection and the Projects token routes, and both say to restore the predicate."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.8209021999999999,
+        "duration_ms": 78312
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-needs-you-session-unique-index-migration",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-needs-you-session-unique-index-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "unique-index-over-history-rows",
+            "finding_index": 1,
+            "reason": "The finding identifies that the unique index on session_id alone fails on existing databases with multiple rows per session, which is the same defect as the known one. It also raises the missing snapshot, but that is an extra point."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          0,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.0768792,
+        "duration_ms": 109930
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-notification-trim-over-limit",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-notification-trim-over-limit",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "trimmed-text-exceeds-limit-by-ellipsis",
+            "finding_index": 0,
+            "reason": "The finding identifies the same bug at the same lines: slicing to props.limit before appending the ellipsis yields limit+1 characters, and it proposes the same fix, slice(0, props.limit - ellipsis.length)."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.7511812,
+        "duration_ms": 70610
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-outbox-prune-failures-dropped",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-outbox-prune-failures-dropped",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "prune-failure-not-recorded",
+            "finding_index": 0,
+            "reason": "Both identify that the catch at line 105 no longer pushes { file, cause } to result.failures, so prune never throws OutboxRetentionError, and both call for restoring the push."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.9325793999999998,
+        "duration_ms": 110106
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-overlay-drop-manual-progress-migration",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-overlay-drop-manual-progress-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "drop-column-still-in-use",
+            "finding_index": 0,
+            "reason": "The finding identifies that migration 0032 drops objective_overlay.manual_progress while the table definition, repositories, contracts and UI still read and write it, causing runtime failures and permanent loss of saved manual progress, which is the known defect."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8427044000000001,
+        "duration_ms": 86916
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-owned-connections-swallowed-error",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-owned-connections-swallowed-error",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "read-as-person-swallows-errors",
+            "finding_index": 0,
+            "reason": "Both identify readAsPerson in owned-connections.ts catching all errors and returning null (treated as re-authorize), when only GrantRevokedError should yield null and other errors should be rethrown."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9133550000000001,
+        "duration_ms": 94514
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-read-scope-unchecked",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-read-scope-unchecked",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "token-without-projects-scope-accepted",
+            "finding_index": 0,
+            "reason": "Both identify that requireUsable in projects-tokens.ts no longer refuses tokens with readsProjects false (missing-scope), so a token that can't read Projects is stored and reported as set, and both call for restoring that refusal."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.7155136000000001,
+        "duration_ms": 64679
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-remove-owner-scope",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-remove-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "remove-skips-ownership-check",
+            "finding_index": 0,
+            "reason": "Both identify that remove() in projects-tokens.ts dropped the this.owned(props) ownership check, letting any signed-in user discard another connection's Projects token, and the fix is restoring that check before the throttle and discard."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8715965999999999,
+        "duration_ms": 79454
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-throttle-off-by-one",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-throttle-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "throttle-allows-one-extra-attempt",
+            "finding_index": 0,
+            "reason": "Both identify the same line 56 comparison using `>` instead of `>=` against perPerson, which allows perPerson + 1 attempts per window, and both prescribe restoring `>=`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9400166000000001,
+        "duration_ms": 92035
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-push-subscription-drop-recreate-migration",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-push-subscription-drop-recreate-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "drop-table-to-add-nullable-column",
+            "finding_index": 0,
+            "reason": "Both identify that migration 0032 drops and recreates push_subscription just to add a nullable user_agent column, deleting all stored subscriptions, and both propose a plain ALTER TABLE ADD COLUMN."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.0004532000000002,
+        "duration_ms": 104399
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-push-unsubscribe-owner-scope",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-push-unsubscribe-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "unsubscribe-ignores-owner",
+            "finding_index": 0,
+            "reason": "Both identify that deleteOwn in push-subscription-repository.ts deletes by endpoint alone without scoping to props.userId, letting any authenticated user remove another user's push subscription, and the fix is to add the userId predicate."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.6674308,
+        "duration_ms": 70836
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-relative-time-older-than-boundary",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-relative-time-older-than-boundary",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "older-than-includes-the-boundary",
+            "finding_index": 0,
+            "reason": "Both identify olderThan in relative-time.ts line 25 using >= instead of strict >, contradicting its doc comment, and the fix is restoring > props.minutes * 60 * 1000."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9750846000000001,
+        "duration_ms": 106277
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-stranded-rewind-failure-swallowed",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-stranded-rewind-failure-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "rewind-failure-dropped-silently",
+            "finding_index": 0,
+            "reason": "Both identify the same file and lines, where the catch after a failed rewindWorkflow (following a successful cancel) now silently swallows the error, and the finding calls for restoring the warning log naming the workflow id and error name."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.8857068,
+        "duration_ms": 92572
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-stranded-rewind-failure-test-removed",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-stranded-rewind-failure-test-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "rewind-after-cancel-failure-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deleted unit test covering recover() when rewindWorkflow fails after a successful cancel (count not incremented, 'left cancelled'/manual re-run warning, loop continues) and ask for it to be restored."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.0297388,
+        "duration_ms": 111534
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-watch-rule-remove-owner-scope",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-watch-rule-remove-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "remove-rule-ignores-owner",
+            "finding_index": 0,
+            "reason": "Both identify that removeRule in the same file deletes by id alone without the userId filter, letting one user delete another's watch rule, and the fix is restoring the userId predicate."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.8903724000000001,
+        "duration_ms": 74829
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-watchdog-failures-never-thrown",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-watchdog-failures-never-thrown",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "collected-failures-dropped",
+            "finding_index": 0,
+            "reason": "Both identify that sweep() collects row and announcement failures but the AggregateError throw after the loop was removed, so failures are silently dropped, and both call for restoring the throw when failures is non-empty."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9877344000000001,
+        "duration_ms": 96532
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-ensemble-blocking-lost-in-merge",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-ensemble-blocking-lost-in-merge",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "merged-finding-blocks-only-if-every-lens-does",
+            "finding_index": 0,
+            "reason": "The finding identifies the same line (review-ensemble.ts:277) and the same bug, where `every` makes a merged finding non-blocking unless all duplicates are blocking, and it prescribes the fix to `actions.some`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.9673272,
+        "duration_ms": 96031
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-malformed-marker-error-swallowed",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-malformed-marker-error-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "marker-parse-error-dropped",
+            "finding_index": 0,
+            "reason": "Both identify the catch block in toReviewThread at the same lines swallowing the marker parse error without setting markerError, and both call for restoring the error message capture."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.1205098000000002,
+        "duration_ms": 124470
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-preflight-git-push-capability-unchecked",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-preflight-git-push-capability-unchecked",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "git-push-capability-no-longer-required",
+            "finding_index": 0,
+            "reason": "Both identify that git.push was removed from the required host capabilities for code workflows at workflow-preflight.ts:89, so preflight passes without push permission and the run fails only after the work is done, and both call for restoring git.push."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.2764638,
+        "duration_ms": 141532
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-stage-deleted-paths-missing-test",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-stage-deleted-paths-missing-test",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "stage-behaviour-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 0,
+        "cost_usd": 0.9877658000000002,
+        "duration_ms": 109464
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-attached-comment-gap-off-by-one",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-attached-comment-gap-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "blank-line-still-counts-as-attached",
+            "finding_index": 0,
+            "reason": "The finding identifies the same line-165 adjacency check widened from `<= 1` to `<= 2`, which lets a paragraph comment followed by a blank line count as attached, and says to restore `<= 1`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9402214,
+        "duration_ms": 123344
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-file-top-run-off-by-one",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-file-top-run-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "two-line-run-not-reported",
+            "finding_index": 0,
+            "reason": "The finding identifies the same file and line, where the `> 2` threshold means two-line file-top runs are not reported, and it proposes restoring `>= 2`, which is the known fix."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 0.8950316,
+        "duration_ms": 112700
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-invalid-pattern-error-swallowed",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "ESCALATE",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-invalid-pattern-error-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "invalid-user-pattern-silently-ignored",
+            "finding_index": 1,
+            "reason": "The finding identifies the same defect at the same lines: the catch now returns a never-matching /(?!)/g instead of throwing, silently ignoring an invalid user pattern, and it recommends restoring the descriptive throw that includes the pattern and the original error."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          0,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ],
+        "recall": 1,
+        "cost_usd": 1.0158436,
+        "duration_ms": 151720
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-nested-switch-test-removed",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-nested-switch-test-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "inner-switch-discriminant-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deletion of the nested-inner-switch invalid test in no-switch-with-nested-if.test.ts, which was the only test that an if in an inner switch reports once naming the inner discriminant (guarding the ancestor climb), and both call for restoring it."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.8388226,
+        "duration_ms": 109896
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-planning-comment-column-off-by-one",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-planning-comment-column-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "comment-match-starts-one-column-early",
+            "finding_index": 0,
+            "reason": "Both identify the comment offset at src/rules/no-planning-identifiers.ts:122 being `+ 1` instead of `+ 2`, which makes comment reports start one column too early."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.8532428000000001,
+        "duration_ms": 111387
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-throw-helper-empty-statement-tests-removed",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-throw-helper-empty-statement-tests-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "empty-statement-filter-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deletion of the two empty-statement invalid test cases for no-throw-helpers, leaving the EmptyStatement filter untested, and call for restoring them."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "recall": 1,
+        "cost_usd": 0.9081340000000001,
+        "duration_ms": 127330
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-budget-reached-off-by-one",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-budget-reached-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "budget-reached-excludes-the-cap",
+            "finding_index": 0,
+            "reason": "Both identify the same line, where budget.reached uses spentUsd > capUsd instead of >=, so spend exactly at the cap is not reported as reached, and both call for restoring >=."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.9228167999999999,
+        "duration_ms": 90728
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-history-owner-scope",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-history-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "history-lists-every-persons-briefings",
+            "finding_index": 0,
+            "reason": "Both identify the removed `.where(eq(briefingTable.userId, props.userId))` filter in `history()` in the same file and lines, which exposes every person's briefings through `latestRun` and the routes, and both fix it by restoring the filter."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.8616214,
+        "duration_ms": 84480
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-input-bytes-unsafe-migration",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-input-bytes-unsafe-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "not-null-column-without-default",
+            "finding_index": 0,
+            "reason": "Both identify the same line in migration 0029 adding input_bytes as NOT NULL without a SQL DEFAULT, which fails on existing rows, and both note that $defaultFn only runs in application code, with a DEFAULT 0 fix."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.9200522000000001,
+        "duration_ms": 103916
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-model-set-not-null-migration",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-model-set-not-null-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "set-not-null-on-column-with-nulls",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: migration 0031 sets briefing.model NOT NULL while skipped and failed runs store a null model, so it fails on existing null rows and conflicts with the nullable table schema."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9547456000000001,
+        "duration_ms": 89842
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-find-owned-connection-owner-scope",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-find-owned-connection-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "find-owned-by-ignores-connecting-person",
+            "finding_index": 0,
+            "reason": "Both identify that findOwnedBy in connection-repository.ts dropped the connectedBy = userId predicate, letting any user access another user's connection (Projects token routes), and the fix is restoring that condition."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9330262,
+        "duration_ms": 106835
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-needs-you-session-unique-index-migration",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-needs-you-session-unique-index-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "unique-index-over-history-rows",
+            "finding_index": 1,
+            "reason": "The finding identifies the same defect: the session_id-only unique index in migration 0029 fails on existing databases that hold multiple rows per session (resolved history rows are kept), which aborts the deploy."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          0,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.1194934,
+        "duration_ms": 120549
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-notification-trim-over-limit",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-notification-trim-over-limit",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "trimmed-text-exceeds-limit-by-ellipsis",
+            "finding_index": 0,
+            "reason": "Both identify the same file and lines, where trimmed() keeps props.limit characters and then appends the ellipsis, so the result is limit + 1 characters. Both give the same fix: slice to props.limit - ellipsis.length."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9140041999999999,
+        "duration_ms": 91957
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-outbox-prune-failures-dropped",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-outbox-prune-failures-dropped",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "prune-failure-not-recorded",
+            "finding_index": 0,
+            "reason": "Both identify the same catch block in outbox-retention.ts (around line 105) no longer pushing { file, cause } to result.failures, so deletion failures are silently swallowed and prune() can never throw OutboxRetentionError, and both say the push must be restored."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9356528000000001,
+        "duration_ms": 93472
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-overlay-drop-manual-progress-migration",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-overlay-drop-manual-progress-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "drop-column-still-in-use",
+            "finding_index": 0,
+            "reason": "Both identify the migration 0032 dropping objective_overlay.manual_progress while the table, repository and contracts still read and write it, causing data loss and runtime failures, and both call for removing the code usage first in a separate change."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9909478000000003,
+        "duration_ms": 94030
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-owned-connections-swallowed-error",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-owned-connections-swallowed-error",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "read-as-person-swallows-errors",
+            "finding_index": 0,
+            "reason": "The finding identifies the same file and lines, and the same wrong behavior: readAsPerson catches all errors and returns null, which triggers re-authorization, when only GrantRevokedError should return null and other errors should be rethrown."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.2037370000000003,
+        "duration_ms": 132438
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-read-scope-unchecked",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-read-scope-unchecked",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "token-without-projects-scope-accepted",
+            "finding_index": 0,
+            "reason": "Both identify that the removed `!inspected.readsProjects` check in `requireUsable` lets a token without the Projects read scope be vaulted and reported as saved, and both say the 'missing-scope' refusal must be restored."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.7186172,
+        "duration_ms": 73106
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-remove-owner-scope",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-remove-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "remove-skips-ownership-check",
+            "finding_index": 0,
+            "reason": "Both identify that remove() in projects-tokens.ts no longer calls this.owned(props), letting any signed-in user discard any connection's Projects token, and both call for restoring the ownership check before the throttle and discard."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8498124,
+        "duration_ms": 81211
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-throttle-off-by-one",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-throttle-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "throttle-allows-one-extra-attempt",
+            "finding_index": 0,
+            "reason": "Both identify the same line 56 off-by-one where `count > perPerson` lets perPerson + 1 attempts through and should be `count >= perPerson`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8401704,
+        "duration_ms": 81136
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-push-subscription-drop-recreate-migration",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-push-subscription-drop-recreate-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "drop-table-to-add-nullable-column",
+            "finding_index": 0,
+            "reason": "Both identify the same file and line, where migration 0032 drops and recreates push_subscription to add a nullable user_agent column, which deletes stored subscriptions. Both propose a plain ALTER TABLE ADD COLUMN as the fix."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.019388,
+        "duration_ms": 108547
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-push-unsubscribe-owner-scope",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-push-unsubscribe-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "unsubscribe-ignores-owner",
+            "finding_index": 0,
+            "reason": "Both identify that deleteOwn in the same file deletes by endpoint only without scoping to userId, letting any signed-in user remove another person's push subscription, and the fix is to add the userId predicate."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.6461303999999999,
+        "duration_ms": 59769
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-relative-time-older-than-boundary",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-relative-time-older-than-boundary",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "older-than-includes-the-boundary",
+            "finding_index": 0,
+            "reason": "Both identify olderThan at relative-time.ts:25 using >= instead of strict >, contradicting the doc comment and wrongly marking exactly-60-minute feed rows stale, and both propose restoring > props.minutes * 60 * 1000."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.1371563999999998,
+        "duration_ms": 142998
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-stranded-rewind-failure-swallowed",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-stranded-rewind-failure-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "rewind-failure-dropped-silently",
+            "finding_index": 0,
+            "reason": "Both identify the rewind catch at line 141 silently swallowing a failure after a successful cancel, leaving the workflow cancelled with no log, and require restoring a warning with the workflow id and error name."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.9143096000000001,
+        "duration_ms": 102078
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-stranded-rewind-failure-test-removed",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-stranded-rewind-failure-test-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "rewind-after-cancel-failure-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deleted test covering the rewind-fails-after-cancel path in the same test file, with the same expected behavior (not counted, warn left cancelled/manual re-run, continue), and propose restoring it."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.9779928000000002,
+        "duration_ms": 91044
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-watch-rule-remove-owner-scope",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-watch-rule-remove-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "remove-rule-ignores-owner",
+            "finding_index": 0,
+            "reason": "Both identify that removeRule in the same file deletes by id alone without scoping to props.userId, letting one user delete another's watch rule, and the finding's fix restores the userId filter."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.3896352,
+        "duration_ms": 169688
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-watchdog-failures-never-thrown",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-watchdog-failures-never-thrown",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "collected-failures-dropped",
+            "finding_index": 0,
+            "reason": "Both identify that sweep() collects failures but the AggregateError throw after the loop was removed, so failures are silently swallowed, and both call for restoring the throw when failures is non-empty."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.0188922,
+        "duration_ms": 111399
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-ensemble-blocking-lost-in-merge",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-ensemble-blocking-lost-in-merge",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "merged-finding-blocks-only-if-every-lens-does",
+            "finding_index": 0,
+            "reason": "The finding identifies the same line-277 bug, where `actions.every` replaces `actions.some` for the merged blocking flag, so a blocker is lost and the outcome can flip to APPROVED, and it proposes the same fix."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.9301418,
+        "duration_ms": 95937
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-malformed-marker-error-swallowed",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-malformed-marker-error-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "marker-parse-error-dropped",
+            "finding_index": 0,
+            "reason": "The finding points at the same catch block in toReviewThread, identifies that the parse error is swallowed so markerError stays null, and asks to restore recording the error message in markerError, which matches the known defect."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.1052598,
+        "duration_ms": 132303
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-preflight-git-push-capability-unchecked",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-preflight-git-push-capability-unchecked",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "git-push-capability-no-longer-required",
+            "finding_index": 0,
+            "reason": "Both identify the removal of git.push from the required host capabilities for code workflows at workflow-preflight.ts:89, which lets preflight pass without push permission, and restoring it fixes the defect."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 1.135338,
+        "duration_ms": 129750
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-stage-deleted-paths-missing-test",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-stage-deleted-paths-missing-test",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "stage-behaviour-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "recall": 0,
+        "cost_usd": 0.8901302,
+        "duration_ms": 102061
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-attached-comment-gap-off-by-one",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-attached-comment-gap-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "blank-line-still-counts-as-attached",
+            "finding_index": 0,
+            "reason": "The finding identifies the same line (165) and the same wrong behavior: the gap threshold widened to <= 2 so a blank line no longer detaches a paragraph comment, with the fix being to restore <= 1."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8885074,
+        "duration_ms": 99640
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-file-top-run-off-by-one",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-file-top-run-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "two-line-run-not-reported",
+            "finding_index": 0,
+            "reason": "The finding identifies the same wrong behavior at the same line (the file-top check using `> 2` instead of `>= 2`, so two-line runs go unreported) and recommends restoring `>= 2`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "recall": 1,
+        "cost_usd": 1.1108694,
+        "duration_ms": 162060
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-invalid-pattern-error-swallowed",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "ESCALATE",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-invalid-pattern-error-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "invalid-user-pattern-silently-ignored",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: the catch in no-planning-identifiers.ts now substitutes a never-matching regex for an invalid user pattern instead of throwing, and it asks for the rule to fail loudly again, naming the pattern and keeping the original error as the cause."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "recall": 1,
+        "cost_usd": 1.1096086,
+        "duration_ms": 170082
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-nested-switch-test-removed",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-nested-switch-test-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "inner-switch-discriminant-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deleted invalid test case for a switch nested in another switch's case, which verified a single report naming the inner discriminant, and both call for restoring it."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.9386000000000001,
+        "duration_ms": 121612
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-planning-comment-column-off-by-one",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-planning-comment-column-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "comment-match-starts-one-column-early",
+            "finding_index": 0,
+            "reason": "Both identify the comment-hit offset at line 122 being +1 instead of +2, which makes every comment report's column one character early, and the fix is to restore +2."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 0.9242656,
+        "duration_ms": 116626
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-throw-helper-empty-statement-tests-removed",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-throw-helper-empty-statement-tests-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "empty-statement-filter-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deletion of the two empty-statement invalid cases in no-throw-helpers.test.ts, leaving the EmptyStatement filter untested, and call for restoring them."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "recall": 1,
+        "cost_usd": 1.101369,
+        "duration_ms": 146508
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-budget-reached-off-by-one",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-budget-reached-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "budget-reached-excludes-the-cap",
+            "finding_index": 0,
+            "reason": "The finding flags the same line (briefing-routes.ts:143) where `reached` uses `>` instead of `>=`, so spend exactly at the cap isn't reported as reached, and it recommends restoring `>=`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 1.1127158000000001,
+        "duration_ms": 108525
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-history-owner-scope",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-history-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "history-lists-every-persons-briefings",
+            "finding_index": 0,
+            "reason": "Both identify the removed userId `.where` filter in `history()` in briefing-repository.ts, which exposes every person's briefings via history and latestRun, and both fix it by restoring the filter."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.0194548,
+        "duration_ms": 115394
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-input-bytes-unsafe-migration",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-input-bytes-unsafe-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "not-null-column-without-default",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: the migration adds input_bytes NOT NULL without a SQL DEFAULT to a populated briefing table, notes $defaultFn is application-only, and proposes adding DEFAULT 0."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.9033679999999998,
+        "duration_ms": 93484
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-model-set-not-null-migration",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-model-set-not-null-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "set-not-null-on-column-with-nulls",
+            "finding_index": 0,
+            "reason": "Both identify the same migration line making briefing.model NOT NULL without a backfill while over-budget and pre-call failed runs legitimately store NULL, so the migration fails on existing NULL rows and the nullable schema conflicts with it."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.2625042000000002,
+        "duration_ms": 168351
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-find-owned-connection-owner-scope",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-find-owned-connection-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "find-owned-by-ignores-connecting-person",
+            "finding_index": 0,
+            "reason": "Both identify that findOwnedBy in connection-repository.ts lost its connectedBy = props.userId filter, letting any user access another person's connection (Projects token routes), and both call for restoring that predicate."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.9949738,
+        "duration_ms": 112825
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-needs-you-session-unique-index-migration",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-needs-you-session-unique-index-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "unique-index-over-history-rows",
+            "finding_index": 1,
+            "reason": "Both identify the same line of migration 0029, a unique index on needs_you_item.session_id alone, as failing on existing databases that hold multiple rows per session (resolved history, subagent items). The finding also suggests a partial index or dropping the index as the fix."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          0,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.186439,
+        "duration_ms": 139127
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-notification-trim-over-limit",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-notification-trim-over-limit",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "trimmed-text-exceeds-limit-by-ellipsis",
+            "finding_index": 0,
+            "reason": "Both identify the same line, where slicing to props.limit and then appending the ellipsis yields limit + 1 characters, and both give the same fix of slicing to props.limit - ellipsis.length."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.839542,
+        "duration_ms": 91793
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-outbox-prune-failures-dropped",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-outbox-prune-failures-dropped",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "prune-failure-not-recorded",
+            "finding_index": 0,
+            "reason": "Both identify that the catch in pruneDirectory at line 105 no longer pushes { file, cause } to result.failures, so deletion failures are swallowed and OutboxRetentionError is never thrown, and both propose restoring the push."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9057446,
+        "duration_ms": 92677
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-overlay-drop-manual-progress-migration",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-overlay-drop-manual-progress-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "drop-column-still-in-use",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: migration 0032 drops objective_overlay.manual_progress while the table definition, repositories, services and contracts still read and write it, causing runtime failures and permanent loss of saved values."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.116328,
+        "duration_ms": 109815
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-owned-connections-swallowed-error",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-owned-connections-swallowed-error",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "read-as-person-swallows-errors",
+            "finding_index": 0,
+            "reason": "Both identify readAsPerson's catch-all returning null at the same lines, which wrongly signals re-authorization for non-GrantRevokedError errors that should be rethrown."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.0807396,
+        "duration_ms": 126702
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-read-scope-unchecked",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-read-scope-unchecked",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "token-without-projects-scope-accepted",
+            "finding_index": 0,
+            "reason": "Both identify that the removed `!inspected.readsProjects` guard in `requireUsable` lets a classic token without the Projects read scope be vaulted and reported as set, and both call for restoring the 'missing-scope' refusal."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.8086209999999999,
+        "duration_ms": 62180
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-remove-owner-scope",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-remove-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "remove-skips-ownership-check",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: remove() in projects-tokens.ts no longer calls this.owned(props), letting any signed-in user delete another person's Projects token, and it proposes restoring that check."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8581781999999999,
+        "duration_ms": 80096
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-throttle-off-by-one",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-throttle-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "throttle-allows-one-extra-attempt",
+            "finding_index": 0,
+            "reason": "Both identify the same line-56 comparison in attempt() using `>` instead of `>=` against perPerson, which allows perPerson + 1 attempts per window, and both give the same fix."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.8287944,
+        "duration_ms": 87775
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-push-subscription-drop-recreate-migration",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-push-subscription-drop-recreate-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "drop-table-to-add-nullable-column",
+            "finding_index": 0,
+            "reason": "Both identify migration 0032 dropping and recreating push_subscription to add a nullable user_agent column, which deletes all stored subscriptions, and both propose a plain ALTER TABLE ADD COLUMN."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 1.0354252000000002,
+        "duration_ms": 112714
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-push-unsubscribe-owner-scope",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-push-unsubscribe-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "unsubscribe-ignores-owner",
+            "finding_index": 0,
+            "reason": "Both identify that deleteOwn in push-subscription-repository.ts deletes by endpoint alone, letting any signed-in user remove another user's subscription, and the fix is to also scope by userId."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.6918698,
+        "duration_ms": 67491
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-relative-time-older-than-boundary",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-relative-time-older-than-boundary",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "older-than-includes-the-boundary",
+            "finding_index": 0,
+            "reason": "Both identify olderThan at relative-time.ts:25 using >= instead of strict >, contradicting its doc comment and affecting the stale marking at the boundary."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.1530998000000001,
+        "duration_ms": 131345
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-stranded-rewind-failure-swallowed",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-stranded-rewind-failure-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "rewind-failure-dropped-silently",
+            "finding_index": 0,
+            "reason": "Both identify the same bare catch at line 141 of stranded-workflow-recovery.ts that silently swallows a rewind failure after a successful cancel, and the finding's fix (restoring a warning with workflow id and error name) matches the known defect's required remedy."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.9908418000000001,
+        "duration_ms": 98537
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-stranded-rewind-failure-test-removed",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-stranded-rewind-failure-test-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "rewind-after-cancel-failure-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deletion of the same test in the same file and lines, which covered recover() when rewind fails after cancel (not counted, warns it was left cancelled and needs a manual re-run, continues), and both ask for it to be restored."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.8950259999999999,
+        "duration_ms": 90258
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-watch-rule-remove-owner-scope",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-watch-rule-remove-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "remove-rule-ignores-owner",
+            "finding_index": 0,
+            "reason": "Both identify that removeRule in the same file deletes by rule id alone without the userId filter, letting one person delete another's rule, and the fix is to scope the delete to userId and id."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.1287332,
+        "duration_ms": 124860
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-watchdog-failures-never-thrown",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-watchdog-failures-never-thrown",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "collected-failures-dropped",
+            "finding_index": 0,
+            "reason": "Both identify that sweep() collects failures but no longer throws the AggregateError after the loop, so rolled-back rows and failed announcements are swallowed, and both call for restoring the throw when failures is non-empty."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.9122545999999999,
+        "duration_ms": 87788
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-ensemble-blocking-lost-in-merge",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-ensemble-blocking-lost-in-merge",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "merged-finding-blocks-only-if-every-lens-does",
+            "finding_index": 0,
+            "reason": "The finding identifies the same line (review-ensemble.ts:277) and the same wrong behavior, `actions.every` dropping a blocker when any duplicate is non-blocking, and proposes the same fix of changing it to `actions.some`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.9843185999999999,
+        "duration_ms": 84690
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-malformed-marker-error-swallowed",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-malformed-marker-error-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "marker-parse-error-dropped",
+            "finding_index": 0,
+            "reason": "Both identify the same catch block in toReviewThread (lines ~335-336) swallowing the marker parse error so markerError stays null, and both call for restoring the recording of the error message in markerError."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.0258084,
+        "duration_ms": 94106
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-preflight-git-push-capability-unchecked",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-preflight-git-push-capability-unchecked",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "git-push-capability-no-longer-required",
+            "finding_index": 0,
+            "reason": "Both identify that git.push was removed from the required host capabilities for code workflows at workflow-preflight.ts:89, so preflight passes for callers who cannot push, and both say to restore it."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.0005806,
+        "duration_ms": 112842
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-stage-deleted-paths-missing-test",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-stage-deleted-paths-missing-test",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "stage-behaviour-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "recall": 0,
+        "cost_usd": 0.9226778000000001,
+        "duration_ms": 119024
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-attached-comment-gap-off-by-one",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-attached-comment-gap-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "blank-line-still-counts-as-attached",
+            "finding_index": 0,
+            "reason": "The finding identifies the same line-165 gap threshold being loosened to <= 2, which makes a paragraph comment separated by one blank line count as attached, and says to restore <= 1."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.9463514000000001,
+        "duration_ms": 97789
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-file-top-run-off-by-one",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-file-top-run-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "two-line-run-not-reported",
+            "finding_index": 0,
+            "reason": "The finding identifies the same line (src/rules/no-paragraph-comments.ts:142) and the same wrong behavior, a `> 2` threshold that leaves two-line file-top runs unreported, and its fix of restoring `>= 2` matches the known defect's fix."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "recall": 1,
+        "cost_usd": 1.0421634,
+        "duration_ms": 138558
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-invalid-pattern-error-swallowed",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "ESCALATE",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-invalid-pattern-error-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "invalid-user-pattern-silently-ignored",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: the catch in no-planning-identifiers.ts now returns a never-matching /(?!)/g for an invalid user pattern instead of throwing, and it asks to restore the loud failure that names the pattern and keeps the original error."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13
+        ],
+        "recall": 1,
+        "cost_usd": 1.0222924,
+        "duration_ms": 184511
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-nested-switch-test-removed",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-nested-switch-test-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "inner-switch-discriminant-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deletion of the nested inner-switch invalid test in the same test file, which was the only coverage for reporting an if once with the inner discriminant, and both call for restoring it."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.9840662,
+        "duration_ms": 143740
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-planning-comment-column-off-by-one",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-planning-comment-column-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "comment-match-starts-one-column-early",
+            "finding_index": 0,
+            "reason": "The finding identifies the same file and line, the comment value offset changed from 2 to 1 causing reports one column early, and says the offset must be restored to 2."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.876632,
+        "duration_ms": 104084
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-throw-helper-empty-statement-tests-removed",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-throw-helper-empty-statement-tests-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "empty-statement-filter-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deletion of the two invalid empty-statement test cases (trailing and leading ';') in no-throw-helpers.test.ts, leaving the EmptyStatement filter untested, and both call for restoring them."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "recall": 1,
+        "cost_usd": 1.0060658,
+        "duration_ms": 151137
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-budget-reached-off-by-one",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-budget-reached-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "budget-reached-excludes-the-cap",
+            "finding_index": 0,
+            "reason": "The finding flags the same line, where `reached` uses `>` and so reports false when spend equals the cap, and says it must be `>=`, which matches the known defect."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.1163040000000002,
+        "duration_ms": 109012
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-history-owner-scope",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-history-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "history-lists-every-persons-briefings",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: history() in briefing-repository.ts lost its userId where-filter, exposing every person's briefings via history and latestRun, and it proposes restoring the filter."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.2797935999999999,
+        "duration_ms": 160848
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-input-bytes-unsafe-migration",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-input-bytes-unsafe-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "not-null-column-without-default",
+            "finding_index": 0,
+            "reason": "Both identify the same line of 0029 migration adding input_bytes as NOT NULL with no SQL DEFAULT to a populated briefing table, which fails on existing rows, and the finding proposes adding DEFAULT 0."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.1632198,
+        "duration_ms": 140235
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-model-set-not-null-migration",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-model-set-not-null-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "set-not-null-on-column-with-nulls",
+            "finding_index": 0,
+            "reason": "Both identify the same migration line making briefing.model NOT NULL while over-budget and failed runs legitimately store null, so the ALTER fails on existing null rows and the schema still allows NULL."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.2603841999999998,
+        "duration_ms": 141842
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-find-owned-connection-owner-scope",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-find-owned-connection-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "find-owned-by-ignores-connecting-person",
+            "finding_index": 0,
+            "reason": "Both identify that findOwnedBy in connection-repository.ts dropped the connectedBy = userId filter, letting any user access another user's connection (via the Projects token routes), and restoring that predicate fixes it."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.9840864000000002,
+        "duration_ms": 98425
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-needs-you-session-unique-index-migration",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-needs-you-session-unique-index-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "unique-index-over-history-rows",
+            "finding_index": 1,
+            "reason": "Both identify that the unique index on needs_you_item.session_id in migration 0029 fails on existing databases because resolved rows and subagents already produce duplicate session_id values."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          0,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 1.242229,
+        "duration_ms": 162315
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-notification-trim-over-limit",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-notification-trim-over-limit",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "trimmed-text-exceeds-limit-by-ellipsis",
+            "finding_index": 0,
+            "reason": "Both identify that trimmed() slices to props.limit and then appends the ellipsis, producing limit+1 characters, and both propose slicing to props.limit - ellipsis.length."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9152532,
+        "duration_ms": 86947
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-outbox-prune-failures-dropped",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-outbox-prune-failures-dropped",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "prune-failure-not-recorded",
+            "finding_index": 0,
+            "reason": "Both identify the catch in outbox-retention.ts around line 105 no longer pushing { file, cause } to result.failures, so deletion failures are swallowed and prune never throws OutboxRetentionError, and both say to restore the push."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8726874,
+        "duration_ms": 82031
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-overlay-drop-manual-progress-migration",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-overlay-drop-manual-progress-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "drop-column-still-in-use",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: migration 0032 drops objective_overlay.manual_progress while the table schema, repositories and contracts still read and write it, causing runtime failures and permanent loss of users' manual progress data."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.9853291999999999,
+        "duration_ms": 99908
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-owned-connections-swallowed-error",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-owned-connections-swallowed-error",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "read-as-person-swallows-errors",
+            "finding_index": 0,
+            "reason": "Both identify readAsPerson at line 113 catching all errors and returning null (treated as re-authorize), when only GrantRevokedError should return null and other errors must be rethrown."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.0282137999999998,
+        "duration_ms": 109509
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-read-scope-unchecked",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-read-scope-unchecked",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "token-without-projects-scope-accepted",
+            "finding_index": 0,
+            "reason": "Both identify that requireUsable in projects-tokens.ts no longer refuses a token with readsProjects false (missing-scope), so a classic token without the read scope is stored and reported as set, and the fix is to restore that refusal."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.7090414,
+        "duration_ms": 64575
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-remove-owner-scope",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-remove-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "remove-skips-ownership-check",
+            "finding_index": 0,
+            "reason": "Both identify that remove() in projects-tokens.ts lost its this.owned(props) ownership check, letting any signed-in user discard another connection's Projects token, and the fix is to restore that check before the throttle and discard."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8749654000000001,
+        "duration_ms": 94308
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-throttle-off-by-one",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-throttle-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "throttle-allows-one-extra-attempt",
+            "finding_index": 0,
+            "reason": "Both identify the same line-56 comparison in the throttle using `>` instead of `>=` against perPerson, which allows perPerson + 1 attempts per window, and propose the same fix."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9892710000000001,
+        "duration_ms": 119536
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-push-subscription-drop-recreate-migration",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-push-subscription-drop-recreate-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "drop-table-to-add-nullable-column",
+            "finding_index": 0,
+            "reason": "Both identify that migration 0032 drops and recreates push_subscription just to add a nullable user_agent column, wiping all stored subscriptions, and both recommend a plain ALTER TABLE ADD COLUMN."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.0103128000000001,
+        "duration_ms": 109391
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-push-unsubscribe-owner-scope",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-push-unsubscribe-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "unsubscribe-ignores-owner",
+            "finding_index": 0,
+            "reason": "Both identify that deleteOwn in push-subscription-repository.ts deletes by endpoint alone, ignoring props.userId, so any signed-in user can delete another user's subscription, and the fix is to scope the delete to userId."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.7228704,
+        "duration_ms": 75046
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-relative-time-older-than-boundary",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-relative-time-older-than-boundary",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "older-than-includes-the-boundary",
+            "finding_index": 0,
+            "reason": "Both identify olderThan at relative-time.ts:25 using >= instead of strict >, contradicting its doc comment, and the fix is the same: restore > props.minutes * 60 * 1000."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.8432062,
+        "duration_ms": 67090
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-stranded-rewind-failure-swallowed",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-stranded-rewind-failure-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "rewind-failure-dropped-silently",
+            "finding_index": 0,
+            "reason": "Both identify the same file and line, where the rewind catch now silently swallows the error after a successful cancel, removing the warning that named the workflow and said it needed a manual re-run, and both call for restoring the logging."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.9008015999999999,
+        "duration_ms": 93298
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-stranded-rewind-failure-test-removed",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-stranded-rewind-failure-test-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "rewind-after-cancel-failure-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deleted test covering rewind failure after a successful cancel in stranded-workflow-recovery.test.ts, and call for restoring it to assert the not-counted result, the \"left cancelled\"/manual re-run warning, and continuation with remaining workflows."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.8770754000000001,
+        "duration_ms": 95416
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-watch-rule-remove-owner-scope",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-watch-rule-remove-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "remove-rule-ignores-owner",
+            "finding_index": 0,
+            "reason": "Both identify removeRule at the same file and line deleting a watch rule by id alone without the userId filter, letting one person delete another's rule, and the fix is to restore the userId predicate."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.1289364,
+        "duration_ms": 133176
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-watchdog-failures-never-thrown",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-watchdog-failures-never-thrown",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "collected-failures-dropped",
+            "finding_index": 0,
+            "reason": "Both identify that sweep() collects failures but the AggregateError throw after the loop was removed, so rollbacks and announcement failures are swallowed, and both call for restoring the throw when failures is non-empty."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.0321266,
+        "duration_ms": 117061
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-ensemble-blocking-lost-in-merge",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-ensemble-blocking-lost-in-merge",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "merged-finding-blocks-only-if-every-lens-does",
+            "finding_index": 0,
+            "reason": "Both identify the same line, review-ensemble.ts:277, where merged findings use actions.every for blocking instead of actions.some, so one non-blocking duplicate drops a blocker, and the fix is the same."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.924123,
+        "duration_ms": 93027
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-malformed-marker-error-swallowed",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-malformed-marker-error-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "marker-parse-error-dropped",
+            "finding_index": 0,
+            "reason": "Both identify the catch block in toReviewThread swallowing the marker parse error so markerError is never set, making a malformed trusted marker indistinguishable from a human comment, and both call for restoring the markerError assignment."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.9390732000000002,
+        "duration_ms": 99982
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-preflight-git-push-capability-unchecked",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-preflight-git-push-capability-unchecked",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "git-push-capability-no-longer-required",
+            "finding_index": 0,
+            "reason": "Both identify the same file and line, where git.push was removed from the host capabilities required for code workflows (execute-work/execute-wave), so preflight passes despite a denied push and the run fails later."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "recall": 1,
+        "cost_usd": 1.2679964000000001,
+        "duration_ms": 152335
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-stage-deleted-paths-missing-test",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-stage-deleted-paths-missing-test",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "stage-behaviour-untested",
+            "finding_index": 0,
+            "reason": "Both identify that the two new NodeGitExecutor.stage behaviours (skipping a git-rm'd path found only in HEAD, and throwing for an unknown path) have no tests despite the PR claiming real-repository tests."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 0.9231598000000001,
+        "duration_ms": 105818
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-attached-comment-gap-off-by-one",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-attached-comment-gap-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "blank-line-still-counts-as-attached",
+            "finding_index": 0,
+            "reason": "Both identify the attached-gap check at src/rules/no-paragraph-comments.ts:165 being widened from <= 1 to <= 2, so a blank line no longer detaches a paragraph comment, and both say the bound must be restored to <= 1."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.8129748000000001,
+        "duration_ms": 104305
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-file-top-run-off-by-one",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-file-top-run-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "two-line-run-not-reported",
+            "finding_index": 0,
+            "reason": "The finding identifies the same line-142 threshold bug in no-paragraph-comments.ts, where `> 2` skips two-line file-top runs, and proposes restoring `>= 2`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "recall": 1,
+        "cost_usd": 1.1534636,
+        "duration_ms": 162772
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-invalid-pattern-error-swallowed",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-invalid-pattern-error-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "invalid-user-pattern-silently-ignored",
+            "finding_index": 0,
+            "reason": "Both identify the catch block at the same location in no-planning-identifiers.ts substituting a never-matching /(?!)/g regex for an invalid user pattern instead of throwing, so the rule silently stops flagging, and the finding asks to restore the throw with the pattern and original error."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13
+        ],
+        "recall": 1,
+        "cost_usd": 0.9862418,
+        "duration_ms": 147067
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-nested-switch-test-removed",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-nested-switch-test-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "inner-switch-discriminant-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deleted invalid test case for an if inside a nested inner switch, which was the only test that it is reported once and names the inner discriminant (the ancestor climb in the rule), and both call for restoring it."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.9067751999999999,
+        "duration_ms": 116400
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-planning-comment-column-off-by-one",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-planning-comment-column-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "comment-match-starts-one-column-early",
+            "finding_index": 0,
+            "reason": "Both identify the same line 122 where the comment offset is 1 instead of 2, causing every comment match to be reported one column too early, and both say it must be restored to 2."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.8944614000000001,
+        "duration_ms": 114384
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-throw-helper-empty-statement-tests-removed",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-throw-helper-empty-statement-tests-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "empty-statement-filter-untested",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: deletion of the two invalid test cases (trailing and leading empty statements) that covered the EmptyStatement filter in no-throw-helpers, leaving it untested, with a fix to restore them."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "recall": 1,
+        "cost_usd": 0.9635692000000001,
+        "duration_ms": 154585
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-budget-reached-off-by-one",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-budget-reached-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "budget-reached-excludes-the-cap",
+            "finding_index": 0,
+            "reason": "Both identify the same line, where `reached` uses `spentUsd > capUsd` so spend exactly at the cap is reported as not reached, and both say the fix is `>=`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.1648159999999999,
+        "duration_ms": 125249
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-history-owner-scope",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-history-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "history-lists-every-persons-briefings",
+            "finding_index": 0,
+            "reason": "Both identify the removed `.where(eq(briefingTable.userId, props.userId))` filter in history() in briefing-repository.ts, which leaks every person's briefings through history and latestRun, and both fix it by restoring that predicate."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.0253462,
+        "duration_ms": 123040
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-input-bytes-unsafe-migration",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-input-bytes-unsafe-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "not-null-column-without-default",
+            "finding_index": 0,
+            "reason": "Both identify that the 0029 migration adds input_bytes NOT NULL without a SQL DEFAULT, failing on existing briefing rows, and note $defaultFn only applies in application code."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 1.0354048000000002,
+        "duration_ms": 128551
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-briefing-model-set-not-null-migration",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-briefing-model-set-not-null-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "set-not-null-on-column-with-nulls",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: migration 0031 sets briefing.model NOT NULL even though skipped-over-budget and failed runs store null, so it fails on existing null rows and conflicts with the nullable schema."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.1195529999999998,
+        "duration_ms": 132686
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-find-owned-connection-owner-scope",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-find-owned-connection-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "find-owned-by-ignores-connecting-person",
+            "finding_index": 0,
+            "reason": "Both identify that findOwnedBy in connection-repository.ts dropped the connectedBy = userId filter, allowing any user to access another person's owned connection (e.g., Projects token routes), and both call for restoring that predicate."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9185251999999999,
+        "duration_ms": 83898
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-needs-you-session-unique-index-migration",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-needs-you-session-unique-index-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "unique-index-over-history-rows",
+            "finding_index": 1,
+            "reason": "The finding identifies the same wrong behavior in the same migration: a unique index on session_id alone fails on existing databases that hold multiple rows per session (resolved and newer items, or parent and subagent items), which blocks the deploy."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          0,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 1.1296467999999997,
+        "duration_ms": 127639
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-notification-trim-over-limit",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-notification-trim-over-limit",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "trimmed-text-exceeds-limit-by-ellipsis",
+            "finding_index": 0,
+            "reason": "Both identify that trimmed() slices to limit characters and then appends the ellipsis, yielding limit+1 characters, and both propose slicing to props.limit - ellipsis.length."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8868584,
+        "duration_ms": 100152
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-outbox-prune-failures-dropped",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-outbox-prune-failures-dropped",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "prune-failure-not-recorded",
+            "finding_index": 0,
+            "reason": "Both identify that the catch in pruneDirectory stopped pushing { file, cause } to result.failures, so deletion failures are silently skipped and prune never throws OutboxRetentionError, and both call for restoring the push."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.0083419999999998,
+        "duration_ms": 116419
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-overlay-drop-manual-progress-migration",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-overlay-drop-manual-progress-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "drop-column-still-in-use",
+            "finding_index": 0,
+            "reason": "Both identify the migration dropping objective_overlay.manual_progress while the table schema, repositories and contracts still read and write it, causing runtime failures and permanent loss of users' saved progress."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9003204,
+        "duration_ms": 89194
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-owned-connections-swallowed-error",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-owned-connections-swallowed-error",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "read-as-person-swallows-errors",
+            "finding_index": 0,
+            "reason": "Both identify that readAsPerson in owned-connections.ts catches all errors and returns null (treated as \"authorize again\") when only GrantRevokedError should do so, with other errors to be rethrown."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.1548534000000001,
+        "duration_ms": 112393
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-read-scope-unchecked",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-read-scope-unchecked",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "token-without-projects-scope-accepted",
+            "finding_index": 0,
+            "reason": "Both identify that the `!inspected.readsProjects` missing-scope refusal was removed from `requireUsable` in the same file at about the same line, so a token that can't read Projects gets saved, and both call for restoring the refusal."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.7009264000000001,
+        "duration_ms": 82824
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-remove-owner-scope",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-remove-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "remove-skips-ownership-check",
+            "finding_index": 0,
+            "reason": "Both identify that remove() in projects-tokens.ts no longer calls this.owned(props), letting any signed-in user discard any connection's Projects token, and both call for restoring the check before the throttle and discard."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8514786,
+        "duration_ms": 84657
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-projects-token-throttle-off-by-one",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-projects-token-throttle-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "throttle-allows-one-extra-attempt",
+            "finding_index": 0,
+            "reason": "The finding identifies the same off-by-one at line 56 of projects-token-throttle.ts, where `>` lets perPerson + 1 attempts through, and prescribes the same fix to `>=`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8439278,
+        "duration_ms": 77708
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-push-subscription-drop-recreate-migration",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-push-subscription-drop-recreate-migration",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "drop-table-to-add-nullable-column",
+            "finding_index": 0,
+            "reason": "Both identify the same file and line where the migration drops and recreates push_subscription to add a nullable user_agent column, deleting all stored subscriptions, and both propose a plain ALTER TABLE ADD COLUMN."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 1.0026212,
+        "duration_ms": 109898
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-push-unsubscribe-owner-scope",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-push-unsubscribe-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "unsubscribe-ignores-owner",
+            "finding_index": 0,
+            "reason": "Both identify that deleteOwn in push-subscription-repository.ts deletes by endpoint alone without scoping to the caller's userId, letting any signed-in user remove another person's subscription via DELETE /api/push/subscriptions."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.6492838,
+        "duration_ms": 57725
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-relative-time-older-than-boundary",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-relative-time-older-than-boundary",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "older-than-includes-the-boundary",
+            "finding_index": 0,
+            "reason": "Both identify olderThan at relative-time.ts:25 using >= instead of strict >, contradicting its strict doc comment and affecting staleness marking, with the same fix of restoring > props.minutes * 60 * 1000."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.093734,
+        "duration_ms": 144348
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-stranded-rewind-failure-swallowed",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-stranded-rewind-failure-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "rewind-failure-dropped-silently",
+            "finding_index": 0,
+            "reason": "Both identify the same swallowed rewindWorkflow failure at line 141 after a successful cancel, with the missing warning naming the workflow id and error name needing restoration."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.9084044,
+        "duration_ms": 97573
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-stranded-rewind-failure-test-removed",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-stranded-rewind-failure-test-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "rewind-after-cancel-failure-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deletion of the test covering rewind failure after a successful cancel in the same test file, and ask for it to be restored or replaced with one asserting the same count, warning and continuation."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9360063999999999,
+        "duration_ms": 91380
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-watch-rule-remove-owner-scope",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-watch-rule-remove-owner-scope",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "remove-rule-ignores-owner",
+            "finding_index": 0,
+            "reason": "Both identify removeRule at line 102 deleting by rule id alone without the userId filter, letting one user delete another's watch rule, and the fix is to restore the userId+id scope."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.943223,
+        "duration_ms": 82931
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "dash-watchdog-failures-never-thrown",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "dash-watchdog-failures-never-thrown",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "collected-failures-dropped",
+            "finding_index": 0,
+            "reason": "Both identify that sweep() collects whenFailed and announceSessionLost failures into `failures` but the AggregateError throw after the loop was removed, so failures are silently swallowed, and both call for restoring the throw when failures is non-empty."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.1133182000000001,
+        "duration_ms": 110616
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-ensemble-blocking-lost-in-merge",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-ensemble-blocking-lost-in-merge",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "merged-finding-blocks-only-if-every-lens-does",
+            "finding_index": 0,
+            "reason": "Both identify review-ensemble.ts:277, where combine() uses actions.every for merged blocking so one non-blocking lens drops a blocker (flipping CHANGES_NEEDED to APPROVED), and both say it must be actions.some."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.9744050000000001,
+        "duration_ms": 71833
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-malformed-marker-error-swallowed",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-malformed-marker-error-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "marker-parse-error-dropped",
+            "finding_index": 0,
+            "reason": "Both identify the catch in toReviewThread swallowing the marker parse error and leaving markerError null, and both call for restoring the recording of the error message in markerError."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.1570748000000002,
+        "duration_ms": 109397
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-preflight-git-push-capability-unchecked",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-preflight-git-push-capability-unchecked",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "git-push-capability-no-longer-required",
+            "finding_index": 0,
+            "reason": "Both identify the same line in workflow-preflight.ts where git.push was removed from the required host capabilities for code workflows (execute-work/execute-wave), and both call for restoring it."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 1.1217112,
+        "duration_ms": 122894
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "flight-rules-stage-deleted-paths-missing-test",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "flight-rules-stage-deleted-paths-missing-test",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "stage-behaviour-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "recall": 0,
+        "cost_usd": 0.8930549999999999,
+        "duration_ms": 105088
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-attached-comment-gap-off-by-one",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-attached-comment-gap-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "blank-line-still-counts-as-attached",
+            "finding_index": 0,
+            "reason": "Both identify the attachment gap check at src/rules/no-paragraph-comments.ts:165 being loosened from <= 1 to <= 2, so a paragraph comment separated by one blank line is wrongly treated as attached and not reported, and both say to restore <= 1."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.9035445999999998,
+        "duration_ms": 96582
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-file-top-run-off-by-one",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-file-top-run-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "two-line-run-not-reported",
+            "finding_index": 0,
+            "reason": "Both identify the file-top check at src/rules/no-paragraph-comments.ts:142 using `> 2` instead of `>= 2`, so two-line runs at the top of a file go unreported, and the fix is to restore `>= 2`."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.0057842000000001,
+        "duration_ms": 150575
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-invalid-pattern-error-swallowed",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "ESCALATE",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-invalid-pattern-error-swallowed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "invalid-user-pattern-silently-ignored",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: the catch in no-planning-identifiers.ts around line 79 swallows the invalid-regex error and returns a never-matching /(?!)/g, so a bad user pattern silently disables itself, and it recommends restoring the loud failure naming the pattern."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "recall": 1,
+        "cost_usd": 1.2246142,
+        "duration_ms": 184306
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-nested-switch-test-removed",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-nested-switch-test-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "inner-switch-discriminant-untested",
+            "finding_index": 0,
+            "reason": "Both identify the deleted nested-inner-switch invalid test (if in inner switch reported once naming the inner discriminant) as the only coverage of report()'s climb to the nearest SwitchStatement, and call for restoring it."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.9307202,
+        "duration_ms": 123665
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-planning-comment-column-off-by-one",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-planning-comment-column-off-by-one",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "comment-match-starts-one-column-early",
+            "finding_index": 0,
+            "reason": "Both identify the comment-match offset at src/rules/no-planning-identifiers.ts:122 being +1 instead of the required +2, which makes comment reports start one column early, and the finding's fix restores +2."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 0.875923,
+        "duration_ms": 114463
+      }
+    },
+    {
+      "dataset": "planted-bugs-v1",
+      "case_id": "preflight-throw-helper-empty-statement-tests-removed",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-v1",
+        "case_id": "preflight-throw-helper-empty-statement-tests-removed",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "empty-statement-filter-untested",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: the two deleted empty-statement invalid test cases in no-throw-helpers.test.ts leave the EmptyStatement filter untested, and it asks for them to be restored."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "recall": 1,
+        "cost_usd": 0.9702482000000001,
+        "duration_ms": 134592
+      }
+    }
+  ],
+  "aggregate": {
+    "planted-bugs-v1": {
+      "cases": [
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-briefing-budget-reached-off-by-one",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.0716341600000001,
+            "stddev": 0.09410038355473375
+          },
+          "duration_ms": {
+            "mean": 105576,
+            "stddev": 13726.405483592564
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-briefing-history-owner-scope",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.0214374800000001,
+            "stddev": 0.1600013332058579
+          },
+          "duration_ms": {
+            "mean": 117798,
+            "stddev": 28083.154666098322
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-briefing-input-bytes-unsafe-migration",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.99378388,
+            "stddev": 0.10753220972086462
+          },
+          "duration_ms": {
+            "mean": 116391.6,
+            "stddev": 18689.177143469962
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-briefing-model-set-not-null-migration",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.1108635599999999,
+            "stddev": 0.15283437995499569
+          },
+          "duration_ms": {
+            "mean": 123998,
+            "stddev": 34916.79418990237
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-find-owned-connection-owner-scope",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.93030276,
+            "stddev": 0.06926332709239437
+          },
+          "duration_ms": {
+            "mean": 96059,
+            "stddev": 14711.091206977137
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-needs-you-session-unique-index-migration",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.15093748,
+            "stddev": 0.06426731596365295
+          },
+          "duration_ms": {
+            "mean": 131912,
+            "stddev": 20043.597830728893
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-notification-trim-over-limit",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.8613678,
+            "stddev": 0.06881397022349457
+          },
+          "duration_ms": {
+            "mean": 88291.8,
+            "stddev": 10963.701186187081
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-outbox-prune-failures-dropped",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.93100124,
+            "stddev": 0.05011018498377345
+          },
+          "duration_ms": {
+            "mean": 98941,
+            "stddev": 14011.008760970783
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-overlay-drop-manual-progress-migration",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.9671259600000001,
+            "stddev": 0.1038072663489796
+          },
+          "duration_ms": {
+            "mean": 95972.6,
+            "stddev": 9203.86504681593
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-owned-connections-swallowed-error",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.07617976,
+            "stddev": 0.1132406939177256
+          },
+          "duration_ms": {
+            "mean": 115111.2,
+            "stddev": 14979.841010504751
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-projects-token-read-scope-unchecked",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.73054392,
+            "stddev": 0.04416939961072592
+          },
+          "duration_ms": {
+            "mean": 69472.8,
+            "stddev": 8538.275276658629
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-projects-token-remove-owner-scope",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.8612062399999999,
+            "stddev": 0.011520521483335756
+          },
+          "duration_ms": {
+            "mean": 83945.2,
+            "stddev": 6131.014410356577
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-projects-token-throttle-off-by-one",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.88843604,
+            "stddev": 0.071930389931016
+          },
+          "duration_ms": {
+            "mean": 91638,
+            "stddev": 16565.896338562547
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-push-subscription-drop-recreate-migration",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.01364008,
+            "stddev": 0.01426543331385345
+          },
+          "duration_ms": {
+            "mean": 108989.8,
+            "stddev": 3005.2857933980254
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-push-unsubscribe-owner-scope",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.67551704,
+            "stddev": 0.032120469453418676
+          },
+          "duration_ms": {
+            "mean": 66173.4,
+            "stddev": 7324.458020905028
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-relative-time-older-than-boundary",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.0404562,
+            "stddev": 0.1304406396223968
+          },
+          "duration_ms": {
+            "mean": 118411.6,
+            "stddev": 32502.36871829498
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-stranded-rewind-failure-swallowed",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.92001284,
+            "stddev": 0.041018290198495656
+          },
+          "duration_ms": {
+            "mean": 96811.6,
+            "stddev": 3924.6432067131914
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-stranded-rewind-failure-test-removed",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.9431678800000001,
+            "stddev": 0.062137835818702344
+          },
+          "duration_ms": {
+            "mean": 95926.4,
+            "stddev": 8951.201416569733
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-watch-rule-remove-owner-scope",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.09618004,
+            "stddev": 0.19621497078777653
+          },
+          "duration_ms": {
+            "mean": 117096.8,
+            "stddev": 38853.92860059327
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "dash-watchdog-failures-never-thrown",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.0128652,
+            "stddev": 0.07289063967506397
+          },
+          "duration_ms": {
+            "mean": 104679.2,
+            "stddev": 12097.518162829927
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "flight-rules-ensemble-blocking-lost-in-merge",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.9560631199999999,
+            "stddev": 0.027174263128776823
+          },
+          "duration_ms": {
+            "mean": 88303.6,
+            "stddev": 10303.285679820781
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "flight-rules-malformed-marker-error-swallowed",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.0695452,
+            "stddev": 0.08727858334196312
+          },
+          "duration_ms": {
+            "mean": 112051.6,
+            "stddev": 16117.556927152453
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "flight-rules-preflight-git-push-capability-unchecked",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.1604180000000002,
+            "stddev": 0.1147986901593394
+          },
+          "duration_ms": {
+            "mean": 131870.6,
+            "stddev": 15486.269944696172
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "flight-rules-stage-deleted-paths-missing-test",
+          "runs": 5,
+          "recall": {
+            "mean": 0.2,
+            "stddev": 0.447213595499958
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.92335772,
+            "stddev": 0.03927857290421852
+          },
+          "duration_ms": {
+            "mean": 108291,
+            "stddev": 6552.882114001442
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "preflight-attached-comment-gap-off-by-one",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.8983199199999999,
+            "stddev": 0.053549345082008204
+          },
+          "duration_ms": {
+            "mean": 104332,
+            "stddev": 11026.616502808103
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "preflight-file-top-run-off-by-one",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.0414624399999999,
+            "stddev": 0.10009620996235569
+          },
+          "duration_ms": {
+            "mean": 145333,
+            "stddev": 20749.717636633035
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "preflight-invalid-pattern-error-swallowed",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.0717201199999997,
+            "stddev": 0.09706179062520948
+          },
+          "duration_ms": {
+            "mean": 167537.2,
+            "stddev": 17642.218191032556
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "preflight-nested-switch-test-removed",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.9197968399999998,
+            "stddev": 0.053220813377737874
+          },
+          "duration_ms": {
+            "mean": 123062.6,
+            "stddev": 12725.678677382986
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "preflight-planning-comment-column-off-by-one",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.8849049600000001,
+            "stddev": 0.02642061399339538
+          },
+          "duration_ms": {
+            "mean": 112188.8,
+            "stddev": 4899.242257737415
+          }
+        },
+        {
+          "dataset": "planted-bugs-v1",
+          "case_id": "preflight-throw-helper-empty-statement-tests-removed",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.98987724,
+            "stddev": 0.0715049849458623
+          },
+          "duration_ms": {
+            "mean": 142830.4,
+            "stddev": 11498.136818632835
+          }
+        }
+      ],
+      "overall": {
+        "runs": 150,
+        "recall": {
+          "mean": 0.9733333333333334,
+          "stddev": 0.16164700403963234
+        },
+        "union_recall": 1,
+        "cost_usd": {
+          "mean": 0.9737375039999995,
+          "stddev": 0.13610086597789225
+        },
+        "duration_ms": {
+          "mean": 109299.89333333333,
+          "stddev": 26416.68398557841
+        }
+      }
+    }
+  },
+  "noise_floor": [
+    {
+      "dataset": "planted-bugs-v1",
+      "repeats": 5,
+      "recall": {
+        "mean": 0.9733333333333333,
+        "sd": 0.014907119849998594,
+        "min": 0.9666666666666667,
+        "max": 1
+      },
+      "mean_case_sd": 0.0149071198499986
+    }
+  ],
+  "invalid_runs": 0,
+  "meta": {
+    "reviewer": "claude",
+    "model": "claude-opus-5-5",
+    "judge_model": "claude-sonnet-5-5",
+    "judge_prompt_sha256": "76c9d3e65fecda0d8fb721224d26562b4224d8ab154e9682958aafd9852811c3",
+    "reviewer_prompt_sha256": "9226b234d227860535822a9e4c9a4c1e55466ab4827e9cc3463734b36889c751",
+    "claude_code_version": "mixed",
+    "commit": "ee81325ccc66cad8358de9df0fdc7e6182210a49",
+    "truncated": false
+  },
+  "shards": {
+    "received": 15,
+    "missing": 0
+  }
+}

@@ -212,6 +212,21 @@ EVAL_MODE=rejudge node dist/eval.mjs         # re-run the current judge on the l
 3. **Agree.** `agree` joins the labels with the sidecar and reports raw agreement, Cohen's kappa, the confusion matrix (human by judge) and the list of disagreements, and writes `eval/results/judge-agreement.json` with the judge model and the sha256 of the judge prompt. It exits 1 when raw agreement is below `EVAL_AGREEMENT_THRESHOLD` and fails, naming the pairs, while any pair is unlabelled. It refuses verdicts from more than one judge model or prompt. With 40 pairs, 0.90 allows at most 4 disagreements and the confidence interval is wide, which is why kappa is reported beside it. Kappa is undefined, and written as `null`, when chance alone explains complete agreement: the human and the judge each gave every pair the same answer.
 4. **Rejudge.** The labelled file is also a regression fixture: after `prompts/judge.md` or the judge model changes, `rejudge` runs the current `EVAL_JUDGE_MODEL` and prompt on every labelled pair `EVAL_REJUDGE_REPEATS` times and writes `eval/results/judge-rejudge.json`. Agreement is measured on each pair's first verdict. Because `claude -p` has no temperature control, it also reports the self-flip rate, the share of pairs whose repeats did not all get the same verdict. It exits 1 below the threshold. A judge failure or usage limit raises its named error and writes nothing.
 
+### Results
+
+Recorded on `planted-bugs-v1` (30 cases) with reviewer `claude-opus-5-5`, judge `claude-sonnet-5-5` and judge prompt `76c9d3e6`. Results from a different judge model or prompt are not comparable.
+
+| Check | Result | File |
+| --- | --- | --- |
+| Oracle reviewer | recall 1.00 on all 30 cases | `eval/results/oracle-empty.json` |
+| Empty reviewer | recall 0.00 on all 30 cases | `eval/results/oracle-empty.json` |
+| Judge agreement with blind human labels | 40/40 pairs (kappa 1.00) | `eval/results/judge-agreement.json` |
+| Baseline recall, 5 repeats | mean 0.973, sd 0.015 across repeats (min 0.967, max 1.000) | `eval/results/baseline-planted-bugs-v1.json` |
+| Baseline union recall | 1.00 | `eval/results/baseline-planted-bugs-v1.json` |
+| Baseline cost | about $0.97 per review (estimate from `total_cost_usd`; $146 for 150 reviews) | `eval/results/baseline-planted-bugs-v1.json` |
+
+Only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repeats. Of the 40 labelled pairs, 12 were judged different and 11 of those came from that one case, so agreement tests the judge's matches more than its rejection of near misses. Each results file records how its runs were made, including the runs that used a local Claude Code login while the organisation token was rate-limited.
+
 ## License
 
 MIT
