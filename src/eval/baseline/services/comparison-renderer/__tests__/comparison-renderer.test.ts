@@ -36,6 +36,14 @@ describe("MarkdownComparisonRenderer", () => {
     expect(renderer.summary(better)).toContain("| +0.25 |");
   });
 
+  it("renders a delta that rounds to zero as 0.00 without a sign", () => {
+    const up = { ...comparison, datasets: [{ ...dataset, delta: 0.001 }] };
+    const down = { ...comparison, datasets: [{ ...dataset, delta: -0.001 }] };
+
+    expect(renderer.summary(up)).toContain("| 0.75 | 0.00 |");
+    expect(renderer.summary(down)).toContain("| 0.75 | 0.00 |");
+  });
+
   it("says there is no spread for a single-repeat baseline", () => {
     const { baselineSd: _sd, ...single } = dataset;
 

@@ -44,3 +44,16 @@ export const BaselineFileSchema = BaselineFileObjectSchema.transform(
     ),
   }),
 );
+
+/** The text of a recorded `metrics.json` file, parsed as JSON and then as a baseline. */
+export const BaselineJsonSchema = z
+  .string()
+  .transform((text, context) => {
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      context.issues.push({ code: "custom", message: "the baseline is not valid JSON", input: text });
+      return z.NEVER;
+    }
+  })
+  .pipe(BaselineFileSchema);

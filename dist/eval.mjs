@@ -1252,6 +1252,24 @@ var RecordedBaselineComparer = class {
 };
 var baselineComparer = new RecordedBaselineComparer();
 
+// src/eval/baseline/services/baseline-source/baseline-source-errors.ts
+var BaselineMissingErrorPropsSchema = external_exports.object({ path: external_exports.string() });
+var BaselineMissingError = class extends Error {
+  constructor(props) {
+    const { path } = BaselineMissingErrorPropsSchema.parse(props);
+    super(`no baseline file at ${path}`);
+    this.name = "BaselineMissingError";
+  }
+};
+var BaselineInvalidErrorPropsSchema = external_exports.object({ path: external_exports.string(), detail: external_exports.string() });
+var BaselineInvalidError = class extends Error {
+  constructor(props) {
+    const { path, detail } = BaselineInvalidErrorPropsSchema.parse(props);
+    super(`the baseline file ${path} is not a metrics file: ${detail}`);
+    this.name = "BaselineInvalidError";
+  }
+};
+
 // src/eval/baseline/services/baseline-source/baseline-source.ts
 import { existsSync as existsSync3, readFileSync as readFileSync4 } from "node:fs";
 
@@ -1291,36 +1309,20 @@ var BaselineFileSchema = BaselineFileObjectSchema.transform(
     )
   })
 );
-
-// src/eval/baseline/services/baseline-source/baseline-source-errors.ts
-var BaselineUnreadableErrorPropsSchema = external_exports.object({ path: external_exports.string() });
-var BaselineUnreadableError = class extends Error {
-  constructor(props) {
-    const { path } = BaselineUnreadableErrorPropsSchema.parse(props);
-    super(`no baseline file at ${path}`);
-    this.name = "BaselineUnreadableError";
+var BaselineJsonSchema = external_exports.string().transform((text, context) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    context.issues.push({ code: "custom", message: "the baseline is not valid JSON", input: text });
+    return external_exports.NEVER;
   }
-};
-var BaselineInvalidErrorPropsSchema = external_exports.object({ path: external_exports.string(), detail: external_exports.string() });
-var BaselineInvalidError = class extends Error {
-  constructor(props) {
-    const { path, detail } = BaselineInvalidErrorPropsSchema.parse(props);
-    super(`the baseline file ${path} is not a metrics file: ${detail}`);
-    this.name = "BaselineInvalidError";
-  }
-};
+}).pipe(BaselineFileSchema);
 
 // src/eval/baseline/services/baseline-source/baseline-source.ts
 var FileBaselineSource = class {
   load(path) {
-    if (!existsSync3(path)) throw new BaselineUnreadableError({ path });
-    let json;
-    try {
-      json = JSON.parse(readFileSync4(path, "utf8"));
-    } catch {
-      throw new BaselineInvalidError({ path, detail: "it is not valid JSON" });
-    }
-    const parsed = BaselineFileSchema.safeParse(json);
+    if (!existsSync3(path)) throw new BaselineMissingError({ path });
+    const parsed = BaselineJsonSchema.safeParse(readFileSync4(path, "utf8"));
     if (!parsed.success) throw new BaselineInvalidError({ path, detail: external_exports.prettifyError(parsed.error) });
     return parsed.data;
   }
@@ -2298,7 +2300,7 @@ var DirectoryAggregateEvalCommand = class {
 ${comparisonRenderer.summary(comparison)}`, failed: false };
     } catch (error) {
       const refused = error instanceof JudgeMismatchError || error instanceof FileCoverageMismatchError || error instanceof EnsembleLensesMismatchError || error instanceof LensSettingsMismatchError || error instanceof BaselineDatasetMissingError || error instanceof NoComparableCasesError;
-      const unusable = error instanceof BaselineUnreadableError || error instanceof BaselineInvalidError;
+      const unusable = error instanceof BaselineMissingError || error instanceof BaselineInvalidError;
       if (!refused && !unusable) throw error;
       process.stdout.write(`${comparisonRenderer.refusalNotice(error.message)}
 `);
