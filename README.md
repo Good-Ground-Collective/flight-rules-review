@@ -247,7 +247,7 @@ Only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repea
 
 `require-file-coverage` (and `EVAL_REQUIRE_FILE_COVERAGE` for the eval) is off by default. The default flips to on only if recall with coverage on beats recall with coverage off by more than the baseline noise floor.
 
-TODO(orchestrator): record the 5-repeat coverage on vs off results on `planted-bugs-v1`, the chosen default and its reason here. No comparison has been run yet.
+The default stays off until a 5-repeat comparison shows a recall gain beyond the noise floor; results are recorded here when that comparison runs. A run's report records whether coverage was required (`require_file_coverage`), and shards or baselines with different settings are never merged or compared.
 
 ## License
 

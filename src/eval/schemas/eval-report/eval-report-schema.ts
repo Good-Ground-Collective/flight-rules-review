@@ -44,6 +44,7 @@ export const EvalReportWireSchema = z
       judge_prompt_sha256: report.meta.judgePromptSha256,
       reviewer_prompt_sha256: report.meta.reviewerPromptSha256,
       claude_code_version: report.meta.claudeCodeVersion,
+      require_file_coverage: report.meta.requireFileCoverage,
       commit: report.meta.commit,
       truncated: report.meta.truncated,
       stop_reason: report.meta.stopReason,

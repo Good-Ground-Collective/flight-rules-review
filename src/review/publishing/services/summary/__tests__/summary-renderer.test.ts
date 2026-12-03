@@ -81,12 +81,13 @@ describe("renderSummary", () => {
       { path: "src/a.ts", state: "reviewed", hunks_reviewed: 3 },
       { path: "dist/app.js", state: "skipped_generated", note: "bundle | output" },
       { path: "logo.png", state: "skipped_binary" },
+      { path: "LICENSE", state: "not_applicable" },
     ];
 
     it("counts reviewed and skipped files and lists each one in the coverage fold", () => {
       const body = summaryRenderer.render(input({ coverage: coverageOf(files) }));
 
-      expect(body).toContain("Files: 1 reviewed · 2 skipped");
+      expect(body).toContain("Files: 1 reviewed · 2 skipped · 1 not applicable");
       expect(body).toContain("| File | State | Hunks | Note |");
       expect(body).toContain("| src/a.ts | reviewed | 3 |  |");
       expect(body).toContain("| dist/app.js | skipped_generated |  | bundle \\| output |");
@@ -118,7 +119,7 @@ describe("renderSummary", () => {
       const body = summaryRenderer.render(input({ coverage: coverageOf(many), records }));
 
       expect(body.length).toBeLessThanOrEqual(SUMMARY_BUDGET);
-      expect(body).toContain("Files: 2000 reviewed · 0 skipped");
+      expect(body).toContain("Files: 2000 reviewed · 0 skipped · 0 not applicable");
       expect(body).not.toContain("| File |");
     });
   });

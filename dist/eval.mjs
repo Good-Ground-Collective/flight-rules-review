@@ -1132,6 +1132,15 @@ var JudgeMismatchError = class extends Error {
     this.name = "JudgeMismatchError";
   }
 };
+var FileCoverageMismatchErrorPropsSchema = external_exports.object({ baselineRequired: external_exports.boolean(), runRequired: external_exports.boolean() });
+var FileCoverageMismatchError = class extends Error {
+  constructor(props) {
+    const { baselineRequired, runRequired } = FileCoverageMismatchErrorPropsSchema.parse(props);
+    const describe = (required) => required ? "required" : "not required";
+    super(`the baseline ran with file coverage ${describe(baselineRequired)} but this run with it ${describe(runRequired)}; no comparison is reported`);
+    this.name = "FileCoverageMismatchError";
+  }
+};
 var BaselineDatasetMissingErrorPropsSchema = external_exports.object({ dataset: external_exports.string(), known: external_exports.array(external_exports.string()) });
 var BaselineDatasetMissingError = class extends Error {
   constructor(props) {
@@ -1159,6 +1168,8 @@ var RecordedBaselineComparer = class {
         runJudge: `${judgeModel} (prompt sha256 ${judgePromptSha256})`
       });
     }
+    if (report.meta.requireFileCoverage !== baseline.requireFileCoverage)
+      throw new FileCoverageMismatchError({ baselineRequired: baseline.requireFileCoverage, runRequired: report.meta.requireFileCoverage });
     const datasets = [...new Set(report.cases.map((entry) => entry.dataset))].sort();
     return { judgeModel, judgePromptSha256, datasets: datasets.map((dataset) => this.forDataset(dataset, report, baseline)) };
   }
@@ -1201,7 +1212,12 @@ import { existsSync as existsSync3, readFileSync as readFileSync4 } from "node:f
 
 // src/eval/baseline/schemas/baseline-file/baseline-file-schema.ts
 var BaselineFileObjectSchema = external_exports.object({
-  meta: external_exports.object({ judge_model: external_exports.string().min(1), judge_prompt_sha256: external_exports.string().min(1) }),
+  meta: external_exports.object({
+    judge_model: external_exports.string().min(1),
+    judge_prompt_sha256: external_exports.string().min(1),
+    /** A baseline recorded before the flag existed has no value; those runs did not require file coverage, so a missing field means false. */
+    require_file_coverage: external_exports.boolean().default(false)
+  }),
   aggregate: external_exports.record(external_exports.string(), external_exports.object({ cases: external_exports.array(external_exports.object({ case_id: external_exports.string(), recall: external_exports.object({ mean: external_exports.number() }).optional() })) })),
   noise_floor: external_exports.array(external_exports.object({ dataset: external_exports.string(), repeats: external_exports.number().int().positive(), recall: external_exports.object({ sd: external_exports.number().optional() }) }))
 });
@@ -1209,6 +1225,7 @@ var BaselineFileSchema = BaselineFileObjectSchema.transform(
   (file) => ({
     judgeModel: file.meta.judge_model,
     judgePromptSha256: file.meta.judge_prompt_sha256,
+    requireFileCoverage: file.meta.require_file_coverage,
     datasets: Object.fromEntries(
       Object.entries(file.aggregate).map(([dataset, aggregate]) => {
         const floor = file.noise_floor.find((entry) => entry.dataset === dataset);
@@ -1385,6 +1402,7 @@ var MetaFileSchema = external_exports.object({
   judge_prompt_sha256: external_exports.string(),
   reviewer_prompt_sha256: external_exports.string(),
   claude_code_version: external_exports.string(),
+  require_file_coverage: external_exports.boolean(),
   commit: external_exports.string(),
   truncated: external_exports.boolean(),
   stop_reason: external_exports.enum(["cost-cap", "usage-limit", "missing-shards", "interrupted"]).optional()
@@ -1395,6 +1413,7 @@ var MetaFileSchema = external_exports.object({
   judgePromptSha256: meta.judge_prompt_sha256,
   reviewerPromptSha256: meta.reviewer_prompt_sha256,
   claudeCodeVersion: meta.claude_code_version,
+  requireFileCoverage: meta.require_file_coverage,
   commit: meta.commit,
   truncated: meta.truncated,
   ...meta.stop_reason === void 0 ? {} : { stopReason: meta.stop_reason }
@@ -1455,6 +1474,7 @@ var EvalReportWireSchema = external_exports.custom((value) => typeof value === "
     judge_prompt_sha256: report.meta.judgePromptSha256,
     reviewer_prompt_sha256: report.meta.reviewerPromptSha256,
     claude_code_version: report.meta.claudeCodeVersion,
+    require_file_coverage: report.meta.requireFileCoverage,
     commit: report.meta.commit,
     truncated: report.meta.truncated,
     stop_reason: report.meta.stopReason
@@ -2051,6 +2071,7 @@ var ConcatenatingShardReportMerger = class {
       judgePromptSha256: this.agreedValue(reports, "judgePromptSha256"),
       reviewerPromptSha256: this.agreedValue(reports, "reviewerPromptSha256"),
       claudeCodeVersion: this.agreedValue(reports, "claudeCodeVersion"),
+      requireFileCoverage: this.agreedFileCoverage(reports),
       commit: this.agreedValue(reports, "commit")
     };
     return reportAssembler.assemble({ cases: this.mergedCases(reports), meta, stopReason: this.stopReason(reports, missingShards) });
@@ -2059,6 +2080,11 @@ var ConcatenatingShardReportMerger = class {
     const values = [...new Set(reports.map((report) => report.meta[field]))];
     if (values.length > 1) throw new ShardConfigurationMismatchError({ field, values });
     return values[0] ?? "";
+  }
+  agreedFileCoverage(reports) {
+    const values = [...new Set(reports.map((report) => report.meta.requireFileCoverage))];
+    if (values.length > 1) throw new ShardConfigurationMismatchError({ field: "requireFileCoverage", values: values.map(String) });
+    return values[0] ?? false;
   }
   agreedModel(reports) {
     const values = [...new Set(reports.map((report) => report.meta.model))];
@@ -2110,6 +2136,7 @@ var MarkdownSummaryRenderer = class {
       `| Judge prompt sha256 | \`${report.meta.judgePromptSha256}\` |`,
       `| Reviewer prompt sha256 | \`${report.meta.reviewerPromptSha256}\` |`,
       `| Claude Code | ${report.meta.claudeCodeVersion} |`,
+      `| File coverage required | ${report.meta.requireFileCoverage ? "yes" : "no"} |`,
       `| Commit | \`${report.meta.commit.slice(0, 12)}\` |`,
       `| Shards | ${run.receivedShards} merged, ${run.missingShards} missing |`,
       ""
@@ -3199,6 +3226,7 @@ var EnvironmentEvalCommand = class {
         judgePromptSha256: promptDigest.sha256(join11(kitHome, "prompts", "judge.md")),
         reviewerPromptSha256: promptDigest.sha256(join11(kitHome, "prompts", "reviewer.md")),
         claudeCodeVersion: claudeVersion,
+        requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE,
         commit: new LocalWorkspaceGit({ cwd: process.cwd() }).run(["rev-parse", "HEAD"])
       }
     });

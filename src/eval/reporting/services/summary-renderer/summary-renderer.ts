@@ -32,6 +32,7 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
       `| Judge prompt sha256 | \`${report.meta.judgePromptSha256}\` |`,
       `| Reviewer prompt sha256 | \`${report.meta.reviewerPromptSha256}\` |`,
       `| Claude Code | ${report.meta.claudeCodeVersion} |`,
+      `| File coverage required | ${report.meta.requireFileCoverage ? "yes" : "no"} |`,
       `| Commit | \`${report.meta.commit.slice(0, 12)}\` |`,
       `| Shards | ${run.receivedShards} merged, ${run.missingShards} missing |`,
       "",

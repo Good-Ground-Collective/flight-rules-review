@@ -994,10 +994,10 @@ var MarkdownSummaryRenderer = class _MarkdownSummaryRenderer {
   fileCoverage(coverage, withFileTable) {
     const files = coverage.coverage?.files;
     if (files === void 0) return [];
-    const reviewed = files.filter((file) => file.state === "reviewed").length;
+    const count = (...states) => files.filter((file) => states.includes(file.state)).length;
     return [
       "",
-      `Files: ${reviewed} reviewed \xB7 ${files.length - reviewed} skipped`,
+      `Files: ${count("reviewed")} reviewed \xB7 ${count("skipped_generated", "skipped_binary")} skipped \xB7 ${count("not_applicable")} not applicable`,
       ...withFileTable ? [
         "",
         "| File | State | Hunks | Note |",

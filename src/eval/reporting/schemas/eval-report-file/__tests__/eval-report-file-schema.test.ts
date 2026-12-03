@@ -37,6 +37,7 @@ describe("EvalReportJsonSchema", () => {
       judgePromptSha256: "j",
       reviewerPromptSha256: "r",
       claudeCodeVersion: "2.1.322",
+      requireFileCoverage: true,
       commit: "c",
       truncated: true,
       stopReason: "usage-limit",

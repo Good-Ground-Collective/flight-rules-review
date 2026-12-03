@@ -185,10 +185,10 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
     const files = coverage.coverage?.files;
     if (files === undefined) return [];
 
-    const reviewed = files.filter((file) => file.state === "reviewed").length;
+    const count = (...states: string[]): number => files.filter((file) => states.includes(file.state)).length;
     return [
       "",
-      `Files: ${reviewed} reviewed · ${files.length - reviewed} skipped`,
+      `Files: ${count("reviewed")} reviewed · ${count("skipped_generated", "skipped_binary")} skipped · ${count("not_applicable")} not applicable`,
       ...(withFileTable
         ? [
             "",

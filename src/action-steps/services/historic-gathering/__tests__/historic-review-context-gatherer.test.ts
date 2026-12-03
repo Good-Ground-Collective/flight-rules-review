@@ -78,7 +78,7 @@ describe("GitHistoricReviewContextGatherer", () => {
     expect(gathered.tierA.length).toBeGreaterThan(0);
   });
 
-  it("leaves file coverage optional by default and lists the head paths", () => {
+  it("leaves file coverage optional when it is not required and lists the head paths", () => {
     const gathered = gatherer().gather();
 
     expect(gathered).toMatchObject({ requireFileCoverage: false, changedPaths: ["CODE-REVIEW.md", "a.ts", "b.ts"] });

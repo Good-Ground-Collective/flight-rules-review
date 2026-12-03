@@ -2,6 +2,7 @@ import type { Baseline } from "#src/eval/baseline/models/baseline/baseline.js";
 import type { BaselineComparison, CaseComparison, DatasetComparison, SkippedCase } from "#src/eval/baseline/models/baseline-comparison/baseline-comparison.js";
 import {
   BaselineDatasetMissingError,
+  FileCoverageMismatchError,
   JudgeMismatchError,
   NoComparableCasesError,
 } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.js";
@@ -11,7 +12,7 @@ import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
 export interface BaselineComparer {
   /**
    * Compares per dataset, never blended, on the case ids the run selected: each case's mean recall in the run against
-   * its mean in the baseline. Throws `JudgeMismatchError` when the judge model or judge prompt hash differs,
+   * its mean in the baseline. Throws `JudgeMismatchError` when the judge model or judge prompt hash differs, `FileCoverageMismatchError` when the file-coverage setting differs,
    * `BaselineDatasetMissingError` when the baseline lacks a dataset the run reviewed, and `NoComparableCasesError` when no
    * case is scored in both. Nothing is returned in those cases, so a number is never reported across judges.
    */
@@ -27,6 +28,9 @@ export class RecordedBaselineComparer implements BaselineComparer {
         runJudge: `${judgeModel} (prompt sha256 ${judgePromptSha256})`,
       });
     }
+
+    if (report.meta.requireFileCoverage !== baseline.requireFileCoverage)
+      throw new FileCoverageMismatchError({ baselineRequired: baseline.requireFileCoverage, runRequired: report.meta.requireFileCoverage });
 
     const datasets = [...new Set(report.cases.map((entry) => entry.dataset))].sort();
     return { judgeModel, judgePromptSha256, datasets: datasets.map((dataset) => this.forDataset(dataset, report, baseline)) };

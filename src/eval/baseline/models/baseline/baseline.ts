@@ -12,5 +12,7 @@ export interface BaselineDataset {
 export interface Baseline {
   judgeModel: string;
   judgePromptSha256: string;
+  /** Whether the recorded run required file coverage. */
+  requireFileCoverage: boolean;
   datasets: Record<string, BaselineDataset>;
 }

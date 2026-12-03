@@ -78,6 +78,7 @@ export class EnvironmentEvalCommand implements EvalCommand {
         judgePromptSha256: promptDigest.sha256(join(kitHome, "prompts", "judge.md")),
         reviewerPromptSha256: promptDigest.sha256(join(kitHome, "prompts", "reviewer.md")),
         claudeCodeVersion: claudeVersion,
+        requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE,
         commit: new LocalWorkspaceGit({ cwd: process.cwd() }).run(["rev-parse", "HEAD"]),
       },
     });

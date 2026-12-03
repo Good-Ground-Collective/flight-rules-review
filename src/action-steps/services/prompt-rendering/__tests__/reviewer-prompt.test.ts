@@ -20,7 +20,7 @@ describe("TemplateReviewerPrompt", () => {
     expect(prompt).toBe("#7 in o/r; read /ctx at base1; head head1; again head1 #7");
   });
 
-  it("asks for optional file coverage by default", () => {
+  it("asks for optional file coverage when coverage is not required", () => {
     const kitHome = kitWith("- {{FILE_COVERAGE}}");
 
     const prompt = reviewerPrompt.render({ kitHome, prNumber: 1, repository: "o/r", contextDir: "/c", trustedRef: "t", headSha: "h", requireFileCoverage: false });
