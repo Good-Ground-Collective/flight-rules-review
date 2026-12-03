@@ -35,7 +35,8 @@ var EvalInputObjectSchema = external_exports.object({
   EVAL_DATASET: BlankAsUnsetSchema.pipe(SlugSchema.optional()).describe("The folder under `eval/datasets` whose cases are reviewed; `planted-bugs` when unset."),
   EVAL_CASE_IDS: BlankAsUnsetSchema.pipe(
     external_exports.string().transform((ids) => ids.split(",").map((id) => id.trim())).pipe(external_exports.array(SlugSchema).min(1)).optional()
-  ).describe("Comma-separated case ids; reviews exactly these, so a matrix job owns one chunk of the cases."),
+  ).describe("Comma-separated case ids; reviews exactly these, so a matrix job owns one chunk of the cases; `plan` shards only these, so a caller can select a subset."),
+  EVAL_BASELINE_PATH: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("A recorded `metrics.json` that `aggregate` compares the run's recall with, on the same case ids; no comparison when unset."),
   EVAL_CASE_LIMIT: BlankAsUnsetSchema.pipe(
     external_exports.coerce.number().int().min(0).max(500).transform((limit) => limit === 0 ? void 0 : limit).optional()
   ).describe("Reviews only the first N cases by id; every case when unset or 0."),
@@ -1116,8 +1117,203 @@ Judge verdicts (do not open before labelling): ${verdictsPath}
 };
 
 // src/eval/reporting/services/aggregate-eval-command/aggregate-eval-command.ts
-import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync3, readdirSync, readFileSync as readFileSync4, writeFileSync as writeFileSync3 } from "node:fs";
+import { appendFileSync, existsSync as existsSync4, mkdirSync as mkdirSync3, readdirSync, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "node:fs";
 import { basename, join as join4, resolve as resolve5 } from "node:path";
+
+// src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.ts
+var JudgeMismatchErrorPropsSchema = external_exports.object({ baselineJudge: external_exports.string(), runJudge: external_exports.string() });
+var JudgeMismatchError = class extends Error {
+  constructor(props) {
+    const { baselineJudge, runJudge } = JudgeMismatchErrorPropsSchema.parse(props);
+    super(`the baseline was judged by ${baselineJudge} but this run by ${runJudge}; recall is comparable only under one judge, so no comparison is reported`);
+    this.name = "JudgeMismatchError";
+  }
+};
+var BaselineDatasetMissingErrorPropsSchema = external_exports.object({ dataset: external_exports.string(), known: external_exports.array(external_exports.string()) });
+var BaselineDatasetMissingError = class extends Error {
+  constructor(props) {
+    const { dataset, known } = BaselineDatasetMissingErrorPropsSchema.parse(props);
+    super(`the baseline has no results for the dataset ${dataset} (it has ${known.length === 0 ? "none" : known.join(", ")}), so no comparison is reported`);
+    this.name = "BaselineDatasetMissingError";
+  }
+};
+var NoComparableCasesErrorPropsSchema = external_exports.object({ dataset: external_exports.string() });
+var NoComparableCasesError = class extends Error {
+  constructor(props) {
+    const { dataset } = NoComparableCasesErrorPropsSchema.parse(props);
+    super(`no case of ${dataset} has a recall in both this run and the baseline, so no comparison is reported`);
+    this.name = "NoComparableCasesError";
+  }
+};
+
+// src/eval/baseline/services/baseline-comparer/baseline-comparer.ts
+var RecordedBaselineComparer = class {
+  compare({ report, baseline }) {
+    const { judgeModel, judgePromptSha256 } = report.meta;
+    if (judgeModel !== baseline.judgeModel || judgePromptSha256 !== baseline.judgePromptSha256) {
+      throw new JudgeMismatchError({
+        baselineJudge: `${baseline.judgeModel} (prompt sha256 ${baseline.judgePromptSha256})`,
+        runJudge: `${judgeModel} (prompt sha256 ${judgePromptSha256})`
+      });
+    }
+    const datasets = [...new Set(report.cases.map((entry) => entry.dataset))].sort();
+    return { judgeModel, judgePromptSha256, datasets: datasets.map((dataset) => this.forDataset(dataset, report, baseline)) };
+  }
+  forDataset(dataset, report, baseline) {
+    const recorded = baseline.datasets[dataset];
+    if (recorded === void 0) throw new BaselineDatasetMissingError({ dataset, known: Object.keys(baseline.datasets).sort() });
+    const runRecalls = new Map((report.aggregate[dataset]?.cases ?? []).flatMap((entry) => entry.recall === void 0 ? [] : [[entry.case_id, entry.recall.mean]]));
+    const caseIds = [...new Set(report.cases.filter((entry) => entry.dataset === dataset).map((entry) => entry.caseId))].sort();
+    const cases = [];
+    const skipped = [];
+    for (const caseId of caseIds) {
+      const runRecall2 = runRecalls.get(caseId);
+      const baselineRecall2 = recorded.caseRecalls[caseId];
+      if (runRecall2 === void 0) skipped.push({ caseId, reason: "no valid scored run" });
+      else if (baselineRecall2 === void 0) skipped.push({ caseId, reason: "not in the baseline" });
+      else cases.push({ caseId, baselineRecall: baselineRecall2, runRecall: runRecall2, delta: runRecall2 - baselineRecall2 });
+    }
+    if (cases.length === 0) throw new NoComparableCasesError({ dataset });
+    const baselineRecall = this.mean(cases.map((entry) => entry.baselineRecall));
+    const runRecall = this.mean(cases.map((entry) => entry.runRecall));
+    return {
+      dataset,
+      cases,
+      skipped,
+      baselineRecall,
+      runRecall,
+      delta: runRecall - baselineRecall,
+      ...recorded.recallSd === void 0 ? {} : { baselineSd: recorded.recallSd },
+      ...recorded.repeats === void 0 ? {} : { baselineRepeats: recorded.repeats }
+    };
+  }
+  mean(values) {
+    return values.reduce((sum, value) => sum + value, 0) / values.length;
+  }
+};
+var baselineComparer = new RecordedBaselineComparer();
+
+// src/eval/baseline/services/baseline-source/baseline-source.ts
+import { existsSync as existsSync3, readFileSync as readFileSync4 } from "node:fs";
+
+// src/eval/baseline/schemas/baseline-file/baseline-file-schema.ts
+var BaselineFileObjectSchema = external_exports.object({
+  meta: external_exports.object({ judge_model: external_exports.string().min(1), judge_prompt_sha256: external_exports.string().min(1) }),
+  aggregate: external_exports.record(external_exports.string(), external_exports.object({ cases: external_exports.array(external_exports.object({ case_id: external_exports.string(), recall: external_exports.object({ mean: external_exports.number() }).optional() })) })),
+  noise_floor: external_exports.array(external_exports.object({ dataset: external_exports.string(), repeats: external_exports.number().int().positive(), recall: external_exports.object({ sd: external_exports.number().optional() }) }))
+});
+var BaselineFileSchema = BaselineFileObjectSchema.transform(
+  (file) => ({
+    judgeModel: file.meta.judge_model,
+    judgePromptSha256: file.meta.judge_prompt_sha256,
+    datasets: Object.fromEntries(
+      Object.entries(file.aggregate).map(([dataset, aggregate]) => {
+        const floor = file.noise_floor.find((entry) => entry.dataset === dataset);
+        return [
+          dataset,
+          {
+            caseRecalls: Object.fromEntries(aggregate.cases.flatMap((entry) => entry.recall === void 0 ? [] : [[entry.case_id, entry.recall.mean]])),
+            ...floor?.recall.sd === void 0 ? {} : { recallSd: floor.recall.sd },
+            ...floor === void 0 ? {} : { repeats: floor.repeats }
+          }
+        ];
+      })
+    )
+  })
+);
+
+// src/eval/baseline/services/baseline-source/baseline-source-errors.ts
+var BaselineUnreadableErrorPropsSchema = external_exports.object({ path: external_exports.string() });
+var BaselineUnreadableError = class extends Error {
+  constructor(props) {
+    const { path } = BaselineUnreadableErrorPropsSchema.parse(props);
+    super(`no baseline file at ${path}`);
+    this.name = "BaselineUnreadableError";
+  }
+};
+var BaselineInvalidErrorPropsSchema = external_exports.object({ path: external_exports.string(), detail: external_exports.string() });
+var BaselineInvalidError = class extends Error {
+  constructor(props) {
+    const { path, detail } = BaselineInvalidErrorPropsSchema.parse(props);
+    super(`the baseline file ${path} is not a metrics file: ${detail}`);
+    this.name = "BaselineInvalidError";
+  }
+};
+
+// src/eval/baseline/services/baseline-source/baseline-source.ts
+var FileBaselineSource = class {
+  load(path) {
+    if (!existsSync3(path)) throw new BaselineUnreadableError({ path });
+    let json;
+    try {
+      json = JSON.parse(readFileSync4(path, "utf8"));
+    } catch {
+      throw new BaselineInvalidError({ path, detail: "it is not valid JSON" });
+    }
+    const parsed = BaselineFileSchema.safeParse(json);
+    if (!parsed.success) throw new BaselineInvalidError({ path, detail: external_exports.prettifyError(parsed.error) });
+    return parsed.data;
+  }
+};
+var baselineSource = new FileBaselineSource();
+
+// src/eval/baseline/services/comparison-renderer/comparison-renderer.ts
+var MarkdownComparisonRenderer = class {
+  summary(comparison) {
+    return [
+      "## Recall against the baseline",
+      "",
+      "| Dataset | Cases compared | Baseline recall | This run | Delta | Baseline sd across repeats |",
+      "| --- | --- | --- | --- | --- | --- |",
+      ...comparison.datasets.map((dataset) => this.row(dataset)),
+      "",
+      "Baseline recall is the baseline's per-case mean on the cases this run scored. The baseline sd is the spread of the whole dataset across the baseline's repeats. A subset review is noisy, so treat a delta inside that spread as no signal and decide adoption on a full dispatched run.",
+      "",
+      `Judge: ${comparison.judgeModel}, prompt sha256 \`${comparison.judgePromptSha256}\`, the same as the baseline's.`,
+      "",
+      ...comparison.datasets.flatMap((dataset) => this.cases(dataset))
+    ].join("\n");
+  }
+  notice(comparison) {
+    return comparison.datasets.map((dataset) => `::notice title=Recall against the baseline::${dataset.dataset}: ${this.number(dataset.runRecall)} against ${this.number(dataset.baselineRecall)} on ${dataset.cases.length} cases (delta ${this.delta(dataset.delta)}, baseline sd ${this.sd(dataset)})`).join("\n");
+  }
+  refusalSummary(reason) {
+    return ["## Recall against the baseline", "", `**Comparison refused.** ${reason}.`, ""].join("\n");
+  }
+  refusalNotice(reason) {
+    return `::warning title=Baseline comparison refused::${reason.replaceAll("\n", " ")}`;
+  }
+  row(dataset) {
+    const cells = [dataset.dataset, String(dataset.cases.length), this.number(dataset.baselineRecall), this.number(dataset.runRecall), this.delta(dataset.delta), this.sd(dataset)];
+    return `| ${cells.join(" | ")} |`;
+  }
+  cases(dataset) {
+    const skipped = dataset.skipped.map((entry) => `- ${entry.caseId}: left out, ${entry.reason}`);
+    return [
+      `<details><summary>${dataset.dataset}: recall per case</summary>`,
+      "",
+      "| Case | Baseline | This run | Delta |",
+      "| --- | --- | --- | --- |",
+      ...dataset.cases.map((entry) => `| ${entry.caseId} | ${this.number(entry.baselineRecall)} | ${this.number(entry.runRecall)} | ${this.delta(entry.delta)} |`),
+      "",
+      ...skipped.length === 0 ? [] : [...skipped, ""],
+      "</details>",
+      ""
+    ];
+  }
+  sd(dataset) {
+    if (dataset.baselineSd === void 0) return "n/a (1 repeat)";
+    return `${this.number(dataset.baselineSd)} (${dataset.baselineRepeats ?? "?"} repeats)`;
+  }
+  number(value) {
+    return value.toFixed(2);
+  }
+  delta(value) {
+    const text = this.number(value);
+    return value > 0 && text !== "0.00" ? `+${text}` : text === "-0.00" ? "0.00" : text;
+  }
+};
+var comparisonRenderer = new MarkdownComparisonRenderer();
 
 // src/eval/reporting/schemas/eval-report-file/eval-report-file-schema.ts
 var CaseScoreFileSchema = external_exports.object({
@@ -1973,13 +2169,42 @@ var DirectoryAggregateEvalCommand = class {
     writeFileSync3(join4(outDir, "summary.md"), summary);
     if (input.GITHUB_STEP_SUMMARY !== void 0) appendFileSync(input.GITHUB_STEP_SUMMARY, `${summary}
 `);
-    return this.report(merged, outDir);
+    const code = this.report(merged, outDir);
+    if (input.EVAL_BASELINE_PATH === void 0) return code;
+    const comparison = this.compare(merged, resolve5(input.EVAL_BASELINE_PATH));
+    appendFileSync(join4(outDir, "summary.md"), comparison.section);
+    if (input.GITHUB_STEP_SUMMARY !== void 0) appendFileSync(input.GITHUB_STEP_SUMMARY, `${comparison.section}
+`);
+    return comparison.failed ? 1 : code;
+  }
+  /**
+   * The step-summary section comparing the run with the baseline, with its annotation printed, run after the run's own
+   * files are written. A refusal (another judge, a dataset or cases the baseline lacks) becomes a section and a warning
+   * without figures and does not fail the job. A baseline file that is missing or not a metrics file is a
+   * misconfiguration: it is reported the same way, and the job exits 1.
+   */
+  compare(merged, baselinePath) {
+    try {
+      const comparison = baselineComparer.compare({ report: merged.report, baseline: baselineSource.load(baselinePath) });
+      process.stdout.write(`${comparisonRenderer.notice(comparison)}
+`);
+      return { section: `
+${comparisonRenderer.summary(comparison)}`, failed: false };
+    } catch (error) {
+      const refused = error instanceof JudgeMismatchError || error instanceof BaselineDatasetMissingError || error instanceof NoComparableCasesError;
+      const unusable = error instanceof BaselineUnreadableError || error instanceof BaselineInvalidError;
+      if (!refused && !unusable) throw error;
+      process.stdout.write(`${comparisonRenderer.refusalNotice(error.message)}
+`);
+      return { section: `
+${comparisonRenderer.refusalSummary(error.message)}`, failed: unusable };
+    }
   }
   shardReports(shardsDir) {
-    if (!existsSync3(shardsDir)) throw new NoShardReportsError({ directory: shardsDir });
+    if (!existsSync4(shardsDir)) throw new NoShardReportsError({ directory: shardsDir });
     const files = readdirSync(shardsDir, { recursive: true, encoding: "utf8" }).filter((entry) => basename(entry) === "eval-report.json").sort();
     if (files.length === 0) throw new NoShardReportsError({ directory: shardsDir });
-    return files.map((file) => EvalReportJsonSchema.parse(readFileSync4(join4(shardsDir, file), "utf8")));
+    return files.map((file) => EvalReportJsonSchema.parse(readFileSync5(join4(shardsDir, file), "utf8")));
   }
   report(merged, outDir) {
     const { truncated, stopReason } = merged.report.meta;
@@ -1998,7 +2223,7 @@ import { join as join11, resolve as resolve6 } from "node:path";
 
 // src/eval/services/case-builder/planted-case-builder.ts
 import { execFileSync } from "node:child_process";
-import { existsSync as existsSync4, mkdirSync as mkdirSync4, readFileSync as readFileSync6, rmSync as rmSync2 } from "node:fs";
+import { existsSync as existsSync5, mkdirSync as mkdirSync4, readFileSync as readFileSync7, rmSync as rmSync2 } from "node:fs";
 import { join as join6 } from "node:path";
 
 // src/eval/services/case-builder/case-builder-errors.ts
@@ -2092,7 +2317,7 @@ var IssueAnchorOutsideDiffError = class extends Error {
 };
 
 // src/eval/services/case-builder/diff-build-checks.ts
-import { readFileSync as readFileSync5 } from "node:fs";
+import { readFileSync as readFileSync6 } from "node:fs";
 import { join as join5 } from "node:path";
 var DiffBuildChecks = class _DiffBuildChecks {
   static plantMarker = /\b(BUG|PLANT|TODO)\b/i;
@@ -2127,7 +2352,7 @@ var DiffBuildChecks = class _DiffBuildChecks {
   lineCountAtHead(workspace, path) {
     let text;
     try {
-      text = readFileSync5(join5(workspace, path), "utf8");
+      text = readFileSync6(join5(workspace, path), "utf8");
     } catch {
       return null;
     }
@@ -2182,13 +2407,13 @@ var CachedClonePlantedCaseBuilder = class _CachedClonePlantedCaseBuilder {
       throw new HeadShaMismatchError({ caseId, expected: plantedCase.eval.head_sha, actual: headSha });
     }
     git.run(["reset", "--hard", headSha]);
-    this.buildChecks.verify({ plantedCase, patch: readFileSync6(patchPath, "utf8"), workspace, headSha });
+    this.buildChecks.verify({ plantedCase, patch: readFileSync7(patchPath, "utf8"), workspace, headSha });
     if (options.record) this.props.store.recordHeadSha(caseId, headSha);
     return { workspace, baseSha, headSha, pull: plantedCase.pull };
   }
   ensureClone(repo) {
     const cloneDir = join6(this.props.cacheDir, "clones", repo.replace("/", "__"));
-    if (!existsSync4(join6(cloneDir, ".git"))) {
+    if (!existsSync5(join6(cloneDir, ".git"))) {
       mkdirSync4(cloneDir, { recursive: true });
       this.cloneInto(repo, cloneDir);
     }
@@ -2460,7 +2685,7 @@ var GitCaseContextGatherer = class {
 };
 
 // src/eval/services/case-store/case-store.ts
-import { existsSync as existsSync5, readdirSync as readdirSync2, readFileSync as readFileSync7, writeFileSync as writeFileSync4 } from "node:fs";
+import { existsSync as existsSync6, readdirSync as readdirSync2, readFileSync as readFileSync8, writeFileSync as writeFileSync4 } from "node:fs";
 import { join as join9 } from "node:path";
 
 // src/eval/schemas/planted-case/planted-case-schema.ts
@@ -2537,12 +2762,12 @@ var DirectoryCaseStore = class _DirectoryCaseStore {
     this.props = DirectoryCaseStorePropsSchema.parse(props);
   }
   ids() {
-    return readdirSync2(this.props.directory, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync5(this.manifestPath(entry.name))).map((entry) => entry.name).sort();
+    return readdirSync2(this.props.directory, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync6(this.manifestPath(entry.name))).map((entry) => entry.name).sort();
   }
   load(caseId) {
     const manifestPath = this.manifestPath(caseId);
-    if (!existsSync5(manifestPath)) throw new UnknownCaseError({ caseId, directory: this.props.directory });
-    const parsed = PlantedCaseJsonSchema.safeParse(readFileSync7(manifestPath, "utf8"));
+    if (!existsSync6(manifestPath)) throw new UnknownCaseError({ caseId, directory: this.props.directory });
+    const parsed = PlantedCaseJsonSchema.safeParse(readFileSync8(manifestPath, "utf8"));
     if (!parsed.success) throw new CaseManifestInvalidError({ caseId, detail: external_exports.prettifyError(parsed.error) });
     if (parsed.data.eval.id !== caseId) throw new CaseIdMismatchError({ directoryName: caseId, caseId: parsed.data.eval.id });
     return parsed.data;
@@ -2552,7 +2777,7 @@ var DirectoryCaseStore = class _DirectoryCaseStore {
   }
   recordHeadSha(caseId, headSha) {
     const manifestPath = this.manifestPath(caseId);
-    const text = readFileSync7(manifestPath, "utf8");
+    const text = readFileSync8(manifestPath, "utf8");
     if ((text.match(_DirectoryCaseStore.headShaField) ?? []).length !== 1) throw new HeadShaFieldMissingError({ caseId });
     writeFileSync4(manifestPath, text.replace(_DirectoryCaseStore.headShaField, `$1${headSha}$2`));
   }
@@ -3019,7 +3244,7 @@ var EnvironmentModeEvalCommand = class {
 };
 
 // src/eval/sharding/services/plan-eval-command/plan-eval-command.ts
-import { appendFileSync as appendFileSync3, existsSync as existsSync6 } from "node:fs";
+import { appendFileSync as appendFileSync3, existsSync as existsSync7 } from "node:fs";
 import { resolve as resolve7 } from "node:path";
 
 // src/eval/sharding/schemas/shard-matrix/shard-matrix-schema.ts
@@ -3039,6 +3264,14 @@ var UnsupportedPassesError = class extends Error {
     const { passes } = UnsupportedPassesErrorPropsSchema.parse(props);
     super(`${passes} passes requested but the review action runs one; passes above 1 need lens passes, which it does not have yet`);
     this.name = "UnsupportedPassesError";
+  }
+};
+var DuplicateCaseIdsErrorPropsSchema = external_exports.object({ caseIds: external_exports.array(external_exports.string()).min(1) });
+var DuplicateCaseIdsError = class extends Error {
+  constructor(props) {
+    const { caseIds } = DuplicateCaseIdsErrorPropsSchema.parse(props);
+    super(`EVAL_CASE_IDS lists these cases more than once: ${caseIds.join(", ")}`);
+    this.name = "DuplicateCaseIdsError";
   }
 };
 
@@ -3121,7 +3354,13 @@ var DirectoryPlanEvalCommand = class {
     const input = this.props.environment.evalInput();
     if (input.EVAL_PASSES > 1) throw new UnsupportedPassesError({ passes: input.EVAL_PASSES });
     const directory = resolve7(input.EVAL_CASES_DIR);
-    const caseIds = existsSync6(directory) ? new DirectoryCaseStore({ directory }).ids().slice(0, input.EVAL_CASE_LIMIT) : [];
+    const available = existsSync7(directory) ? new DirectoryCaseStore({ directory }).ids() : [];
+    const selected = input.EVAL_CASE_IDS ?? available;
+    const duplicates = [...new Set(selected.filter((caseId, index) => selected.indexOf(caseId) !== index))];
+    if (duplicates.length > 0) throw new DuplicateCaseIdsError({ caseIds: duplicates });
+    const unknown = selected.find((caseId) => !available.includes(caseId));
+    if (unknown !== void 0) throw new UnknownCaseError({ caseId: unknown, directory });
+    const caseIds = selected.slice(0, input.EVAL_CASE_LIMIT);
     if (caseIds.length === 0) throw new NoCasesToPlanError({ directory });
     external_exports.array(SlugSchema).parse(caseIds);
     const plan = shardPlanner.plan({

@@ -26,7 +26,8 @@ const EvalInputObjectSchema = z.object({
       .transform((ids) => ids.split(",").map((id) => id.trim()))
       .pipe(z.array(SlugSchema).min(1))
       .optional(),
-  ).describe("Comma-separated case ids; reviews exactly these, so a matrix job owns one chunk of the cases."),
+  ).describe("Comma-separated case ids; reviews exactly these, so a matrix job owns one chunk of the cases; `plan` shards only these, so a caller can select a subset."),
+  EVAL_BASELINE_PATH: BlankAsUnsetSchema.pipe(z.string().min(1).optional()).describe("A recorded `metrics.json` that `aggregate` compares the run's recall with, on the same case ids; no comparison when unset."),
   EVAL_CASE_LIMIT: BlankAsUnsetSchema.pipe(
     z.coerce
       .number()

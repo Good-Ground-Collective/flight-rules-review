@@ -131,7 +131,8 @@ It writes `eval-report.json` (saved after every case and marked truncated with t
 | `EVAL_REVIEWER` | `claude` | `claude`, `oracle` or `empty` |
 | `EVAL_DATASET` | `planted-bugs` | Folder under `eval/datasets` whose `cases/` are reviewed |
 | `EVAL_CASES_DIR` | `eval/datasets/<dataset>/cases` | Folder with one subfolder per case; overrides `EVAL_DATASET` |
-| `EVAL_CASE_IDS` | all | Comma-separated case ids to review, in that order; how a shard owns its chunk |
+| `EVAL_CASE_IDS` | all | Comma-separated case ids to review, in that order; how a shard owns its chunk, and how `plan` is restricted to a subset (an id that is not a case fails the plan) |
+| `EVAL_BASELINE_PATH` | unset | `aggregate`: a recorded `metrics.json` to compare the run's recall with, on the same case ids |
 | `EVAL_CASE_LIMIT` | all | Review only the first N cases by id (at most 500); `0` means all |
 | `EVAL_REPEATS` | `1` | Reviews per case (at most 10) |
 | `EVAL_REPEAT_INDEX` | unset | Run only this zero-based repeat, for matrix jobs |
@@ -185,12 +186,24 @@ gh workflow run eval.yml -f repeats=5 -f max-cost-usd=200
 | `max-cost-usd` | none | Cost cap for the whole run, split evenly across the shards, each stopping at its share |
 | `max-parallel` | `1` | Shards that run at once (1 to 4) |
 | `dataset` | `planted-bugs` | Folder under `eval/datasets` to review |
+| `case-ids` | every case | Comma-separated case ids to review instead of every case; each must exist in the dataset |
+| `baseline` | none | A recorded `metrics.json` to compare against, such as `eval/results/baseline-planted-bugs-v1.json` |
 
 Three jobs run in order:
 
 - **plan** runs `EVAL_MODE=plan`, which validates the inputs and writes the shard matrix: one shard per repeat, and a repeat with more than `EVAL_SHARD_MAX_RUNS` cases split into the fewest even chunks, so no job nears GitHub's six-hour limit. It fails past 256 shards.
 - **shard** installs the Claude Code version that the `claude-code-action` pin in `action.yml` installs (read from that action's `base-action/action.yml` at run time, so the two cannot drift), reviews its chunk of cases and uploads `eval-shard-<index>` with the report and `judgements.jsonl`, even when the shard failed or reached its job timeout, in which case the report holds the cases finished so far and is marked interrupted. Shards run at most `max-parallel` at a time so the subscription behind the token is not drained. A shard that reaches a Claude usage limit stops without scoring, writes its partial report and fails; the shards that follow also stop at their first review.
 - **aggregate** runs `EVAL_MODE=aggregate`: it merges the shard reports, recomputes each dataset's aggregate and noise floor with the same scorer and noise floor a single run uses (datasets are never blended), and writes `metrics.json` and `summary.md` to the `eval-metrics` artifact, kept 30 days, and the summary table to the run's step summary. The table shows, per dataset, recall mean ± sd across repeats, union recall, precision, estimated cost, mean duration and valid and invalid runs, then the model, judge model and prompt hashes. It refuses to merge shards that ran with a different model, judge, prompt, Claude Code version or commit.
+
+#### Comparing with a baseline
+
+With the `baseline` input (`EVAL_BASELINE_PATH` for `dist/eval.mjs`; this runner is configured through `EVAL_*` variables, so there is no `--baseline` flag), the aggregate job sets the run's recall beside the baseline's per-case means, on the case ids the run selected, and appends a "Recall against the baseline" section to the step summary and `summary.md`. The section holds one row per dataset (the delta, signed, next to the baseline's sd across its repeats), a per-case table, and the cases left out because they had no valid scored run or are not in the baseline; a `::notice::` annotation repeats the headline per dataset. The baseline sd is that of the whole dataset across the baseline's repeats, not of the subset.
+
+If the baseline's judge model or judge prompt sha256 differs from the run's, the baseline lacks the dataset, or no case is scored in both, the comparison is refused: the section and a `::warning::` give the reason and no number is reported. A refusal does not fail the job. A baseline file that is missing or is not a metrics file does.
+
+#### Prompt-change check
+
+`.github/workflows/prompt-eval.yml` runs on pull requests from this repository that change `prompts/**` other than `prompts/judge.md` (drafts are skipped; it re-runs on `ready_for_review`, and a new push cancels the previous run). It calls `eval.yml` with the cases listed in `eval/subsets/prompt-check.json` (one per planted bug class, including `flight-rules-stage-deleted-paths-missing-test`), `repeats` 1 and the `eval/results/baseline-planted-bugs-v1.json` baseline, with the organisation's `CLAUDE_CODE_OAUTH_TOKEN` passed explicitly, so it spends reviewer and judge usage on every such push. The result is in the run's step summary. It informs and never gates: do not make it a required check (a path-skipped required check stays Pending and blocks merge), and it posts no pull request comment. One repeat is noisy, so read a delta against the baseline sd and decide whether to adopt a prompt change from a full dispatched run with 3 or more repeats.
 
 A run that stopped early is never silent. The merged report is marked truncated with the reason, the summary opens with a notice, an annotation is raised, and the aggregate job fails when a usage limit stopped a shard, a shard was interrupted (for example by its job timeout) or a planned shard uploaded no report. A cost cap you set only marks the report truncated. Runs of one workflow queue per ref rather than cancel one another.
 

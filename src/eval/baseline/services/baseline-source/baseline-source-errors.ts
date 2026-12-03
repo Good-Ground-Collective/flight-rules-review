@@ -1,0 +1,25 @@
+import { z } from "zod";
+
+const BaselineUnreadableErrorPropsSchema = z.object({ path: z.string() });
+export type BaselineUnreadableErrorProps = z.input<typeof BaselineUnreadableErrorPropsSchema>;
+
+/** The baseline file named by `EVAL_BASELINE_PATH` does not exist. */
+export class BaselineUnreadableError extends Error {
+  constructor(props: BaselineUnreadableErrorProps) {
+    const { path } = BaselineUnreadableErrorPropsSchema.parse(props);
+    super(`no baseline file at ${path}`);
+    this.name = "BaselineUnreadableError";
+  }
+}
+
+const BaselineInvalidErrorPropsSchema = z.object({ path: z.string(), detail: z.string() });
+export type BaselineInvalidErrorProps = z.input<typeof BaselineInvalidErrorPropsSchema>;
+
+/** The baseline file is not JSON, or lacks the judge or per-case recall a comparison reads. */
+export class BaselineInvalidError extends Error {
+  constructor(props: BaselineInvalidErrorProps) {
+    const { path, detail } = BaselineInvalidErrorPropsSchema.parse(props);
+    super(`the baseline file ${path} is not a metrics file: ${detail}`);
+    this.name = "BaselineInvalidError";
+  }
+}

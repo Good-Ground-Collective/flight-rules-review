@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EvalInputSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
+import { BaselineUnreadableError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
 import { evalReportFixtures as fixtures } from "#src/eval/reporting/__tests__/fixtures/eval-report-fixtures.js";
 import { DirectoryAggregateEvalCommand } from "#src/eval/reporting/services/aggregate-eval-command/aggregate-eval-command.js";
@@ -93,6 +94,78 @@ describe("DirectoryAggregateEvalCommand", () => {
 
     expect(exitCode).toBe(1);
     expect(metrics()).toMatchObject({ shards: { received: 1, missing: 1 }, meta: { truncated: true, stop_reason: "missing-shards" } });
+  });
+
+  describe("with a baseline", () => {
+    const writeBaseline = (judgeModel = "claude-sonnet-5-5") => {
+      const path = join(root, "baseline.json");
+      writeFileSync(
+        path,
+        JSON.stringify({
+          meta: { judge_model: judgeModel, judge_prompt_sha256: "j".repeat(64) },
+          aggregate: { "planted-bugs-v1": { cases: [{ case_id: "a", recall: { mean: 1 } }] } },
+          noise_floor: [{ dataset: "planted-bugs-v1", repeats: 5, recall: { mean: 1, sd: 0.02, min: 1, max: 1 } }],
+        }),
+      );
+      return path;
+    };
+
+    it("writes the delta and baseline sd to the summary, the step summary and a notice annotation", async () => {
+      writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 0.5 })]));
+
+      const exitCode = await command({ EVAL_BASELINE_PATH: writeBaseline() }).run();
+
+      expect(exitCode).toBe(0);
+      for (const file of [join(root, "out", "summary.md"), join(root, "step-summary.md")]) {
+        expect(readFileSync(file, "utf8")).toContain("| planted-bugs-v1 | 1 | 1.00 | 0.50 | -0.50 | 0.02 (5 repeats) |");
+      }
+      expect(stdout.join("")).toContain("::notice title=Recall against the baseline::planted-bugs-v1: 0.50 against 1.00 on 1 cases (delta -0.50");
+    });
+
+    it("refuses the comparison without figures when the judge model differs, and still exits 0", async () => {
+      writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 0.5 })]));
+
+      const exitCode = await command({ EVAL_BASELINE_PATH: writeBaseline("other-judge") }).run();
+
+      const summary = readFileSync(join(root, "step-summary.md"), "utf8");
+      expect(exitCode).toBe(0);
+      expect(summary).toContain("**Comparison refused.** the baseline was judged by other-judge");
+      expect(summary).not.toContain("| Baseline recall |");
+      expect(stdout.join("")).toContain("::warning title=Baseline comparison refused::");
+      expect(stdout.join("")).not.toContain("::notice");
+    });
+
+    it("keeps the run's metrics, reports the missing baseline in the summary and exits 1", async () => {
+      writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })]));
+      const path = join(root, "none.json");
+
+      const exitCode = await command({ EVAL_BASELINE_PATH: path }).run();
+
+      expect(exitCode).toBe(1);
+      expect(metrics()).toMatchObject({ shards: { received: 1, missing: 0 } });
+      expect(readFileSync(join(root, "step-summary.md"), "utf8")).toContain(new BaselineUnreadableError({ path }).message);
+      expect(readFileSync(join(root, "step-summary.md"), "utf8")).toContain("| planted-bugs-v1 |");
+      expect(stdout.join("")).toContain("::warning title=Baseline comparison refused::");
+    });
+
+    it("keeps the run's metrics and exits 1 when the baseline is not a metrics file", async () => {
+      writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })]));
+      const path = join(root, "bad.json");
+      writeFileSync(path, "{}");
+
+      const exitCode = await command({ EVAL_BASELINE_PATH: path }).run();
+
+      expect(exitCode).toBe(1);
+      expect(readFileSync(join(root, "out", "summary.md"), "utf8")).toContain(`the baseline file ${path} is not a metrics file`);
+    });
+
+    it("adds no comparison when no baseline is given", async () => {
+      writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })]));
+
+      await command().run();
+
+      expect(readFileSync(join(root, "step-summary.md"), "utf8")).not.toContain("Recall against the baseline");
+    });
   });
 
   it("fails with a named error when the shards folder holds no report", async () => {
