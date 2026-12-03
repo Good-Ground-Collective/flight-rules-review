@@ -1215,8 +1215,7 @@ var BaselineFileObjectSchema = external_exports.object({
   meta: external_exports.object({
     judge_model: external_exports.string().min(1),
     judge_prompt_sha256: external_exports.string().min(1),
-    /** A baseline recorded before the flag existed has no value; those runs did not require file coverage, so a missing field means false. */
-    require_file_coverage: external_exports.boolean().default(false)
+    require_file_coverage: external_exports.boolean().default(false).describe("Whether the baseline's runs required file coverage. A baseline recorded before the flag existed has no value, and those runs did not require it.")
   }),
   aggregate: external_exports.record(external_exports.string(), external_exports.object({ cases: external_exports.array(external_exports.object({ case_id: external_exports.string(), recall: external_exports.object({ mean: external_exports.number() }).optional() })) })),
   noise_floor: external_exports.array(external_exports.object({ dataset: external_exports.string(), repeats: external_exports.number().int().positive(), recall: external_exports.object({ sd: external_exports.number().optional() }) }))

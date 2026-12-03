@@ -245,9 +245,9 @@ Only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repea
 
 ### File coverage
 
-`require-file-coverage` (and `EVAL_REQUIRE_FILE_COVERAGE` for the eval) is off by default. The default flips to on only if recall with coverage on beats recall with coverage off by more than the baseline noise floor.
+`require-file-coverage` (and `EVAL_REQUIRE_FILE_COVERAGE` for the eval) is off by default. It flips to on only if a 5-repeat run with coverage on beats a 5-repeat run with coverage off by more than the noise floor. Those two full runs are compared directly, and the result is recorded here.
 
-The default stays off until a 5-repeat comparison shows a recall gain beyond the noise floor; results are recorded here when that comparison runs. A run's report records whether coverage was required (`require_file_coverage`), and shards or baselines with different settings are never merged or compared.
+A run's report records whether coverage was required (`require_file_coverage`). Shards with different settings are never merged, and the baseline comparison used by the prompt-change check refuses a run whose setting differs from its baseline, because that check measures a prompt change, not the coverage setting.
 
 ## License
 

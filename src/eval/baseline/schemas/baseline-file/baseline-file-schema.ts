@@ -5,8 +5,10 @@ const BaselineFileObjectSchema = z.object({
   meta: z.object({
     judge_model: z.string().min(1),
     judge_prompt_sha256: z.string().min(1),
-    /** A baseline recorded before the flag existed has no value; those runs did not require file coverage, so a missing field means false. */
-    require_file_coverage: z.boolean().default(false),
+    require_file_coverage: z
+      .boolean()
+      .default(false)
+      .describe("Whether the baseline's runs required file coverage. A baseline recorded before the flag existed has no value, and those runs did not require it."),
   }),
   aggregate: z.record(z.string(), z.object({ cases: z.array(z.object({ case_id: z.string(), recall: z.object({ mean: z.number() }).optional() })) })),
   noise_floor: z.array(z.object({ dataset: z.string(), repeats: z.number().int().positive(), recall: z.object({ sd: z.number().optional() }) })),
