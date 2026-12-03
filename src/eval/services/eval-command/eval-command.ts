@@ -57,7 +57,7 @@ export class EnvironmentEvalCommand implements EvalCommand {
     const runner = new OfflineEvalRunner({
       store,
       builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve(input.EVAL_CACHE_DIR), gitPassthrough: { PATH: input.PATH, HOME: input.HOME } }),
-      gatherer: new GitCaseContextGatherer({ kitHome, outDir, contextPath: input.EVAL_CONTEXT_PATH, maxChangedLines: input.EVAL_MAX_CHANGED_LINES }),
+      gatherer: new GitCaseContextGatherer({ kitHome, outDir, contextPath: input.EVAL_CONTEXT_PATH, maxChangedLines: input.EVAL_MAX_CHANGED_LINES, requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE }),
       source: this.source(input, outDir),
       judge: new RecordingJudge({
         judge: new ClaudeCliJudge({ claudeBin, model: input.EVAL_JUDGE_MODEL, kitHome }),
@@ -78,6 +78,7 @@ export class EnvironmentEvalCommand implements EvalCommand {
         judgePromptSha256: promptDigest.sha256(join(kitHome, "prompts", "judge.md")),
         reviewerPromptSha256: promptDigest.sha256(join(kitHome, "prompts", "reviewer.md")),
         claudeCodeVersion: claudeVersion,
+        requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE,
         commit: new LocalWorkspaceGit({ cwd: process.cwd() }).run(["rev-parse", "HEAD"]),
       },
     });

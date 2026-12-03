@@ -12,6 +12,19 @@ export class JudgeMismatchError extends Error {
   }
 }
 
+const FileCoverageMismatchErrorPropsSchema = z.object({ baselineRequired: z.boolean(), runRequired: z.boolean() });
+export type FileCoverageMismatchErrorProps = z.input<typeof FileCoverageMismatchErrorPropsSchema>;
+
+/** The baseline and the run differ in whether file coverage was required, so a recall difference could come from the setting. */
+export class FileCoverageMismatchError extends Error {
+  constructor(props: FileCoverageMismatchErrorProps) {
+    const { baselineRequired, runRequired } = FileCoverageMismatchErrorPropsSchema.parse(props);
+    const describe = (required: boolean): string => (required ? "required" : "not required");
+    super(`the baseline ran with file coverage ${describe(baselineRequired)} but this run with it ${describe(runRequired)}; no comparison is reported`);
+    this.name = "FileCoverageMismatchError";
+  }
+}
+
 const BaselineDatasetMissingErrorPropsSchema = z.object({ dataset: z.string(), known: z.array(z.string()) });
 export type BaselineDatasetMissingErrorProps = z.input<typeof BaselineDatasetMissingErrorPropsSchema>;
 

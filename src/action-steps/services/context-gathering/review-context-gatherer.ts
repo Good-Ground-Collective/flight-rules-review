@@ -25,6 +25,7 @@ import { decisionOwnerParser } from "#src/config/services/decision-owners/decisi
 import { FetchGitHubClient, type GitHubClient } from "#src/github/services/client/client.js";
 import type { GitHubUser, IssueComment } from "#src/pull-request/models/wire/pull-request-wire.js";
 import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
+import { headPaths } from "#src/pull-request/services/head-paths/head-paths.js";
 import { GitHubPullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import { GitReviewedChanges, type ReviewedChanges } from "#src/pull-request/services/reviewed-changes/reviewed-changes.js";
 import { LocalWorkspaceGit, type WorkspaceGit } from "#src/pull-request/services/workspace-git/workspace-git.js";
@@ -141,6 +142,8 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
       trustedRef: "",
       charters: [],
       tierA: [],
+      requireFileCoverage: input.REQUIRE_FILE_COVERAGE,
+      changedPaths: headPaths.of(snapshot.files),
       policy,
       recovered,
       summaryUrl: summary?.html_url ?? pull.html_url,
@@ -273,10 +276,11 @@ export class ActionReviewContextGatherer implements ReviewContextGatherer {
       contextDir: run.contextDir,
       trustedRef: state.trustedRef,
       headSha: snapshot.pull.head.sha,
+      requireFileCoverage: state.requireFileCoverage,
     });
     state.run = true;
     run.output.set("prompt", prompt);
-    run.output.set("schema", jsonQuoter.quote(strictMode.reviewerSchema(input.KIT_HOME)));
+    run.output.set("schema", jsonQuoter.quote(strictMode.reviewerSchema({ kitHome: input.KIT_HOME, requireFileCoverage: state.requireFileCoverage })));
   }
 
   private finish(run: GatherRun): void {

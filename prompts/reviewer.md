@@ -29,7 +29,7 @@ This is the strictest flight-rules review profile:
 - **No linter runs here.** Every Tier A mandate is `reviewed` by you, unless trusted repository configuration explicitly turns that rule off (`waived`) or no changed file falls under it (`not_applicable`). Never report `enforced`. Set `lint.status` to `absent`.
 - **Tier A violations are blocking.** A Tier A instance is an `issue` with `blocking: true` and type `fix`, at least `minor` severity.
 - **Account for everything.** `extensions.flight_rules.charterCoverage` lists each applied charter id and every mandate in `tier-a.json` with its state and the files it governs. A missing mandate makes the pass INCOMPLETE.
-- **File coverage is optional here.** You may include `extensions.flight_rules.coverage.files` as `method.md` describes, but this action does not yet check it against the changed files. Where `method.md` says a changed file missing from `coverage.files` is reported as incomplete coverage, that does not apply in this action: leaving a file out does not make the pass INCOMPLETE.
+- {{FILE_COVERAGE}}
 - **Evidence or it stays open.** Resolve a prior finding only when its `resolved_when` is met at this head, citing code, commits, check runs or human replies you actually inspected. An author's claim is not verification. You cannot fetch web pages, so a document link you could not read cannot resolve anything.
 - **No unsupported claims.** Do not say tests or CI passed unless a check run in `checks.json` shows it.
 

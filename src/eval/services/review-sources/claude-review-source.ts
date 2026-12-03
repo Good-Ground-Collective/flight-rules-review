@@ -43,7 +43,14 @@ export class ClaudeReviewSource implements ReviewSource {
     }
 
     try {
-      const validated = reviewValidator.validate({ output: execution.output, openFindingIds: [], tierA: gathered.tierA, charters: gathered.charters });
+      const validated = reviewValidator.validate({
+        output: execution.output,
+        openFindingIds: [],
+        tierA: gathered.tierA,
+        charters: gathered.charters,
+        requireFileCoverage: gathered.requireFileCoverage,
+        changedPaths: gathered.changedPaths,
+      });
       if (validated.problems.length > 0) return { valid: false, problems: validated.problems, costUsd: execution.totalCostUsd };
 
       return { valid: true, review: validated.review, costUsd: execution.totalCostUsd, durationMs: execution.durationMs };

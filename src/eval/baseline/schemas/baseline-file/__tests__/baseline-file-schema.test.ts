@@ -12,8 +12,14 @@ describe("BaselineFileSchema", () => {
     expect(BaselineFileSchema.parse(file)).toEqual({
       judgeModel: "judge-1",
       judgePromptSha256: "abc",
+      requireFileCoverage: false,
       datasets: { "planted-bugs-v1": { caseRecalls: { a: 0.5 }, recallSd: 0.02, repeats: 5 } },
     });
+  });
+
+  it("reads the recorded file-coverage setting and treats a baseline recorded before it existed as not required", () => {
+    expect(BaselineFileSchema.parse({ ...file, meta: { ...file.meta, require_file_coverage: true } }).requireFileCoverage).toBe(true);
+    expect(BaselineFileSchema.parse(file).requireFileCoverage).toBe(false);
   });
 
   it("leaves the spread out for a dataset with no noise floor", () => {

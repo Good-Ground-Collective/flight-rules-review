@@ -21,7 +21,7 @@ describe("FileBaselineSource", () => {
     const path = join(root, "baseline.json");
     writeFileSync(path, JSON.stringify({ meta: { judge_model: "j", judge_prompt_sha256: "h" }, aggregate: { d: { cases: [{ case_id: "a", recall: { mean: 1 } }] } }, noise_floor: [] }));
 
-    expect(source.load(path)).toEqual({ judgeModel: "j", judgePromptSha256: "h", datasets: { d: { caseRecalls: { a: 1 } } } });
+    expect(source.load(path)).toEqual({ judgeModel: "j", judgePromptSha256: "h", requireFileCoverage: false, datasets: { d: { caseRecalls: { a: 1 } } } });
   });
 
   it("throws BaselineUnreadableError for a missing file", () => {

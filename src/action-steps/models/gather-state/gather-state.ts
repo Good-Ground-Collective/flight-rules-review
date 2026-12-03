@@ -16,6 +16,8 @@ export const GatherStateSchema = z.object({
   trustedRef: z.string(),
   charters: z.array(z.string()),
   tierA: z.array(z.string()),
+  requireFileCoverage: z.boolean().describe("Whether the reviewer was asked for file coverage, so post enforces exactly what gather asked for."),
+  changedPaths: z.array(z.string()).describe("The files the PR leaves at its head: removed files left out, a renamed file under its new path."),
   policy: z.object({
     owners: z.record(z.string(), z.array(z.string())).describe("Exact `decision_owner` role to logins; `*` applies to every role without its own entry."),
     requireMapping: z.boolean(),

@@ -85,6 +85,16 @@ describe("EnvironmentEvalCommand", () => {
     expect(stdout).toHaveBeenCalledWith(expect.stringContaining("Reviewed 4 runs, 0 invalid"));
   });
 
+  it("records in the report whether file coverage was required", async () => {
+    vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    await command(sameVerdict, { EVAL_REPEAT_INDEX: "0", EVAL_CASE_IDS: "case-a" }).run();
+    expect(report().meta.requireFileCoverage).toBe(false);
+
+    await command(sameVerdict, { EVAL_REPEAT_INDEX: "0", EVAL_CASE_IDS: "case-a", EVAL_REQUIRE_FILE_COVERAGE: "true" }).run();
+    expect(report().meta.requireFileCoverage).toBe(true);
+  });
+
   it("runs only the repeat that EVAL_REPEAT_INDEX selects, and only the named cases", async () => {
     vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     const { run } = command(sameVerdict, { EVAL_REPEAT_INDEX: "1", EVAL_CASE_IDS: "case-b" });

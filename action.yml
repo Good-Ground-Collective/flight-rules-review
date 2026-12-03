@@ -63,6 +63,10 @@ inputs:
     description: 'On a later pass, new findings on lines the PR already had at the last reviewed head are posted only at or above this severity (`critical`, `major`, `minor` or `trivial`); lower ones go to the potential follow-up issue comment.'
     required: false
     default: critical
+  require-file-coverage:
+    description: 'Ask the reviewer to account for every changed file in `coverage.files`, and end the pass INCOMPLETE when a changed file is missing or listed twice. The summary then shows a file-coverage table.'
+    required: false
+    default: 'false'
   skip-label:
     description: PRs with this label are not reviewed.
     required: false
@@ -142,6 +146,7 @@ runs:
         CONTEXT_PATH: ${{ inputs.review-context-path }}
         DECISION_OWNERS: ${{ inputs.decision-owners }}
         REQUIRE_DECISION_MAPPING: ${{ inputs.require-decision-mapping }}
+        REQUIRE_FILE_COVERAGE: ${{ inputs.require-file-coverage }}
         SKIP_LABEL: ${{ inputs.skip-label }}
         MAX_CHANGED_LINES: ${{ inputs.max-changed-lines }}
         WORKSPACE: ${{ github.workspace }}

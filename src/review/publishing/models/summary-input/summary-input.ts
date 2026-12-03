@@ -34,6 +34,8 @@ export interface SummaryInput extends StateIndexInput {
   notes: string[];
   transitions: Transition[];
   coverage?: FlightRulesExtension;
+  /** Whether the reviewer was asked for file coverage; the summary lists files only then. */
+  requireFileCoverage: boolean;
   trustedRef?: string;
   runUrl?: string;
   model?: string;

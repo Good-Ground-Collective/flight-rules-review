@@ -23,6 +23,7 @@ const GitCaseContextGathererPropsSchema = z.object({
   outDir: z.string().min(1).describe("Absolute; the reviewer is pointed at the context directory from the case worktree."),
   contextPath: z.string().min(1).describe("The repository's own review rules file, read at each case's base."),
   maxChangedLines: z.number().int().positive(),
+  requireFileCoverage: z.boolean().describe("Ask each case's reviewer for file coverage and require it, as the action's `require-file-coverage` input does."),
 });
 export type GitCaseContextGathererProps = z.input<typeof GitCaseContextGathererPropsSchema>;
 
@@ -47,6 +48,7 @@ export class GitCaseContextGatherer implements CaseContextGatherer {
       maxChangedLines: this.props.maxChangedLines,
       title: built.pull.title,
       body: built.pull.body,
+      requireFileCoverage: this.props.requireFileCoverage,
     }).gather();
   }
 }

@@ -78,6 +78,18 @@ describe("ConcatenatingShardReportMerger", () => {
     expect(() => merger.merge({ reports: [repeat0, other] })).toThrow(/judgePromptSha256/);
   });
 
+  it("refuses shards that disagree on whether file coverage was required", () => {
+    const other = fixtures.report([fixtures.scoredRun({ caseId: "a", run: 1, recall: 1 })], { meta: { requireFileCoverage: true } });
+
+    expect(() => merger.merge({ reports: [repeat0, other] })).toThrow(new ShardConfigurationMismatchError({ field: "requireFileCoverage", values: ["false", "true"] }));
+  });
+
+  it("carries the agreed file-coverage setting into the merged report", () => {
+    const on = (run: number) => fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { requireFileCoverage: true } });
+
+    expect(merger.merge({ reports: [on(0), on(1)] }).meta.requireFileCoverage).toBe(true);
+  });
+
   it("refuses a case reviewed twice at the same repeat", () => {
     expect(() => merger.merge({ reports: [repeat0, repeat0] })).toThrow(DuplicateShardRunError);
   });

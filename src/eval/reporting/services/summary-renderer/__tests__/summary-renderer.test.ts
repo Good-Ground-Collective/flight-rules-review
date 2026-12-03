@@ -33,6 +33,13 @@ describe("MarkdownSummaryRenderer", () => {
     expect(text).toContain("| Shards | 2 merged, 0 missing |");
   });
 
+  it("states whether file coverage was required", () => {
+    const required = [fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })], { meta: { requireFileCoverage: true } })];
+
+    expect(renderer.render(merged(twoRepeats))).toContain("| File coverage required | no |");
+    expect(renderer.render(merged(required))).toContain("| File coverage required | yes |");
+  });
+
   it("states that a single repeat has no spread", () => {
     expect(renderer.render(merged([twoRepeats[0] as (typeof twoRepeats)[number]]))).toContain("1.00 (1 repeat, no spread)");
   });

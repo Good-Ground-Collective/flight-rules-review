@@ -46,6 +46,8 @@ export interface EvalReportMeta {
   judgePromptSha256: string;
   reviewerPromptSha256: string;
   claudeCodeVersion: string;
+  /** Whether the reviews were asked for, and held to, file coverage. The reviewer prompt hash covers the unrendered template, so only this tells coverage-on and coverage-off runs apart. */
+  requireFileCoverage: boolean;
   /** The commit of this repository the run used. */
   commit: string;
   /** True when the run stopped before reviewing every selected case and repeat, or when shard reports are missing from a merged report. */

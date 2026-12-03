@@ -3,6 +3,7 @@ import type { Baseline } from "#src/eval/baseline/models/baseline/baseline.js";
 import { RecordedBaselineComparer } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer.js";
 import {
   BaselineDatasetMissingError,
+  FileCoverageMismatchError,
   JudgeMismatchError,
   NoComparableCasesError,
 } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.js";
@@ -14,6 +15,7 @@ describe("RecordedBaselineComparer", () => {
   const baseline = (overrides: Partial<Baseline> = {}): Baseline => ({
     judgeModel: meta.judgeModel,
     judgePromptSha256: meta.judgePromptSha256,
+    requireFileCoverage: false,
     datasets: { "planted-bugs-v1": { caseRecalls: { a: 1, b: 0.5, c: 1 }, recallSd: 0.05, repeats: 5 } },
     ...overrides,
   });
@@ -75,6 +77,19 @@ describe("RecordedBaselineComparer", () => {
 
   it("refuses when the judge prompt hash differs", () => {
     expect(() => comparer.compare({ report: report({ a: 1 }), baseline: baseline({ judgePromptSha256: "x".repeat(64) }) })).toThrow(JudgeMismatchError);
+  });
+
+  it("refuses a run whose file-coverage setting differs from the baseline's", () => {
+    expect(() => comparer.compare({ report: report({ a: 1 }, { meta: { requireFileCoverage: true } }), baseline: baseline() })).toThrow(
+      new FileCoverageMismatchError({ baselineRequired: false, runRequired: true }),
+    );
+    expect(() => comparer.compare({ report: report({ a: 1 }), baseline: baseline({ requireFileCoverage: true }) })).toThrow(FileCoverageMismatchError);
+  });
+
+  it("compares runs that both required file coverage", () => {
+    const [dataset] = comparer.compare({ report: report({ a: 1 }, { meta: { requireFileCoverage: true } }), baseline: baseline({ requireFileCoverage: true }) }).datasets;
+
+    expect(dataset).toMatchObject({ delta: 0 });
   });
 
   it("refuses a dataset the baseline lacks", () => {

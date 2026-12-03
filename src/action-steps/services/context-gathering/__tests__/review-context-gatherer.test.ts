@@ -105,6 +105,22 @@ describe("ActionReviewContextGatherer", () => {
     expect(readFileSync(outputFile, "utf8")).toContain("\nfalse\n");
   });
 
+  it("saves whether file coverage was requested and the paths the PR leaves at its head", async () => {
+    serve({ changed_files: 3001 });
+
+    await gatherer({ REQUIRE_FILE_COVERAGE: "true" }).run();
+
+    expect(savedState()).toMatchObject({ requireFileCoverage: true, changedPaths: ["src/a.ts"] });
+  });
+
+  it("leaves file coverage off by default", async () => {
+    serve({ changed_files: 3001 });
+
+    await gatherer().run();
+
+    expect(savedState()).toMatchObject({ requireFileCoverage: false });
+  });
+
   it("ends INCOMPLETE when the pull request is above the changed-line limit", async () => {
     serve({ additions: 90, deletions: 20 });
 
@@ -183,6 +199,41 @@ describe("ActionReviewContextGatherer", () => {
       await gatherer().run();
 
       expect(savedState()).toMatchObject({ changesSinceReview: null });
+    });
+  });
+
+  describe("the reviewer's instructions", () => {
+    const git = (...args: string[]): string =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: workspace, encoding: "utf8" }).trim();
+
+    const gatheredOutputs = async (env: Record<string, string>): Promise<string> => {
+      writeFileSync(join(workspace, "a.ts"), "1\n");
+      git("init", "-q");
+      git("add", "-A");
+      git("commit", "-q", "-m", "first");
+      const head = git("rev-parse", "HEAD");
+      serve({ head: { sha: head, ref: "feature", repo: { full_name: "o/r" } }, base: { sha: head, ref: "main", repo: { full_name: "o/r", default_branch: "main" } }, changed_files: 1 });
+      api.routes.set("/repos/o/r/branches/main", { commit: { sha: head } });
+
+      const code = await gatherer({ KIT_HOME: join(import.meta.dirname, "..", "..", "..", "..", "..", "dist"), ...env }).run();
+
+      expect(errors).toEqual([]);
+      expect(code).toBe(0);
+      return readFileSync(outputFile, "utf8");
+    };
+
+    it("makes file coverage optional by default", async () => {
+      const output = await gatheredOutputs({});
+
+      expect(output).toContain("File coverage is optional here.");
+      expect(output).not.toMatch(/"required":\[[^\]]*"coverage"/);
+    });
+
+    it("asks for file coverage and requires it in the schema when the input is on", async () => {
+      const output = await gatheredOutputs({ REQUIRE_FILE_COVERAGE: "true" });
+
+      expect(output).toContain("File coverage is required.");
+      expect(output).toMatch(/"required":\[[^\]]*"coverage"/);
     });
   });
 

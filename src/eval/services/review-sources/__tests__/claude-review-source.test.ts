@@ -72,6 +72,22 @@ describe("ClaudeReviewSource", () => {
     expect(attempt).toEqual({ valid: false, problems: ["Tier A coverage omits M-9"], costUsd: 0.75 });
   });
 
+  it("makes a review that omits a changed file invalid when file coverage is required", async () => {
+    const { source } = sourceFor([result({ structured_output: reviewFixtures.review([], "APPROVED") })]);
+    const required = evalCaseFixtures.gathered({ tierA: ["M-1"], charters: ["coding-charter"], requireFileCoverage: true, changedPaths: ["src/a.ts"] });
+
+    const attempt = await source.obtain(evalCaseFixtures.request({ gathered: required }));
+
+    expect(attempt).toEqual({ valid: false, problems: ["file coverage omits src/a.ts"], costUsd: 0.75 });
+  });
+
+  it("does not check file coverage when it is not required", async () => {
+    const { source } = sourceFor([result({ structured_output: reviewFixtures.review([], "APPROVED") })]);
+    const optional = evalCaseFixtures.gathered({ tierA: ["M-1"], charters: ["coding-charter"], changedPaths: ["src/a.ts"] });
+
+    expect((await source.obtain(evalCaseFixtures.request({ gathered: optional }))).valid).toBe(true);
+  });
+
   it("names the wall-clock limit when the session was interrupted before it finished", async () => {
     const { source } = sourceFor([{ type: "system" }], true);
 

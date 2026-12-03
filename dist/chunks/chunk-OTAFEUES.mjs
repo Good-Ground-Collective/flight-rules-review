@@ -1,51 +1,11 @@
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
   FindingRecordSchema,
+  GatherInputSchema,
+  PostInputSchema,
   ReviewStateSchema,
-  SeveritySchema,
   external_exports
-} from "./chunk-DGDYEIGX.mjs";
-
-// src/config/schemas/action-inputs/action-input-schemas.ts
-var FailOnSchema = external_exports.enum(["not-approved", "incomplete", "never"]);
-var BooleanFlagSchema = external_exports.string().default("false").transform((value) => value.trim().toLowerCase() === "true");
-var BaseSchema = external_exports.object({
-  GITHUB_REPOSITORY: external_exports.string().regex(/^[^/]+\/[^/]+$/),
-  GH_TOKEN: external_exports.string().min(1),
-  GITHUB_API_URL: external_exports.string().url().default("https://api.github.com"),
-  GITHUB_GRAPHQL_URL: external_exports.string().url().default("https://api.github.com/graphql"),
-  PR_NUMBER: external_exports.coerce.number().int().positive(),
-  APP_SLUG: external_exports.string().min(1),
-  KIT_HOME: external_exports.string().min(1),
-  OUT_DIR: external_exports.string().min(1)
-});
-var GatherInputSchema = BaseSchema.extend({
-  WORKSPACE: external_exports.string().min(1),
-  CONTEXT_PATH: external_exports.string().min(1).default("CODE-REVIEW.md"),
-  DECISION_OWNERS: external_exports.string().default(""),
-  REQUIRE_DECISION_MAPPING: BooleanFlagSchema,
-  SKIP_LABEL: external_exports.string().default(""),
-  EVENT_NAME: external_exports.string().default(""),
-  EXPECTED_HEAD_SHA: external_exports.string().default(""),
-  SENDER_LOGIN: external_exports.string().default(""),
-  MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4),
-  GITHUB_RUN_ID: external_exports.string().default(""),
-  GITHUB_OUTPUT: external_exports.string().min(1)
-});
-var PostInputSchema = BaseSchema.extend({
-  REQUEST_CHANGES: BooleanFlagSchema,
-  APPROVE: BooleanFlagSchema,
-  FAIL_ON: FailOnSchema.default("not-approved"),
-  LATE_FINDING_THRESHOLD: SeveritySchema.default("critical"),
-  EXECUTION_FILE: external_exports.string().default(""),
-  CLAUDE_OUTCOME: external_exports.string().default(""),
-  DRY_RUN: BooleanFlagSchema,
-  GITHUB_STEP_SUMMARY: external_exports.string().default(""),
-  GITHUB_SERVER_URL: external_exports.string().url().default("https://github.com"),
-  GITHUB_RUN_ID: external_exports.string().default(""),
-  GITHUB_OUTPUT: external_exports.string().default(""),
-  MODEL: external_exports.string().default("")
-});
+} from "./chunk-3UVWNG6J.mjs";
 
 // src/config/services/action-environment/action-environment.ts
 var ProcessActionEnvironment = class {
@@ -75,6 +35,8 @@ var GatherStateSchema = external_exports.object({
   trustedRef: external_exports.string(),
   charters: external_exports.array(external_exports.string()),
   tierA: external_exports.array(external_exports.string()),
+  requireFileCoverage: external_exports.boolean().describe("Whether the reviewer was asked for file coverage, so post enforces exactly what gather asked for."),
+  changedPaths: external_exports.array(external_exports.string()).describe("The files the PR leaves at its head: removed files left out, a renamed file under its new path."),
   policy: external_exports.object({
     owners: external_exports.record(external_exports.string(), external_exports.array(external_exports.string())).describe("Exact `decision_owner` role to logins; `*` applies to every role without its own entry."),
     requireMapping: external_exports.boolean()

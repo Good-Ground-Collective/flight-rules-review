@@ -1,5 +1,5 @@
 import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
-import type { ReviewOutcome, ReviewState, StoredFinding } from "@good-ground-collective/flight-rules/review";
+import type { FlightRulesExtension, ReviewOutcome, ReviewState, StoredFinding } from "@good-ground-collective/flight-rules/review";
 import { SUMMARY_MARKER, type InformationalEntry } from "#src/review/state/models/recovered-state/recovered-state.js";
 import type { PublishedRecord, StateIndexInput, SummaryInput } from "#src/review/publishing/models/summary-input/summary-input.js";
 import { usageLimitNotice } from "#src/review/result/services/usage-limit/usage-limit-notice.js";
@@ -56,7 +56,7 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
     const parts = this.sectionParts(input);
     const ladder: string[][][] = [
       [parts.sections, parts.optional, parts.progress, parts.risk, parts.notesSection, parts.coverage, parts.notes],
-      [parts.sections, parts.optional.slice(0, 2), parts.progress, parts.risk, parts.coverage],
+      [parts.sections, parts.optional.slice(0, 2), parts.progress, parts.risk, parts.coverageSummary],
       [parts.sections, parts.optional.slice(0, 2), parts.risk],
       [parts.sections.slice(0, 1), parts.risk],
       [],
@@ -81,7 +81,8 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
       progress: this.progressSection(input),
       risk: input.remainingRisk ? ["### Remaining risk", "", input.remainingRisk] : [],
       notes: input.notes.length > 0 ? [this.fold("Reconciliation notes", input.notes.map((note) => `- ${note}`).join("\n"))] : [],
-      coverage: this.coverageSection(input),
+      coverage: this.coverageSection(input, true),
+      coverageSummary: this.coverageSection(input, false),
       notesSection: this.praiseSection(input),
     };
   }
@@ -157,7 +158,7 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
     ];
   }
 
-  private coverageSection(input: SummaryInput): string[] {
+  private coverageSection(input: SummaryInput, withFileTable: boolean): string[] {
     const coverage = input.coverage;
     if (!coverage) return [];
 
@@ -174,8 +175,28 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
             (mandate) =>
               `| ${mandate.id} | ${mandate.charter} | ${mandate.state} | ${mandate.files.length > 0 ? this.escapeCell(mandate.files.join(", ")) : "none"} |`,
           ),
+          ...(input.requireFileCoverage ? this.fileCoverage(coverage, withFileTable) : []),
         ].join("\n"),
       ),
+    ];
+  }
+
+  private fileCoverage(coverage: FlightRulesExtension, withFileTable: boolean): string[] {
+    const files = coverage.coverage?.files;
+    if (files === undefined) return [];
+
+    const count = (...states: string[]): number => files.filter((file) => states.includes(file.state)).length;
+    return [
+      "",
+      `Files: ${count("reviewed")} reviewed · ${count("skipped_generated", "skipped_binary")} skipped · ${count("not_applicable")} not applicable`,
+      ...(withFileTable
+        ? [
+            "",
+            "| File | State | Hunks | Note |",
+            "| --- | --- | --- | --- |",
+            ...files.map((file) => `| ${this.escapeCell(file.path)} | ${file.state} | ${file.hunks_reviewed ?? ""} | ${this.escapeCell(file.note ?? "")} |`),
+          ]
+        : []),
     ];
   }
 

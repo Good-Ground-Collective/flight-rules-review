@@ -28556,14 +28556,67 @@ var FlightRulesStrictMode = class {
   problems(input2) {
     return this.extensions.problems(input2);
   }
-  reviewerSchema(kitHome) {
+  fileCoverageProblems(input2) {
+    return this.extensions.fileCoverageProblems(input2);
+  }
+  reviewerSchema(input2) {
+    const { kitHome, requireFileCoverage } = input2;
     const transport = JSON.parse(
       readFileSync3(join3(kitHome, "flight-rules", "contracts", "code-review", "review.v1.transport.schema.json"), "utf8")
     );
-    return this.extensions.withExtension(transport);
+    const schema = this.extensions.withExtension(transport);
+    if (requireFileCoverage) this.requireCoverage(schema);
+    return schema;
+  }
+  /** The package's splice has no option to require `coverage`, so it is added to `extensions.flight_rules.required` here. */
+  requireCoverage(schema) {
+    const flightRules = schema.properties.extensions.properties.flight_rules;
+    flightRules.required = [...flightRules.required ?? [], "coverage"];
   }
 };
 var strictMode = new FlightRulesStrictMode();
+
+// src/config/schemas/action-inputs/action-input-schemas.ts
+var FailOnSchema = external_exports.enum(["not-approved", "incomplete", "never"]);
+var BooleanFlagSchema = external_exports.string().default("false").transform((value) => value.trim().toLowerCase() === "true");
+var BaseSchema = external_exports.object({
+  GITHUB_REPOSITORY: external_exports.string().regex(/^[^/]+\/[^/]+$/),
+  GH_TOKEN: external_exports.string().min(1),
+  GITHUB_API_URL: external_exports.string().url().default("https://api.github.com"),
+  GITHUB_GRAPHQL_URL: external_exports.string().url().default("https://api.github.com/graphql"),
+  PR_NUMBER: external_exports.coerce.number().int().positive(),
+  APP_SLUG: external_exports.string().min(1),
+  KIT_HOME: external_exports.string().min(1),
+  OUT_DIR: external_exports.string().min(1)
+});
+var GatherInputSchema = BaseSchema.extend({
+  WORKSPACE: external_exports.string().min(1),
+  CONTEXT_PATH: external_exports.string().min(1).default("CODE-REVIEW.md"),
+  DECISION_OWNERS: external_exports.string().default(""),
+  REQUIRE_DECISION_MAPPING: BooleanFlagSchema,
+  REQUIRE_FILE_COVERAGE: BooleanFlagSchema,
+  SKIP_LABEL: external_exports.string().default(""),
+  EVENT_NAME: external_exports.string().default(""),
+  EXPECTED_HEAD_SHA: external_exports.string().default(""),
+  SENDER_LOGIN: external_exports.string().default(""),
+  MAX_CHANGED_LINES: external_exports.coerce.number().int().positive().default(2e4),
+  GITHUB_RUN_ID: external_exports.string().default(""),
+  GITHUB_OUTPUT: external_exports.string().min(1)
+});
+var PostInputSchema = BaseSchema.extend({
+  REQUEST_CHANGES: BooleanFlagSchema,
+  APPROVE: BooleanFlagSchema,
+  FAIL_ON: FailOnSchema.default("not-approved"),
+  LATE_FINDING_THRESHOLD: SeveritySchema.default("critical"),
+  EXECUTION_FILE: external_exports.string().default(""),
+  CLAUDE_OUTCOME: external_exports.string().default(""),
+  DRY_RUN: BooleanFlagSchema,
+  GITHUB_STEP_SUMMARY: external_exports.string().default(""),
+  GITHUB_SERVER_URL: external_exports.string().url().default("https://github.com"),
+  GITHUB_RUN_ID: external_exports.string().default(""),
+  GITHUB_OUTPUT: external_exports.string().default(""),
+  MODEL: external_exports.string().default("")
+});
 
 export {
   ZodError,
@@ -28582,5 +28635,8 @@ export {
   FollowUpBundleSchema,
   FollowUpBundles,
   decisionAuthority,
-  strictMode
+  strictMode,
+  BooleanFlagSchema,
+  GatherInputSchema,
+  PostInputSchema
 };

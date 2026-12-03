@@ -25,6 +25,13 @@ describe("ProcessActionEnvironment", () => {
     expect(input.MAX_CHANGED_LINES).toBe(20000);
     expect(input.GITHUB_API_URL).toBe("https://api.github.com");
     expect(input.REQUIRE_DECISION_MAPPING).toBe(true);
+    expect(input.REQUIRE_FILE_COVERAGE).toBe(false);
+  });
+
+  it("parses the file-coverage flag as a boolean", () => {
+    actionEnvStub.apply({ ...base, WORKSPACE: "/ws", GITHUB_OUTPUT: "/o", REQUIRE_FILE_COVERAGE: " True " });
+
+    expect(new ProcessActionEnvironment().gatherInput().REQUIRE_FILE_COVERAGE).toBe(true);
   });
 
   it("parses the post input from the process environment and applies defaults", () => {

@@ -12,6 +12,7 @@ import { decisionAuthority } from "#src/authority/services/decision-authority/de
 import { checksFile } from "#src/ci/services/checks-file/checks-file.js";
 import type { ChangeSet } from "#src/pull-request/models/change-set/change-set.js";
 import { LocalGitChangeSet } from "#src/pull-request/services/git-changes/git-change-set.js";
+import { headPaths } from "#src/pull-request/services/head-paths/head-paths.js";
 import { LocalWorkspaceGit, type WorkspaceGit } from "#src/pull-request/services/workspace-git/workspace-git.js";
 import { strictMode } from "#src/review/result/services/strict-mode/strict-mode.js";
 
@@ -32,6 +33,7 @@ const GitHistoricReviewContextGathererPropsSchema = z.object({
   maxChangedLines: z.number().int().positive(),
   title: z.string().describe("The title the reviewer sees in place of a pull request title."),
   body: z.string().nullable().describe("The description the reviewer sees in place of a pull request description."),
+  requireFileCoverage: z.boolean().describe("Ask the reviewer for file coverage and require it in the schema, as the action's `require-file-coverage` input does."),
 });
 export type GitHistoricReviewContextGathererProps = z.input<typeof GitHistoricReviewContextGathererPropsSchema>;
 
@@ -55,7 +57,7 @@ export class GitHistoricReviewContextGatherer implements HistoricReviewContextGa
     mkdirSync(contextDir, { recursive: true });
     const mergeBase = git.run(["merge-base", baseSha, headSha]);
     const changes = new LocalGitChangeSet({ git }).collect({ mergeBase, headSha });
-    const gathered: HistoricGather = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, prompt: "", schema: {}, charters: [], tierA: [], changedLines: changes.changedLines, incompleteReason: "" };
+    const gathered: HistoricGather = { headSha, baseSha, mergeBase, trustedRef: baseSha, contextDir, prompt: "", schema: {}, charters: [], tierA: [], requireFileCoverage: this.props.requireFileCoverage, changedPaths: headPaths.of(changes.files), changedLines: changes.changedLines, incompleteReason: "" };
     if (changes.changedLines > maxChangedLines) return { ...gathered, incompleteReason: this.tooLarge(changes.changedLines) };
 
     const files = new ReviewerContextFiles({ directory: contextDir });
@@ -64,8 +66,8 @@ export class GitHistoricReviewContextGatherer implements HistoricReviewContextGa
     this.writeGitHubSubstitutes(files, changes, mergeBase);
     return {
       ...gathered,
-      prompt: reviewerPrompt.render({ kitHome: this.props.kitHome, prNumber: 0, repository: this.props.repository, contextDir, trustedRef: baseSha, headSha }),
-      schema: strictMode.reviewerSchema(this.props.kitHome),
+      prompt: reviewerPrompt.render({ kitHome: this.props.kitHome, prNumber: 0, repository: this.props.repository, contextDir, trustedRef: baseSha, headSha, requireFileCoverage: this.props.requireFileCoverage }),
+      schema: strictMode.reviewerSchema({ kitHome: this.props.kitHome, requireFileCoverage: this.props.requireFileCoverage }),
       charters: policy.charters,
       tierA: policy.tierA,
     };

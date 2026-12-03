@@ -3,7 +3,7 @@ import {
   external_exports,
   reviewContract,
   strictMode
-} from "./chunk-DGDYEIGX.mjs";
+} from "./chunk-3UVWNG6J.mjs";
 
 // src/review/result/schemas/transcript/transcript-message-schemas.ts
 var EpochSchema = external_exports.number().positive().transform((value) => new Date(value > 1e12 ? value : value * 1e3)).refine((date) => !Number.isNaN(date.getTime()), "not a valid timestamp");
@@ -116,11 +116,13 @@ var ReviewValidationRequestSchema = external_exports.object({
   output: external_exports.unknown().describe("The reviewer's structured output, not yet parsed."),
   openFindingIds: external_exports.array(external_exports.string()).describe("IDs of the earlier findings the reviewer may still answer."),
   tierA: external_exports.array(external_exports.string()),
-  charters: external_exports.array(external_exports.string())
+  charters: external_exports.array(external_exports.string()),
+  requireFileCoverage: external_exports.boolean().describe("When set, a changed file the review leaves out of `coverage.files`, or lists twice, is a problem."),
+  changedPaths: external_exports.array(external_exports.string()).describe("The files the change leaves at its head; only read when `requireFileCoverage` is set.")
 });
 var StrictReviewValidator = class {
   validate(request) {
-    const { output, openFindingIds, tierA, charters } = ReviewValidationRequestSchema.parse(request);
+    const { output, openFindingIds, tierA, charters, requireFileCoverage, changedPaths } = ReviewValidationRequestSchema.parse(request);
     const candidate = reviewContract.parse(output);
     const open = new Set(openFindingIds);
     const problems = [];
@@ -128,6 +130,7 @@ var StrictReviewValidator = class {
       problems.push(`the reviewer returned an entry for unknown or closed finding ${entry.id}`);
     const review = { ...candidate, prior_findings: candidate.prior_findings.filter((entry) => open.has(entry.id)) };
     problems.push(...strictMode.problems({ review, tierA, charters }));
+    if (requireFileCoverage) problems.push(...strictMode.fileCoverageProblems({ review, changedPaths }));
     return { review, problems };
   }
 };

@@ -33,17 +33,25 @@ export class ConcatenatingShardReportMerger implements ShardReportMerger {
       judgePromptSha256: this.agreedValue(reports, "judgePromptSha256"),
       reviewerPromptSha256: this.agreedValue(reports, "reviewerPromptSha256"),
       claudeCodeVersion: this.agreedValue(reports, "claudeCodeVersion"),
+      requireFileCoverage: this.agreedFileCoverage(reports),
       commit: this.agreedValue(reports, "commit"),
     };
 
     return reportAssembler.assemble({ cases: this.mergedCases(reports), meta, stopReason: this.stopReason(reports, missingShards) });
   }
 
-  private agreedValue(reports: readonly EvalReport[], field: Exclude<keyof EvalReportMeta, "model" | "truncated" | "stopReason">): string {
+  private agreedValue(reports: readonly EvalReport[], field: Exclude<keyof EvalReportMeta, "model" | "requireFileCoverage" | "truncated" | "stopReason">): string {
     const values = [...new Set(reports.map((report) => report.meta[field]))];
     if (values.length > 1) throw new ShardConfigurationMismatchError({ field, values });
 
     return values[0] ?? "";
+  }
+
+  private agreedFileCoverage(reports: readonly EvalReport[]): boolean {
+    const values = [...new Set(reports.map((report) => report.meta.requireFileCoverage))];
+    if (values.length > 1) throw new ShardConfigurationMismatchError({ field: "requireFileCoverage", values: values.map(String) });
+
+    return values[0] ?? false;
   }
 
   private agreedModel(reports: readonly EvalReport[]): string | undefined {

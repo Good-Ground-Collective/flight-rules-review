@@ -1,7 +1,7 @@
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
   external_exports
-} from "./chunk-DGDYEIGX.mjs";
+} from "./chunk-3UVWNG6J.mjs";
 
 // src/action-steps/services/context-gathering/change-history.ts
 var GitChangeHistoryPropsSchema = external_exports.object({
@@ -240,12 +240,15 @@ var ReviewerPromptRequestSchema = external_exports.object({
   repository: external_exports.string().describe("The repository as owner/name."),
   contextDir: external_exports.string().describe("The directory the reviewer reads."),
   trustedRef: external_exports.string(),
-  headSha: external_exports.string()
+  headSha: external_exports.string(),
+  requireFileCoverage: external_exports.boolean().describe("Whether the reviewer must account for every changed file in `coverage.files`.")
 });
-var TemplateReviewerPrompt = class {
+var TemplateReviewerPrompt = class _TemplateReviewerPrompt {
+  static optionalFileCoverage = "**File coverage is optional here.** You may include `extensions.flight_rules.coverage.files` as `method.md` describes, but this action does not yet check it against the changed files. Where `method.md` says a changed file missing from `coverage.files` is reported as incomplete coverage, that does not apply in this action: leaving a file out does not make the pass INCOMPLETE.";
+  static requiredFileCoverage = "**File coverage is required.** `extensions.flight_rules.coverage.files` must hold exactly one entry for every changed file in `pull-request.json`, as `method.md` describes: the new path for a renamed file, none for a deleted one. A changed file missing from `coverage.files`, or listed twice, makes the pass INCOMPLETE. Mark a file `reviewed` only after you read its diff.";
   render(request) {
-    const { kitHome, prNumber, repository, contextDir, trustedRef, headSha } = ReviewerPromptRequestSchema.parse(request);
-    return readFileSync(join2(kitHome, "prompts", "reviewer.md"), "utf8").replaceAll("{{PR_NUMBER}}", String(prNumber)).replaceAll("{{REPOSITORY}}", repository).replaceAll("{{CONTEXT_DIR}}", contextDir).replaceAll("{{TRUSTED_REF}}", trustedRef).replaceAll("{{HEAD_SHA}}", headSha);
+    const { kitHome, prNumber, repository, contextDir, trustedRef, headSha, requireFileCoverage } = ReviewerPromptRequestSchema.parse(request);
+    return readFileSync(join2(kitHome, "prompts", "reviewer.md"), "utf8").replaceAll("{{PR_NUMBER}}", String(prNumber)).replaceAll("{{REPOSITORY}}", repository).replaceAll("{{CONTEXT_DIR}}", contextDir).replaceAll("{{TRUSTED_REF}}", trustedRef).replaceAll("{{HEAD_SHA}}", headSha).replaceAll("{{FILE_COVERAGE}}", requireFileCoverage ? _TemplateReviewerPrompt.requiredFileCoverage : _TemplateReviewerPrompt.optionalFileCoverage);
   }
 };
 var reviewerPrompt = new TemplateReviewerPrompt();
@@ -340,6 +343,14 @@ var ReviewerChecksFile = class {
 };
 var checksFile = new ReviewerChecksFile();
 
+// src/pull-request/services/head-paths/head-paths.ts
+var StatusHeadPaths = class {
+  of(files) {
+    return files.filter((file) => file.status !== "removed").map((file) => file.filename);
+  }
+};
+var headPaths = new StatusHeadPaths();
+
 // src/pull-request/services/workspace-git/workspace-git.ts
 import { execFileSync } from "node:child_process";
 var LocalWorkspaceGitPropsSchema = external_exports.object({
@@ -371,5 +382,6 @@ export {
   MissingCommitError,
   reviewerPrompt,
   checksFile,
+  headPaths,
   LocalWorkspaceGit
 };

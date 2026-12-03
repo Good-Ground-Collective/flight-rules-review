@@ -59,7 +59,7 @@ describe("recovery never drops a blocker", () => {
     const index = codec.state({ v: 1, schema_revision: 1, sha: HEAD, outcome: "CHANGES_NEEDED", records: [lost] });
     const recovered = stateRecovery.recover(reviewFixtures.snapshot({ issueComments: [reviewFixtures.summaryComment(`${SUMMARY_MARKER}\n${index}`)] }), [BOT.id]);
     expect(recovered.unrecovered).toEqual([lost]);
-    const body = summaryRenderer.render({ outcome: "INCOMPLETE", headSha: HEAD, problems: recovered.problems, notes: [], records: [], informational: [], unrecovered: recovered.unrecovered, transitions: [] });
+    const body = summaryRenderer.render({ outcome: "INCOMPLETE", headSha: HEAD, problems: recovered.problems, notes: [], records: [], informational: [], unrecovered: recovered.unrecovered, transitions: [], requireFileCoverage: false });
     expect(codec.readState({ body, authorId: 1, trustedAuthorIds: [1] })?.records).toEqual([lost]);
   });
 
