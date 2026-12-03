@@ -111,6 +111,21 @@ npm run check   # typecheck, tests, build, and verify dist/ is committed
 
 `dist/eval.mjs` measures how much a review pass misses. It rebuilds each planted-bug case in `eval/datasets/planted-bugs/cases` at its recorded head, gathers the same context the action gathers (from git, with no GitHub client), runs `claude -p` with the action's model, turn budget, schema and Read, Glob and Grep tools, validates the result the way `post` does, and scores it against the planted issues with a Claude judge. Nothing is posted.
 
+### Results
+
+Recorded on `planted-bugs-v1` (30 cases) with reviewer `claude-opus-5-5`, judge `claude-sonnet-5-5` and judge prompt `76c9d3e6`. Results from a different judge model or prompt are not comparable.
+
+| Check | Result | File |
+| --- | --- | --- |
+| Oracle reviewer | recall 1.00 on all 30 cases | `eval/results/oracle-empty.json` |
+| Empty reviewer | recall 0.00 on all 30 cases | `eval/results/oracle-empty.json` |
+| Judge agreement with blind human labels | 40/40 pairs (kappa 1.00) | `eval/results/judge-agreement.json` |
+| Baseline recall, 5 repeats | 0.97 ± 0.01 (min 0.97, max 1.00) | `eval/results/baseline-planted-bugs-v1.json` |
+| Baseline union recall | 1.00 | `eval/results/baseline-planted-bugs-v1.json` |
+| Baseline cost | about $0.97 per review (estimate from `total_cost_usd`; $146 for 150 reviews) | `eval/results/baseline-planted-bugs-v1.json` |
+
+Only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repeats. Of the 40 labelled pairs, 12 were judged different and 11 of those came from that one case, so agreement tests the judge's matches more than its rejection of near misses. Each results file records how its runs were made, including the runs that used a local Claude Code login while the organisation token was rate-limited.
+
 ```bash
 claude --version                 # the Claude Code version the action pins, for comparable numbers
 export CLAUDE_CODE_OAUTH_TOKEN=… # or be signed in to Claude Code
