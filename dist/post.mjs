@@ -10,11 +10,11 @@ import {
   ProcessActionEnvironment,
   SUMMARY_MARKER,
   checksVerdict
-} from "./chunks/chunk-OTAFEUES.mjs";
+} from "./chunks/chunk-YFYBSLME.mjs";
 import {
-  reviewValidator,
-  transcriptReader
-} from "./chunks/chunk-QSRBILTC.mjs";
+  ensembleReview,
+  reviewValidator
+} from "./chunks/chunk-LYJ62CYJ.mjs";
 import {
   EvidenceReviewPlanner,
   FlightRulesExtensionSchema,
@@ -27,10 +27,11 @@ import {
   UnifiedDiffChanges,
   decisionAuthority,
   external_exports
-} from "./chunks/chunk-3UVWNG6J.mjs";
+} from "./chunks/chunk-YDFGX45U.mjs";
 
 // src/action-steps/services/review-posting/review-poster.ts
 import { appendFileSync } from "node:fs";
+import { join as join2 } from "node:path";
 
 // src/action-steps/services/gate-review/final-gate-review.ts
 var GitHubFinalGateReviewPropsSchema = external_exports.object({
@@ -85,6 +86,9 @@ var GitHubFinalGateReview = class {
       });
   }
 };
+
+// src/action-steps/services/review-evaluation/review-evaluator.ts
+import { join } from "node:path";
 
 // src/authority/services/review-verifier/review-verifier.ts
 var ActionReviewVerifierPropsSchema = external_exports.object({
@@ -182,7 +186,8 @@ var TranscriptReviewEvaluator = class {
   constructor(props) {
     this.props = TranscriptReviewEvaluatorPropsSchema.parse(props);
   }
-  async evaluate(gathered, executionFile, changes) {
+  async evaluate(request) {
+    const { gathered, transcriptsDir, changes } = request;
     const evaluated = {
       review: void 0,
       records: gathered.recovered.records.map((entry) => entry.record),
@@ -190,21 +195,24 @@ var TranscriptReviewEvaluator = class {
       deferred: [],
       outcome: "INCOMPLETE",
       usageLimit: void 0,
+      ensemble: void 0,
       problems: []
     };
     if (gathered.incompleteReason !== "") return evaluated;
-    const execution = transcriptReader.read(executionFile);
-    if (!execution.ok && execution.usageLimit !== void 0) {
-      evaluated.usageLimit = execution.usageLimit;
-      this.props.log(`::warning::${usageLimitNotice.describe(execution.usageLimit)}`);
-    } else if (!execution.ok) {
-      evaluated.problems.push(execution.reason);
-    } else {
-      try {
-        await this.plan(gathered, execution.output, changes, evaluated);
-      } catch (error) {
-        evaluated.problems.push(`the review result was rejected: ${error.message}`);
-      }
+    const read = ensembleReview.read({
+      transcripts: gathered.passes.map((pass) => ({ passId: pass.id, lens: pass.lens, file: join(transcriptsDir, `${pass.id}.json`) }))
+    });
+    if (!read.ok) {
+      evaluated.problems.push(...read.problems);
+      evaluated.usageLimit = read.usageLimit;
+      if (read.usageLimit !== void 0) this.props.log(`::warning::${usageLimitNotice.describe(read.usageLimit)}`);
+      return evaluated;
+    }
+    if (read.lensCount > 0) evaluated.ensemble = { lensCount: read.lensCount, trace: read.trace };
+    try {
+      await this.plan(gathered, read.output, changes, evaluated);
+    } catch (error) {
+      evaluated.problems.push(`the review result was rejected: ${error.message}`);
     }
     return evaluated;
   }
@@ -882,7 +890,7 @@ var MarkdownSummaryRenderer = class _MarkdownSummaryRenderer {
     const marker = this.markerFor(input, input.informational);
     const parts = this.sectionParts(input);
     const ladder = [
-      [parts.sections, parts.optional, parts.progress, parts.risk, parts.notesSection, parts.coverage, parts.notes],
+      [parts.sections, parts.optional, parts.progress, parts.risk, parts.notesSection, parts.coverage, parts.ensemble, parts.notes],
       [parts.sections, parts.optional.slice(0, 2), parts.progress, parts.risk, parts.coverageSummary],
       [parts.sections, parts.optional.slice(0, 2), parts.risk],
       [parts.sections.slice(0, 1), parts.risk],
@@ -908,6 +916,7 @@ var MarkdownSummaryRenderer = class _MarkdownSummaryRenderer {
       notes: input.notes.length > 0 ? [this.fold("Reconciliation notes", input.notes.map((note) => `- ${note}`).join("\n"))] : [],
       coverage: this.coverageSection(input, true),
       coverageSummary: this.coverageSection(input, false),
+      ensemble: this.ensembleSection(input),
       notesSection: this.praiseSection(input)
     };
   }
@@ -926,7 +935,7 @@ var MarkdownSummaryRenderer = class _MarkdownSummaryRenderer {
       `> [!${alert.kind}]
 > **${title}.** ${input.outcome === "INCOMPLETE" ? "\n> " : ""}${reason}`,
       "",
-      `Reviewed \`${input.headSha.slice(0, 7)}\` in strict comprehensive mode \xB7 ${blockingCount} blocking \xB7 ${optionalCount} optional${input.model ? ` \xB7 ${input.model}` : ""}${input.runUrl ? ` \xB7 [run](${input.runUrl})` : ""}`
+      `Reviewed \`${input.headSha.slice(0, 7)}\` in strict comprehensive mode \xB7 ${blockingCount} blocking \xB7 ${optionalCount} optional${input.model ? ` \xB7 ${input.model}` : ""}${input.ensemble ? ` \xB7 ${input.ensemble.lensCount} lens pass${input.ensemble.lensCount === 1 ? "" : "es"}` : ""}${input.runUrl ? ` \xB7 [run](${input.runUrl})` : ""}`
     ];
     if (input.reviewSummary) head.push("", input.reviewSummary);
     return head;
@@ -988,6 +997,18 @@ var MarkdownSummaryRenderer = class _MarkdownSummaryRenderer {
           ),
           ...input.requireFileCoverage ? this.fileCoverage(coverage, withFileTable) : []
         ].join("\n")
+      )
+    ];
+  }
+  ensembleSection(input) {
+    const { ensemble } = input;
+    if (ensemble === void 0) return [];
+    const pass = (index) => index === 0 ? "primary" : `lens ${index}`;
+    const merged = ensemble.trace.map((entry) => `- \`${entry.survivor}\` absorbed ${entry.merged.map((key) => `\`${key}\``).join(", ")} (${entry.lens_indexes.map(pass).join(", ")})`);
+    return [
+      this.fold(
+        `Lens passes: ${ensemble.lensCount} \xB7 ${ensemble.trace.length} merged finding${ensemble.trace.length === 1 ? "" : "s"}`,
+        merged.length > 0 ? merged.join("\n") : "No finding was reported by more than one pass."
       )
     ];
   }
@@ -1138,7 +1159,7 @@ var ActionReviewPoster = class {
       log,
       lateFindings,
       lateFindingThreshold: input.LATE_FINDING_THRESHOLD
-    }).evaluate(gathered, input.EXECUTION_FILE, this.changesSinceReview(gathered));
+    }).evaluate({ gathered, transcriptsDir: join2(input.OUT_DIR, "transcripts"), changes: this.changesSinceReview(gathered) });
     problems.push(...evaluated.problems);
     if (await this.headMoved(pulls, gathered, log)) return 0;
     const snapshot = await pulls.snapshot(gathered.prNumber);
@@ -1248,7 +1269,8 @@ var ActionReviewPoster = class {
       trustedRef: gathered.trustedRef || void 0,
       runUrl,
       model: input.MODEL || void 0,
-      usageLimit: evaluated.usageLimit
+      usageLimit: evaluated.usageLimit,
+      ensemble: evaluated.ensemble
     });
   }
   report(run, outcome, summary) {

@@ -1,4 +1,4 @@
-import type { FindingRecord, ReviewOutcome } from "@good-ground-collective/flight-rules/review";
+import type { FindingRecord, MergeTrace, ReviewOutcome } from "@good-ground-collective/flight-rules/review";
 import type { ActionableEntry, InformationalEntry, RecordLocation } from "#src/review/state/models/recovered-state/recovered-state.js";
 import type { FlightRulesExtension } from "@good-ground-collective/flight-rules/review";
 import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
@@ -26,6 +26,13 @@ export interface StateIndexInput {
   unrecovered?: ActionableEntry[];
 }
 
+/** How lens passes were combined into the review the summary describes. */
+export interface EnsembleSummary {
+  lensCount: number;
+  /** One entry for each finding that absorbed duplicates from another pass; pass index 0 is the primary pass. */
+  trace: MergeTrace[];
+}
+
 export interface SummaryInput extends StateIndexInput {
   reviewSummary?: string;
   outcomeReason?: string;
@@ -41,4 +48,6 @@ export interface SummaryInput extends StateIndexInput {
   model?: string;
   /** Set when the reviewer stopped at a Claude usage limit; the INCOMPLETE alert then explains the reset and rerun. */
   usageLimit?: UsageLimit;
+  /** Set when lens passes ran and were merged; the summary then shows the lens count and a folded merge trace. */
+  ensemble?: EnsembleSummary;
 }

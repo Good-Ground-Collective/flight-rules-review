@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { EvalInput } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
-import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
+import type { EvalReport, EvalReportMeta } from "#src/eval/models/eval-report/eval-report.js";
 import { CachedClonePlantedCaseBuilder } from "#src/eval/services/case-builder/planted-case-builder.js";
 import { GitCaseContextGatherer } from "#src/eval/services/case-gathering/case-context-gatherer.js";
 import { DirectoryCaseStore } from "#src/eval/services/case-store/case-store.js";
@@ -57,7 +57,20 @@ export class EnvironmentEvalCommand implements EvalCommand {
     const runner = new OfflineEvalRunner({
       store,
       builder: new CachedClonePlantedCaseBuilder({ store, cacheDir: resolve(input.EVAL_CACHE_DIR), gitPassthrough: { PATH: input.PATH, HOME: input.HOME } }),
-      gatherer: new GitCaseContextGatherer({ kitHome, outDir, contextPath: input.EVAL_CONTEXT_PATH, maxChangedLines: input.EVAL_MAX_CHANGED_LINES, requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE }),
+      gatherer: new GitCaseContextGatherer({
+        kitHome,
+        outDir,
+        contextPath: input.EVAL_CONTEXT_PATH,
+        maxChangedLines: input.EVAL_MAX_CHANGED_LINES,
+        requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE,
+        passSettings: {
+          model: input.EVAL_MODEL,
+          maxTurns: input.EVAL_MAX_TURNS,
+          lenses: input.EVAL_ENSEMBLE_LENSES,
+          lensModel: input.EVAL_LENS_MODEL,
+          lensMaxTurns: input.EVAL_LENS_MAX_TURNS,
+        },
+      }),
       source: this.source(input, outDir),
       judge: new RecordingJudge({
         judge: new ClaudeCliJudge({ claudeBin, model: input.EVAL_JUDGE_MODEL, kitHome }),
@@ -79,6 +92,7 @@ export class EnvironmentEvalCommand implements EvalCommand {
         reviewerPromptSha256: promptDigest.sha256(join(kitHome, "prompts", "reviewer.md")),
         claudeCodeVersion: claudeVersion,
         requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE,
+        ...this.lensMeta(input),
         commit: new LocalWorkspaceGit({ cwd: process.cwd() }).run(["rev-parse", "HEAD"]),
       },
     });
@@ -90,6 +104,16 @@ export class EnvironmentEvalCommand implements EvalCommand {
     return report.meta.stopReason === "usage-limit" || everyRunInvalid ? 1 : 0;
   }
 
+  private lensMeta(input: EvalInput): Pick<EvalReportMeta, "ensembleLenses" | "lensModel" | "lensMaxTurns"> {
+    if (input.EVAL_REVIEWER !== "claude" || input.EVAL_ENSEMBLE_LENSES.length === 0) return { ensembleLenses: [] };
+
+    return {
+      ensembleLenses: input.EVAL_ENSEMBLE_LENSES,
+      lensModel: input.EVAL_LENS_MODEL ?? input.EVAL_MODEL,
+      lensMaxTurns: input.EVAL_LENS_MAX_TURNS ?? input.EVAL_MAX_TURNS,
+    };
+  }
+
   private source(input: EvalInput, outDir: string): ReviewSource {
     if (input.EVAL_REVIEWER === "oracle") return new OracleReviewSource();
     if (input.EVAL_REVIEWER === "empty") return new EmptyReviewSource();
@@ -97,8 +121,6 @@ export class EnvironmentEvalCommand implements EvalCommand {
     return new ClaudeReviewSource({
       session: new ClaudeCliSession({
         claudeBin: input.EVAL_CLAUDE_BIN,
-        model: input.EVAL_MODEL,
-        maxTurns: input.EVAL_MAX_TURNS,
         timeoutMs: input.EVAL_SESSION_TIMEOUT_SECONDS * 1000,
         outDir,
       }),

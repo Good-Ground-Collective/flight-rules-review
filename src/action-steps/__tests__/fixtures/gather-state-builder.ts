@@ -15,6 +15,7 @@ export class GatherStateBuilder {
       charters: ["coding-charter"],
       tierA: ["M-1"],
       requireFileCoverage: false,
+      passes: [{ id: "primary", role: "primary", promptFile: "/out/prompts/primary.md", model: "claude-opus-5-5", maxTurns: 100 }],
       changedPaths: [],
       policy: { owners: { "*": ["owner"] }, requireMapping: false },
       recovered: {

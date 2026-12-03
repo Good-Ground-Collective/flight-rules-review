@@ -1,55 +1,33 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FollowUpBundles, type NewFinding, type Review } from "@good-ground-collective/flight-rules/review";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeGitHubApi } from "#src/action-steps/__tests__/fixtures/fake-github-api.js";
+import { PosterHarness } from "#src/action-steps/__tests__/fixtures/poster-harness.js";
 import { gatherStates } from "#src/action-steps/__tests__/fixtures/gather-state-builder.js";
 import { JsonGatherStateFile } from "#src/action-steps/services/gather-state/gather-state-file.js";
-import { ActionReviewPoster } from "#src/action-steps/services/review-posting/review-poster.js";
-import { actionEnvStub } from "#src/config/__tests__/fixtures/action-env-stub.js";
-import { ProcessActionEnvironment } from "#src/config/services/action-environment/action-environment.js";
 import { FakeClient } from "#src/github/__tests__/fixtures/fake-client.js";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
 import { GitHubFollowUpComment } from "#src/review/publishing/services/follow-up-comment/follow-up-comment.js";
 
 describe("ActionReviewPoster", () => {
+  const harness = new PosterHarness();
   let api: FakeGitHubApi;
   let outDir: string;
   let errors: string[];
   let logs: string[];
 
-  const poster = (env: Record<string, string> = {}): ActionReviewPoster => {
-    const values: Record<string, string> = {
-      GITHUB_REPOSITORY: "o/r",
-      GH_TOKEN: "token",
-      GITHUB_API_URL: "https://api.example.test",
-      GITHUB_GRAPHQL_URL: "https://api.example.test/graphql",
-      PR_NUMBER: "7",
-      APP_SLUG: "app",
-      KIT_HOME: "/unused",
-      OUT_DIR: outDir,
-      ...env,
-    };
-    actionEnvStub.apply(values);
-    return new ActionReviewPoster({ environment: new ProcessActionEnvironment() });
-  };
+  const poster = (env: Record<string, string> = {}) => harness.poster(env);
+  const serveReviewApi = (options: { comments?: unknown[]; rejectCommentWrite?: boolean } = {}) => harness.serveReviewApi(options);
+  const writeTranscript = (pass: string, transcript: unknown[]) => harness.writeTranscript(pass, transcript);
+  const finished = (review: Review) => harness.finished(review);
 
   beforeEach(() => {
-    api = new FakeGitHubApi();
-    api.install();
-    outDir = mkdtempSync(join(tmpdir(), "post-out-"));
-    errors = [];
-    logs = [];
-    vi.spyOn(console, "error").mockImplementation((line: string) => void errors.push(line));
-    vi.spyOn(console, "log").mockImplementation((line: string) => void logs.push(line));
+    harness.setUp();
+    ({ api, outDir, errors, logs } = harness);
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
-  });
+  afterEach(() => harness.tearDown());
 
   it("posts nothing for a pull request the gather step skipped", async () => {
     new JsonGatherStateFile({ directory: outDir }).write(gatherStates.state({ skipReason: "PR #7 is a draft" }));
@@ -100,18 +78,10 @@ describe("ActionReviewPoster", () => {
     const majorOldCode = reviewFixtures.newFinding({ severity: "major", blocking: true, line: 3, subject: "Validate the input before use" });
 
     const run = async (review: Review, options: { changes?: string | null; comments?: unknown[]; rejectCommentWrite?: boolean; env?: Record<string, string> } = {}): Promise<number> => {
-      const snapshot = reviewFixtures.snapshot();
       new JsonGatherStateFile({ directory: outDir }).write(gatherStates.state({ changesSinceReview: options.changes === undefined ? CHANGED_LINE_40 : options.changes }));
-      const executionFile = join(outDir, "execution.json");
-      writeFileSync(executionFile, JSON.stringify([{ type: "result", subtype: "success", is_error: false, structured_output: review }]));
-      api.routes.set("/repos/o/r/pulls/7", snapshot.pull);
-      api.routes.set("/repos/o/r/pulls/7/files", snapshot.files);
-      api.routes.set(followUpPath, options.comments ?? []);
-      if (options.rejectCommentWrite !== true) api.routes.set("/repos/o/r/issues/comments/31", {});
-      api.routes.set("/repos/o/r/pulls/7/comments", []);
-      api.routes.set("/repos/o/r/pulls/7/reviews", []);
-      api.routes.set("/graphql", { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } });
-      return poster({ EXECUTION_FILE: executionFile, ...options.env }).run();
+      writeTranscript("primary", finished(review));
+      serveReviewApi(options);
+      return poster(options.env).run();
     };
 
     const followUpBodies = (): string[] =>

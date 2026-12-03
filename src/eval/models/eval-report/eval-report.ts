@@ -48,6 +48,12 @@ export interface EvalReportMeta {
   claudeCodeVersion: string;
   /** Whether the reviews were asked for, and held to, file coverage. The reviewer prompt hash covers the unrendered template, so only this tells coverage-on and coverage-off runs apart. */
   requireFileCoverage: boolean;
+  /** The lens passes each review got after its primary pass, in slot order; empty for a single pass. The reviewer prompt hash covers only the unrendered templates, so only this tells runs with and without lens passes apart. */
+  ensembleLenses: string[];
+  /** The model the lens passes ran with, resolved against the reviewer model; absent when there are no lens passes. */
+  lensModel?: string;
+  /** The turn budget the lens passes ran with, resolved against the reviewer's; absent when there are no lens passes. */
+  lensMaxTurns?: number;
   /** The commit of this repository the run used. */
   commit: string;
   /** True when the run stopped before reviewing every selected case and repeat, or when shard reports are missing from a merged report. */

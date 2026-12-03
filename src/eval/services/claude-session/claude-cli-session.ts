@@ -8,6 +8,9 @@ import { REVIEWER_ALLOWED_TOOLS, REVIEWER_DISALLOWED_TOOLS } from "#src/review/r
 const ReviewerSessionRequestSchema = z.object({
   caseId: z.string().min(1),
   run: z.number().int().min(0),
+  passId: z.string().min(1).describe("Names the pass's transcript, `<passId>.json`."),
+  model: z.string().min(1),
+  maxTurns: z.number().int().positive(),
   workspace: z.string().min(1).describe("The case worktree the session runs from."),
   contextDir: z.string().min(1).describe("The directory the reviewer reads its context from, added to the session."),
   prompt: z.string().min(1),
@@ -16,28 +19,26 @@ const ReviewerSessionRequestSchema = z.object({
 export type ReviewerSessionRequest = z.input<typeof ReviewerSessionRequestSchema>;
 
 export interface ReviewerSessionRun {
-  /** The execution transcript: a JSON array of the session's messages, in the form the action's post step reads. */
+  /** The pass's transcript: a JSON array of the session's messages, in the form the action's post step reads. */
   executionFile: string;
   /** True when the wall-clock limit interrupted the session. */
   timedOut: boolean;
 }
 
-/** Runs the reviewer on one case the way the action's Claude step does and keeps the transcript. */
+/** Runs one review pass on one case the way the action's Claude steps do and keeps the transcript. */
 export interface ReviewerSession {
   run(request: ReviewerSessionRequest): Promise<ReviewerSessionRun>;
 }
 
 const ClaudeCliSessionPropsSchema = z.object({
   claudeBin: z.string().min(1),
-  model: z.string().min(1),
-  maxTurns: z.number().int().positive(),
   timeoutMs: z.number().int().positive().describe("Wall-clock limit for one session."),
-  outDir: z.string().min(1).describe("Holds `<case>/<run>/execution.json` for every session."),
+  outDir: z.string().min(1).describe("Holds `<case>/<run>/<passId>.json` for every session."),
 });
 export type ClaudeCliSessionProps = z.input<typeof ClaudeCliSessionPropsSchema>;
 
 /**
- * The reviewer as a `claude -p` call with the action's model, turn budget, context directory, schema and tool lists.
+ * A review pass as a `claude -p` call with the pass's model and turn budget and the action's context directory, schema and tool lists.
  * Local and project settings are the only settings read, so the user's own settings and memory never leak in, and
  * `--bare` is never used because it ignores the OAuth token.
  */
@@ -49,8 +50,8 @@ export class ClaudeCliSession implements ReviewerSession {
   }
 
   async run(request: ReviewerSessionRequest): Promise<ReviewerSessionRun> {
-    const { caseId, run, workspace, contextDir, prompt, schema } = ReviewerSessionRequestSchema.parse(request);
-    const { claudeBin, model, maxTurns, timeoutMs, outDir } = this.props;
+    const { caseId, run, passId, model, maxTurns, workspace, contextDir, prompt, schema } = ReviewerSessionRequestSchema.parse(request);
+    const { claudeBin, timeoutMs, outDir } = this.props;
 
     const output = await new ExecFileClaudeProcess({ claudeBin }).run({
       args: [
@@ -80,7 +81,7 @@ export class ClaudeCliSession implements ReviewerSession {
 
     const runDir = join(outDir, caseId, String(run));
     mkdirSync(runDir, { recursive: true });
-    const executionFile = join(runDir, "execution.json");
+    const executionFile = join(runDir, `${passId}.json`);
     writeFileSync(executionFile, JSON.stringify(StreamTranscriptSchema.parse(output.stdout)));
     return { executionFile, timedOut: output.timedOut };
   }

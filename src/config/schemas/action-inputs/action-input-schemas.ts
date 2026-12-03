@@ -1,5 +1,7 @@
 import { SeveritySchema } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
+import { BlankAsUnsetSchema } from "#src/config/schemas/blank-as-unset/blank-as-unset-schema.js";
+import { LensListSchema } from "#src/config/schemas/lens-list/lens-list-schema.js";
 
 export const FailOnSchema = z.enum(["not-approved", "incomplete", "never"]);
 export type FailOn = z.infer<typeof FailOnSchema>;
@@ -26,6 +28,11 @@ export const GatherInputSchema = BaseSchema.extend({
   DECISION_OWNERS: z.string().default(""),
   REQUIRE_DECISION_MAPPING: BooleanFlagSchema,
   REQUIRE_FILE_COVERAGE: BooleanFlagSchema,
+  MODEL: z.string().min(1).describe("The primary reviewer's model."),
+  MAX_TURNS: z.coerce.number().int().positive().describe("The primary reviewer's turn budget."),
+  ENSEMBLE_LENSES: LensListSchema.describe("The lens passes that follow the primary pass, in slot order; none when blank."),
+  LENS_MODEL: BlankAsUnsetSchema.pipe(z.string().min(1).optional()).describe("The model of every lens pass; the primary model when blank."),
+  LENS_MAX_TURNS: BlankAsUnsetSchema.pipe(z.coerce.number().int().positive().optional()).describe("The turn budget of every lens pass; the primary turn budget when blank."),
   SKIP_LABEL: z.string().default(""),
   EVENT_NAME: z.string().default(""),
   EXPECTED_HEAD_SHA: z.string().default(""),
@@ -41,7 +48,6 @@ export const PostInputSchema = BaseSchema.extend({
   APPROVE: BooleanFlagSchema,
   FAIL_ON: FailOnSchema.default("not-approved"),
   LATE_FINDING_THRESHOLD: SeveritySchema.default("critical"),
-  EXECUTION_FILE: z.string().default(""),
   CLAUDE_OUTCOME: z.string().default(""),
   DRY_RUN: BooleanFlagSchema,
   GITHUB_STEP_SUMMARY: z.string().default(""),

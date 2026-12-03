@@ -90,6 +90,37 @@ describe("ConcatenatingShardReportMerger", () => {
     expect(merger.merge({ reports: [on(0), on(1)] }).meta.requireFileCoverage).toBe(true);
   });
 
+  it("refuses shards that ran with different lens passes, including the same lenses in another order", () => {
+    const withLenses = (run: number, ensembleLenses: string[]) => fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { ensembleLenses } });
+
+    expect(() => merger.merge({ reports: [repeat0, withLenses(1, ["correctness"])] })).toThrow(new ShardConfigurationMismatchError({ field: "ensembleLenses", values: ["none", "correctness"] }));
+    expect(() => merger.merge({ reports: [withLenses(0, ["design", "testing"]), withLenses(1, ["testing", "design"])] })).toThrow(ShardConfigurationMismatchError);
+  });
+
+  it("refuses shards that ran their lens passes with a different model or turn budget", () => {
+    const lensed = (run: number, meta: { lensModel: string; lensMaxTurns: number }) =>
+      fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { ensembleLenses: ["design"], ...meta } });
+
+    expect(() => merger.merge({ reports: [lensed(0, { lensModel: "m1", lensMaxTurns: 40 }), lensed(1, { lensModel: "m2", lensMaxTurns: 40 })] })).toThrow(
+      new ShardConfigurationMismatchError({ field: "lensModel", values: ["m1", "m2"] }),
+    );
+    expect(() => merger.merge({ reports: [lensed(0, { lensModel: "m1", lensMaxTurns: 40 }), lensed(1, { lensModel: "m1", lensMaxTurns: 50 })] })).toThrow(
+      new ShardConfigurationMismatchError({ field: "lensMaxTurns", values: ["40", "50"] }),
+    );
+  });
+
+  it("carries the agreed lens model and turn budget into the merged report", () => {
+    const lensed = (run: number) => fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { ensembleLenses: ["design"], lensModel: "m1", lensMaxTurns: 40 } });
+
+    expect(merger.merge({ reports: [lensed(0), lensed(1)] }).meta).toMatchObject({ lensModel: "m1", lensMaxTurns: 40 });
+  });
+
+  it("carries the agreed lens passes into the merged report", () => {
+    const withLenses = (run: number) => fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { ensembleLenses: ["correctness", "design"] } });
+
+    expect(merger.merge({ reports: [withLenses(0), withLenses(1)] }).meta.ensembleLenses).toEqual(["correctness", "design"]);
+  });
+
   it("refuses a case reviewed twice at the same repeat", () => {
     expect(() => merger.merge({ reports: [repeat0, repeat0] })).toThrow(DuplicateShardRunError);
   });

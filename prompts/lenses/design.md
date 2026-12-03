@@ -1,0 +1,3 @@
+**Design and structure.** Look for the wrong abstraction, or a missing one. Logic duplicated across the diff that wants extracting. A module or class doing two unrelated jobs. A leaky boundary: a layer reaching past an interface into something it should not know about. A data structure fighting its access pattern. Coupling that makes the change expensive to undo. A public surface wider than its callers need.
+
+Read the code around each new or changed module to see how it fits. "I would have structured this differently" is a preference, not a finding: every design finding must name what breaks, what gets harder or what will need rewriting later.

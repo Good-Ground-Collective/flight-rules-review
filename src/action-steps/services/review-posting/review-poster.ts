@@ -1,4 +1,5 @@
 import { appendFileSync } from "node:fs";
+import { join } from "node:path";
 import { FlightRulesExtensionSchema, UnifiedDiffChanges } from "@good-ground-collective/flight-rules/review";
 import type { ReviewOutcome } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
@@ -98,7 +99,7 @@ export class ActionReviewPoster implements ReviewPoster {
       log,
       lateFindings,
       lateFindingThreshold: input.LATE_FINDING_THRESHOLD,
-    }).evaluate(gathered, input.EXECUTION_FILE, this.changesSinceReview(gathered));
+    }).evaluate({ gathered, transcriptsDir: join(input.OUT_DIR, "transcripts"), changes: this.changesSinceReview(gathered) });
     problems.push(...evaluated.problems);
 
     if (await this.headMoved(pulls, gathered, log)) return 0;
@@ -223,6 +224,7 @@ export class ActionReviewPoster implements ReviewPoster {
       runUrl,
       model: input.MODEL || undefined,
       usageLimit: evaluated.usageLimit,
+      ensemble: evaluated.ensemble,
     });
   }
 

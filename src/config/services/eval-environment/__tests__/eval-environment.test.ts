@@ -45,6 +45,51 @@ describe("ProcessEvalEnvironment", () => {
     expect(evalInput().EVAL_REQUIRE_FILE_COVERAGE).toBe(false);
   });
 
+  describe("lens passes", () => {
+    it("runs the primary pass alone by default", () => {
+      const input = evalInput();
+
+      expect(input).toMatchObject({ EVAL_PASSES: 1, EVAL_ENSEMBLE_LENSES: [] });
+      expect([input.EVAL_LENS_MODEL, input.EVAL_LENS_MAX_TURNS]).toEqual([undefined, undefined]);
+    });
+
+    it("takes the first lenses in order from EVAL_PASSES", () => {
+      vi.stubEnv("EVAL_PASSES", "3");
+
+      expect(evalInput()).toMatchObject({ EVAL_PASSES: 3, EVAL_ENSEMBLE_LENSES: ["correctness", "design"] });
+    });
+
+    it("counts the passes from the lenses EVAL_ENSEMBLE_LENSES names, in the order given", () => {
+      vi.stubEnv("EVAL_PASSES", "");
+      vi.stubEnv("EVAL_ENSEMBLE_LENSES", "testing, design");
+      vi.stubEnv("EVAL_LENS_MODEL", "claude-sonnet-5-5");
+      vi.stubEnv("EVAL_LENS_MAX_TURNS", "40");
+
+      expect(evalInput()).toMatchObject({ EVAL_PASSES: 3, EVAL_ENSEMBLE_LENSES: ["testing", "design"], EVAL_LENS_MODEL: "claude-sonnet-5-5", EVAL_LENS_MAX_TURNS: 40 });
+    });
+
+    it("accepts EVAL_PASSES and EVAL_ENSEMBLE_LENSES that agree", () => {
+      vi.stubEnv("EVAL_PASSES", "2");
+      vi.stubEnv("EVAL_ENSEMBLE_LENSES", "testing");
+
+      expect(evalInput()).toMatchObject({ EVAL_PASSES: 2, EVAL_ENSEMBLE_LENSES: ["testing"] });
+    });
+
+    it("refuses EVAL_PASSES and EVAL_ENSEMBLE_LENSES that disagree", () => {
+      vi.stubEnv("EVAL_PASSES", "2");
+      vi.stubEnv("EVAL_ENSEMBLE_LENSES", "correctness,design");
+
+      expect(evalInput).toThrow(ZodError);
+      expect(evalInput).toThrow(/EVAL_PASSES is 2, but EVAL_ENSEMBLE_LENSES names 2 lenses, which make 3 passes/);
+    });
+
+    it("refuses more than the primary pass and three lenses", () => {
+      vi.stubEnv("EVAL_PASSES", "5");
+
+      expect(evalInput).toThrow(ZodError);
+    });
+  });
+
   it("coerces numeric inputs and treats blank optional inputs as unset", () => {
     vi.stubEnv("EVAL_REPEATS", "3");
     vi.stubEnv("EVAL_CASE_LIMIT", "");

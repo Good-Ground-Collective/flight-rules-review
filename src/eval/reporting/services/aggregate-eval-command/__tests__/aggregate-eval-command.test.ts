@@ -97,12 +97,12 @@ describe("DirectoryAggregateEvalCommand", () => {
   });
 
   describe("with a baseline", () => {
-    const writeBaseline = (judgeModel = "claude-sonnet-5-5") => {
+    const writeBaseline = (judgeModel = "claude-sonnet-5-5", meta: Record<string, unknown> = {}) => {
       const path = join(root, "baseline.json");
       writeFileSync(
         path,
         JSON.stringify({
-          meta: { judge_model: judgeModel, judge_prompt_sha256: "j".repeat(64) },
+          meta: { judge_model: judgeModel, judge_prompt_sha256: "j".repeat(64), ...meta },
           aggregate: { "planted-bugs-v1": { cases: [{ case_id: "a", recall: { mean: 1 } }] } },
           noise_floor: [{ dataset: "planted-bugs-v1", repeats: 5, recall: { mean: 1, sd: 0.02, min: 1, max: 1 } }],
         }),
@@ -133,6 +133,17 @@ describe("DirectoryAggregateEvalCommand", () => {
       expect(summary).not.toContain("| Baseline recall |");
       expect(stdout.join("")).toContain("::warning title=Baseline comparison refused::");
       expect(stdout.join("")).not.toContain("::notice");
+    });
+
+    it("refuses the comparison without figures when the run's lens passes differ from the baseline's, and still exits 0", async () => {
+      writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 0.5 })], { meta: { ensembleLenses: ["correctness", "design"] } }));
+
+      const exitCode = await command({ EVAL_BASELINE_PATH: writeBaseline() }).run();
+
+      const summary = readFileSync(join(root, "step-summary.md"), "utf8");
+      expect(exitCode).toBe(0);
+      expect(summary).toContain("**Comparison refused.** the baseline ran with no lens passes but this run with lens passes correctness, design");
+      expect(summary).not.toContain("| Baseline recall |");
     });
 
     it("keeps the run's metrics, reports the missing baseline in the summary and exits 1", async () => {

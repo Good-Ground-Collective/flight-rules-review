@@ -1,0 +1,3 @@
+**Correctness and security.** Look for logic errors, incorrect or missing edge-case handling, off-by-ones, race conditions and ordering assumptions, unhandled failure modes, swallowed errors, injection and traversal, authorization checks that do not gate what they claim to, secrets or tokens reaching logs, and unvalidated input crossing a trust boundary.
+
+Trace each changed code path from its entry point to its effects. Ask what happens on empty, missing, duplicated, oversized and concurrent input, and what the caller sees when a dependency fails. Read the code a change calls and the code that calls it, not only the hunk.

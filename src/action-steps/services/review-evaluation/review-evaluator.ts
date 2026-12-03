@@ -1,24 +1,27 @@
+import { join } from "node:path";
 import { EvidenceReviewPlanner, SeveritySchema } from "@good-ground-collective/flight-rules/review";
 import type { UnifiedDiffChanges } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
 import type { EvaluatedReview } from "#src/action-steps/models/evaluated-review/evaluated-review.js";
+import type { EvaluationRequest } from "#src/action-steps/models/evaluation-request/evaluation-request.js";
 import type { GatherState } from "#src/action-steps/models/gather-state/gather-state.js";
 import { ActionReviewVerifier } from "#src/authority/services/review-verifier/review-verifier.js";
 import type { GitHubClient } from "#src/github/services/client/client.js";
 import type { PullSnapshotSource } from "#src/pull-request/services/snapshot/pull-snapshot-source.js";
 import type { LateFindings } from "#src/review/result/services/late-findings/late-findings.js";
-import { transcriptReader } from "#src/review/result/services/transcript/transcript-reader.js";
+import { ensembleReview } from "#src/review/result/services/ensemble/ensemble-review.js";
 import { usageLimitNotice } from "#src/review/result/services/usage-limit/usage-limit-notice.js";
 import { reviewValidator } from "#src/review/result/services/validation/review-validator.js";
 
-/** Turns the reviewer's session into an evidence-checked plan. */
+/** Turns the reviewer's passes into an evidence-checked plan. */
 export interface ReviewEvaluator {
   /**
    * Problems found along the way are returned, never thrown, so the pass ends INCOMPLETE instead of failing the step.
    * A pass the gather step already marked incomplete is not evaluated: its records carry forward unchanged.
+   * Lens passes are merged into the primary pass's review before any check runs, and a lens that is missing or failed is a problem.
    * New findings the late-finding gate defers are returned in `deferred` and never reach the planner.
    */
-  evaluate(gathered: GatherState, executionFile: string, changes: UnifiedDiffChanges | undefined): Promise<EvaluatedReview>;
+  evaluate(request: EvaluationRequest): Promise<EvaluatedReview>;
 }
 
 const TranscriptReviewEvaluatorPropsSchema = z.object({
@@ -31,7 +34,7 @@ const TranscriptReviewEvaluatorPropsSchema = z.object({
 });
 export type TranscriptReviewEvaluatorProps = z.input<typeof TranscriptReviewEvaluatorPropsSchema>;
 
-/** Reads the execution transcript, drops entries for findings that are not open and plans the pass against GitHub evidence. */
+/** Reads every pass's transcript, merges them, drops entries for findings that are not open and plans the pass against GitHub evidence. */
 export class TranscriptReviewEvaluator implements ReviewEvaluator {
   private readonly props: z.output<typeof TranscriptReviewEvaluatorPropsSchema>;
 
@@ -39,7 +42,8 @@ export class TranscriptReviewEvaluator implements ReviewEvaluator {
     this.props = TranscriptReviewEvaluatorPropsSchema.parse(props);
   }
 
-  async evaluate(gathered: GatherState, executionFile: string, changes: UnifiedDiffChanges | undefined): Promise<EvaluatedReview> {
+  async evaluate(request: EvaluationRequest): Promise<EvaluatedReview> {
+    const { gathered, transcriptsDir, changes } = request;
     const evaluated: EvaluatedReview = {
       review: undefined,
       records: gathered.recovered.records.map((entry) => entry.record),
@@ -47,22 +51,26 @@ export class TranscriptReviewEvaluator implements ReviewEvaluator {
       deferred: [],
       outcome: "INCOMPLETE",
       usageLimit: undefined,
+      ensemble: undefined,
       problems: [],
     };
     if (gathered.incompleteReason !== "") return evaluated;
 
-    const execution = transcriptReader.read(executionFile);
-    if (!execution.ok && execution.usageLimit !== undefined) {
-      evaluated.usageLimit = execution.usageLimit;
-      this.props.log(`::warning::${usageLimitNotice.describe(execution.usageLimit)}`);
-    } else if (!execution.ok) {
-      evaluated.problems.push(execution.reason);
-    } else {
-      try {
-        await this.plan(gathered, execution.output, changes, evaluated);
-      } catch (error) {
-        evaluated.problems.push(`the review result was rejected: ${(error as Error).message}`);
-      }
+    const read = ensembleReview.read({
+      transcripts: gathered.passes.map((pass) => ({ passId: pass.id, lens: pass.lens, file: join(transcriptsDir, `${pass.id}.json`) })),
+    });
+    if (!read.ok) {
+      evaluated.problems.push(...read.problems);
+      evaluated.usageLimit = read.usageLimit;
+      if (read.usageLimit !== undefined) this.props.log(`::warning::${usageLimitNotice.describe(read.usageLimit)}`);
+      return evaluated;
+    }
+
+    if (read.lensCount > 0) evaluated.ensemble = { lensCount: read.lensCount, trace: read.trace };
+    try {
+      await this.plan(gathered, read.output, changes, evaluated);
+    } catch (error) {
+      evaluated.problems.push(`the review result was rejected: ${(error as Error).message}`);
     }
     return evaluated;
   }

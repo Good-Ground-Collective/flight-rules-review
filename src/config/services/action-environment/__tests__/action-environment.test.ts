@@ -11,6 +11,7 @@ const base = {
   KIT_HOME: "/kit",
   OUT_DIR: "/out",
 };
+const reviewer = { MODEL: "claude-opus-5-5", MAX_TURNS: "100" };
 
 describe("ProcessActionEnvironment", () => {
   afterEach(() => {
@@ -18,7 +19,7 @@ describe("ProcessActionEnvironment", () => {
   });
 
   it("parses the gather input from the process environment and applies defaults", () => {
-    actionEnvStub.apply({ ...base, WORKSPACE: "/ws", GITHUB_OUTPUT: "/o", REQUIRE_DECISION_MAPPING: " TRUE " });
+    actionEnvStub.apply({ ...base, ...reviewer, WORKSPACE: "/ws", GITHUB_OUTPUT: "/o", REQUIRE_DECISION_MAPPING: " TRUE " });
     const input = new ProcessActionEnvironment().gatherInput();
     expect(input.PR_NUMBER).toBe(7);
     expect(input.CONTEXT_PATH).toBe("CODE-REVIEW.md");
@@ -29,9 +30,31 @@ describe("ProcessActionEnvironment", () => {
   });
 
   it("parses the file-coverage flag as a boolean", () => {
-    actionEnvStub.apply({ ...base, WORKSPACE: "/ws", GITHUB_OUTPUT: "/o", REQUIRE_FILE_COVERAGE: " True " });
+    actionEnvStub.apply({ ...base, ...reviewer, WORKSPACE: "/ws", GITHUB_OUTPUT: "/o", REQUIRE_FILE_COVERAGE: " True " });
 
     expect(new ProcessActionEnvironment().gatherInput().REQUIRE_FILE_COVERAGE).toBe(true);
+  });
+
+  it("runs no lens pass and uses the primary model and turns for lenses unless told otherwise", () => {
+    actionEnvStub.apply({ ...base, ...reviewer, WORKSPACE: "/ws", GITHUB_OUTPUT: "/o", ENSEMBLE_LENSES: "", LENS_MODEL: " ", LENS_MAX_TURNS: "" });
+    const input = new ProcessActionEnvironment().gatherInput();
+
+    expect(input).toMatchObject({ MODEL: "claude-opus-5-5", MAX_TURNS: 100, ENSEMBLE_LENSES: [], LENS_MODEL: undefined, LENS_MAX_TURNS: undefined });
+  });
+
+  it("parses the lens list in slot order with its model and turns", () => {
+    actionEnvStub.apply({ ...base, ...reviewer, WORKSPACE: "/ws", GITHUB_OUTPUT: "/o", ENSEMBLE_LENSES: " design, correctness ", LENS_MODEL: "claude-sonnet-5-5", LENS_MAX_TURNS: "40" });
+    const input = new ProcessActionEnvironment().gatherInput();
+
+    expect(input).toMatchObject({ ENSEMBLE_LENSES: ["design", "correctness"], LENS_MODEL: "claude-sonnet-5-5", LENS_MAX_TURNS: 40 });
+  });
+
+  it("rejects an unknown lens and a lens listed twice", () => {
+    actionEnvStub.apply({ ...base, ...reviewer, WORKSPACE: "/ws", GITHUB_OUTPUT: "/o", ENSEMBLE_LENSES: "design,security" });
+    expect(() => new ProcessActionEnvironment().gatherInput()).toThrow(/ENSEMBLE_LENSES/);
+
+    actionEnvStub.apply({ ...base, ...reviewer, WORKSPACE: "/ws", GITHUB_OUTPUT: "/o", ENSEMBLE_LENSES: "design,design" });
+    expect(() => new ProcessActionEnvironment().gatherInput()).toThrow(/a lens may be listed only once/);
   });
 
   it("parses the post input from the process environment and applies defaults", () => {

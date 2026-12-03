@@ -1,9 +1,13 @@
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
+  InvalidReviewError,
+  ReviewEnsemble,
+  ReviewLensSchema,
+  ZodError,
   external_exports,
   reviewContract,
   strictMode
-} from "./chunk-3UVWNG6J.mjs";
+} from "./chunk-YDFGX45U.mjs";
 
 // src/review/result/schemas/transcript/transcript-message-schemas.ts
 var EpochSchema = external_exports.number().positive().transform((value) => new Date(value > 1e12 ? value : value * 1e3)).refine((date) => !Number.isNaN(date.getTime()), "not a valid timestamp");
@@ -111,6 +115,81 @@ var ClaudeTranscriptReader = class {
 };
 var transcriptReader = new ClaudeTranscriptReader();
 
+// src/review/result/services/ensemble/ensemble-review.ts
+var EnsembleReadRequestSchema = external_exports.object({
+  transcripts: external_exports.array(
+    external_exports.object({
+      passId: external_exports.string().min(1).describe("The pass the transcript belongs to: `primary`, or `lens-<slot>`."),
+      lens: ReviewLensSchema.optional().describe("The lens the pass reviewed through; absent for the primary pass."),
+      file: external_exports.string().describe("The pass's execution transcript; it may not exist.")
+    })
+  ).min(1).describe("Every pass of the review, primary first.")
+});
+var TranscriptEnsembleReview = class {
+  read(request) {
+    const { transcripts } = EnsembleReadRequestSchema.parse(request);
+    const reads = transcripts.map((transcript) => ({ passId: transcript.passId, lens: transcript.lens, result: transcriptReader.read(transcript.file) }));
+    const totalCostUsd = this.cost(reads);
+    const [lead] = reads;
+    if (lead !== void 0 && !lead.result.ok) return { ok: false, problems: this.failureProblems([lead]), usageLimit: this.usageLimit([lead]), totalCostUsd };
+    const failures = reads.filter((read) => !read.result.ok);
+    if (failures.length > 0) return { ok: false, problems: this.failureProblems(reads), usageLimit: this.usageLimit(failures), totalCostUsd };
+    const [first] = reads;
+    if (reads.length === 1 && first?.result.ok)
+      return { ok: true, output: first.result.output, lensCount: 0, trace: [], totalCostUsd, durationMs: first.result.durationMs };
+    return this.merged(reads);
+  }
+  merged(reads) {
+    const totalCostUsd = this.cost(reads);
+    const parsed = [];
+    const problems = [];
+    for (const read of reads) {
+      if (!read.result.ok) continue;
+      try {
+        parsed.push(reviewContract.parse(read.result.output));
+      } catch (error) {
+        if (!(error instanceof ZodError) && !(error instanceof InvalidReviewError)) throw error;
+        problems.push(`${this.label(read)}: the review result was rejected: ${error.message}`);
+      }
+    }
+    if (problems.length > 0) return { ok: false, problems, totalCostUsd };
+    try {
+      const { review, trace } = ReviewEnsemble.merge({ lenses: parsed, primary: 0 });
+      return { ok: true, output: review, lensCount: reads.length - 1, trace, totalCostUsd, durationMs: this.duration(reads) };
+    } catch (error) {
+      if (!(error instanceof InvalidReviewError)) throw error;
+      return { ok: false, problems: [`the lens reviews could not be merged: ${error.message}`], totalCostUsd };
+    }
+  }
+  failureProblems(reads) {
+    const single = reads.length === 1;
+    return reads.flatMap((read) => {
+      const { result } = read;
+      if (result.ok) return [];
+      if (single) return result.usageLimit === void 0 ? [result.reason] : [];
+      if (result.usageLimit !== void 0) return read.lens === void 0 ? [] : [`${this.label(read)} stopped at a Claude usage limit`];
+      return [`${this.label(read)}: ${result.reason}`];
+    });
+  }
+  usageLimit(failures) {
+    return failures.map((read) => read.result.ok ? void 0 : read.result.usageLimit).find((limit) => limit !== void 0);
+  }
+  label(read) {
+    return read.lens === void 0 ? "the primary pass" : `the ${read.lens} lens pass`;
+  }
+  cost(reads) {
+    const reported = reads.flatMap((read) => read.result.totalCostUsd === void 0 ? [] : [read.result.totalCostUsd]);
+    const allOk = reads.every((read) => read.result.ok);
+    if (reported.length === 0 || allOk && reported.length < reads.length) return void 0;
+    return reported.reduce((sum, value) => sum + value, 0);
+  }
+  duration(reads) {
+    const durations = reads.flatMap((read) => read.result.ok && read.result.durationMs !== void 0 ? [read.result.durationMs] : []);
+    return durations.length === reads.length ? durations.reduce((sum, value) => sum + value, 0) : void 0;
+  }
+};
+var ensembleReview = new TranscriptEnsembleReview();
+
 // src/review/result/services/validation/review-validator.ts
 var ReviewValidationRequestSchema = external_exports.object({
   output: external_exports.unknown().describe("The reviewer's structured output, not yet parsed."),
@@ -138,6 +217,6 @@ var reviewValidator = new StrictReviewValidator();
 
 export {
   usageLimitDetector,
-  transcriptReader,
+  ensembleReview,
   reviewValidator
 };

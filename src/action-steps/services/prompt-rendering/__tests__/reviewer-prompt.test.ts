@@ -39,6 +39,27 @@ describe("TemplateReviewerPrompt", () => {
     expect(prompt).not.toContain("optional");
   });
 
+  describe("a lens pass", () => {
+    const lensKit = (): string => {
+      const kitHome = kitWith("primary template");
+      mkdirSync(join(kitHome, "prompts", "lenses"));
+      writeFileSync(join(kitHome, "prompts", "lens.md"), "Lens {{LENS_NAME}} on #{{PR_NUMBER}}: {{LENS_FOCUS}} | {{FILE_COVERAGE}}");
+      writeFileSync(join(kitHome, "prompts", "lenses", "design.md"), "Look at design for {{HEAD_SHA}}.\n");
+      return kitHome;
+    };
+
+    it("renders the lens template with the lens's addendum and the shared placeholders", () => {
+      const prompt = reviewerPrompt.render({ kitHome: lensKit(), prNumber: 4, repository: "o/r", contextDir: "/c", trustedRef: "t", headSha: "h9", requireFileCoverage: false, lens: "design" });
+
+      expect(prompt).toContain("Lens design on #4: Look at design for h9. | **File coverage is optional here.**");
+      expect(prompt).not.toContain("primary template");
+    });
+
+    it("leaves the primary template untouched when no lens is given", () => {
+      expect(reviewerPrompt.render({ kitHome: lensKit(), prNumber: 4, repository: "o/r", contextDir: "/c", trustedRef: "t", headSha: "h", requireFileCoverage: false })).toBe("primary template");
+    });
+  });
+
   it("leaves text without placeholders untouched", () => {
     const kitHome = kitWith("no markers here");
 

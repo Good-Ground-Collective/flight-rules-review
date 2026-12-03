@@ -62,6 +62,42 @@ describe("renderSummary", () => {
     expect(codec.readState({ body, authorId: 1, trustedAuthorIds: [1] })?.outcome).toBe("INCOMPLETE");
   });
 
+  describe("lens passes", () => {
+    const input = (overrides: Partial<SummaryInput>): SummaryInput => ({
+      outcome: "APPROVED",
+      headSha: HEAD,
+      problems: [],
+      notes: [],
+      records: [],
+      informational: [],
+      transitions: [],
+      requireFileCoverage: false,
+      ...overrides,
+    });
+
+    it("shows the lens count and folds the merge trace with the primary pass named", () => {
+      const body = summaryRenderer.render(input({ ensemble: { lensCount: 2, trace: [{ survivor: "aaaaaaaaaaaaaaaa", merged: ["bbbbbbbbbbbbbbbb"], lens_indexes: [0, 2] }] } }));
+
+      expect(body).toContain("· 2 lens passes");
+      expect(body).toContain("<summary>Lens passes: 2 · 1 merged finding</summary>");
+      expect(body).toContain("- `aaaaaaaaaaaaaaaa` absorbed `bbbbbbbbbbbbbbbb` (primary, lens 2)");
+    });
+
+    it("says no finding was merged when the passes reported different findings", () => {
+      const body = summaryRenderer.render(input({ ensemble: { lensCount: 1, trace: [] } }));
+
+      expect(body).toMatch(/· 1 lens pass$/m);
+      expect(body).toContain("No finding was reported by more than one pass.");
+    });
+
+    it("shows nothing about lens passes for a single pass", () => {
+      const body = summaryRenderer.render(input({}));
+
+      expect(body).not.toContain("lens pass");
+      expect(body).not.toContain("Lens passes:");
+    });
+  });
+
   describe("file coverage", () => {
     type CoveredFile = NonNullable<FlightRulesExtension["coverage"]>["files"][number];
 

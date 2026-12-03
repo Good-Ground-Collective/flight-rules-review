@@ -8,7 +8,7 @@ import {
   JsonGatherStateFile,
   ProcessActionEnvironment,
   SUMMARY_MARKER
-} from "./chunks/chunk-OTAFEUES.mjs";
+} from "./chunks/chunk-YFYBSLME.mjs";
 import {
   GitChangeHistory,
   LocalWorkspaceGit,
@@ -18,15 +18,15 @@ import {
   WorkspaceHeadMismatchError,
   checksFile,
   headPaths,
-  reviewerPrompt
-} from "./chunks/chunk-ILW74DL4.mjs";
+  reviewPassPlanner
+} from "./chunks/chunk-D4ZL4CPA.mjs";
 import {
   FileReviewPolicy,
   JsonReviewCodec,
   decisionAuthority,
   external_exports,
   strictMode
-} from "./chunks/chunk-3UVWNG6J.mjs";
+} from "./chunks/chunk-YDFGX45U.mjs";
 
 // src/action-steps/services/context-gathering/review-context-gatherer.ts
 import { mkdirSync } from "node:fs";
@@ -76,6 +76,26 @@ var GitHubCommitsSince = class {
     } catch {
       return `history was rewritten since ${lastReviewedSha}; that commit is no longer reachable`;
     }
+  }
+};
+
+// src/action-steps/services/context-gathering/conversation-entries.ts
+var ThreadedConversationEntries = class {
+  build(request) {
+    const { snapshot, directory, botId, summaryCommentId } = request;
+    return {
+      issueComments: snapshot.issueComments.filter((comment) => comment.id !== summaryCommentId && !this.isFollowUpComment(comment, botId)).map((comment) => ({
+        commentId: comment.id,
+        url: comment.html_url,
+        createdAt: comment.created_at,
+        author: directory.person(comment.user),
+        body: comment.body
+      })),
+      reviews: snapshot.reviews.filter((review) => review.user?.id !== botId && review.body).map((review) => ({ reviewId: review.id, state: review.state, url: review.html_url, author: directory.person(review.user), body: review.body }))
+    };
+  }
+  isFollowUpComment(comment, botId) {
+    return comment.user?.id === botId && (comment.body ?? "").trimStart().startsWith(FOLLOW_UP_MARKER);
   }
 };
 
@@ -136,6 +156,23 @@ var ShellJsonQuoter = class {
   }
 };
 var jsonQuoter = new ShellJsonQuoter();
+
+// src/action-steps/services/pass-planning/pass-publisher.ts
+import { readFileSync } from "node:fs";
+var FilePassPublisher = class {
+  publish(request) {
+    const { output, plan } = request;
+    for (const pass of plan) {
+      const prompt = readFileSync(pass.promptFile, "utf8");
+      output.set(pass.role === "primary" ? "prompt" : `${pass.id.replace("-", "_")}_prompt`, prompt);
+    }
+    const [firstLens] = plan.filter((pass) => pass.role === "lens");
+    if (firstLens === void 0) return;
+    output.setLine("lens_model", firstLens.model);
+    output.setLine("lens_max_turns", String(firstLens.maxTurns));
+  }
+};
+var passPublisher = new FilePassPublisher();
 
 // src/authority/services/commenter-authority-resolver/commenter-authority-resolver.ts
 var GitHubCommenterAuthorityResolverPropsSchema = external_exports.object({
@@ -428,6 +465,7 @@ var ActionReviewContextGatherer = class {
       charters: [],
       tierA: [],
       requireFileCoverage: input.REQUIRE_FILE_COVERAGE,
+      passes: [],
       changedPaths: headPaths.of(snapshot.files),
       policy,
       recovered,
@@ -471,16 +509,7 @@ var ActionReviewContextGatherer = class {
     const directory = new AuthorityCommenterDirectory({ authority });
     const commitsSince = await new GitHubCommitsSince({ client, repo }).describe(state.recovered.state?.sha, headSha);
     files.writePriorFindings(new ThreadedPriorFindings().build({ snapshot, recovered: state.recovered, directory, commitsSince }));
-    files.writeConversation({
-      issueComments: snapshot.issueComments.filter((comment) => comment.id !== state.recovered.summaryCommentId && !this.isFollowUpComment(comment, bot.id)).map((comment) => ({
-        commentId: comment.id,
-        url: comment.html_url,
-        createdAt: comment.created_at,
-        author: directory.person(comment.user),
-        body: comment.body
-      })),
-      reviews: snapshot.reviews.filter((review) => review.user?.id !== bot.id && review.body).map((review) => ({ reviewId: review.id, state: review.state, url: review.html_url, author: directory.person(review.user), body: review.body }))
-    });
+    files.writeConversation(new ThreadedConversationEntries().build({ snapshot, directory, botId: bot.id, summaryCommentId: state.recovered.summaryCommentId }));
     files.writePullRequest({
       repository: repo,
       number: pull.number,
@@ -502,9 +531,6 @@ var ActionReviewContextGatherer = class {
     });
     files.writeChecks(checksFile.build(await this.loadChecks(client, input, headSha), headSha, (/* @__PURE__ */ new Date()).toISOString()));
     files.writeAuthority({ policyDescription: decisionAuthority.describePolicy(state.policy, pull.user.login), commenters: authority });
-  }
-  isFollowUpComment(comment, botId) {
-    return comment.user?.id === botId && (comment.body ?? "").trimStart().startsWith(FOLLOW_UP_MARKER);
   }
   async verifyCheckout(git, client, run) {
     const pull = run.snapshot.pull;
@@ -537,8 +563,10 @@ var ActionReviewContextGatherer = class {
   }
   publishPrompt(run) {
     const { input, state, snapshot } = run;
-    const prompt = reviewerPrompt.render({
+    const plan = reviewPassPlanner.plan({
+      settings: { model: input.MODEL, maxTurns: input.MAX_TURNS, lenses: input.ENSEMBLE_LENSES, lensModel: input.LENS_MODEL, lensMaxTurns: input.LENS_MAX_TURNS },
       kitHome: input.KIT_HOME,
+      outDir: input.OUT_DIR,
       prNumber: snapshot.pull.number,
       repository: input.GITHUB_REPOSITORY,
       contextDir: run.contextDir,
@@ -546,8 +574,9 @@ var ActionReviewContextGatherer = class {
       headSha: snapshot.pull.head.sha,
       requireFileCoverage: state.requireFileCoverage
     });
+    state.passes = plan;
     state.run = true;
-    run.output.set("prompt", prompt);
+    passPublisher.publish({ output: run.output, plan });
     run.output.set("schema", jsonQuoter.quote(strictMode.reviewerSchema({ kitHome: input.KIT_HOME, requireFileCoverage: state.requireFileCoverage })));
   }
   finish(run) {

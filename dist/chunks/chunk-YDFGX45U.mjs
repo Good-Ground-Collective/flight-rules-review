@@ -27100,6 +27100,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { createHash as createHash2 } from "node:crypto";
 import { createHash as createHash3 } from "node:crypto";
 var reviewContractVersion = 1;
 var reviewSchemaRevision = 1;
@@ -28442,6 +28443,280 @@ var VerdictSchema = external_exports.strictObject({
     path: ["reason"]
   }
 );
+var mandateStrictness = {
+  not_applicable: 0,
+  waived: 1,
+  reviewed: 2,
+  enforced: 3
+};
+var fileStrictness = {
+  not_applicable: 0,
+  skipped_generated: 1,
+  skipped_binary: 1,
+  reviewed: 2
+};
+var severityRank = { trivial: 0, minor: 1, major: 2, critical: 3 };
+var typeRank = { clarify: 1, fix: 2, decide: 3 };
+var similarityThreshold = 0.5;
+var ReviewEnsemble = class _ReviewEnsemble {
+  static key(finding) {
+    const text = [
+      finding.path,
+      finding.start_line ?? "",
+      finding.line,
+      finding.subject
+    ].join("|");
+    return createHash2("sha256").update(text).digest("hex").slice(0, 16);
+  }
+  static merge(input2) {
+    const { primary } = input2;
+    _ReviewEnsemble.checkLenses(input2.lenses, primary);
+    const lenses = input2.lenses.map((lens) => reviewContract.parse(lens));
+    const lead = lenses[primary];
+    if (lead === void 0)
+      throw new InvalidReviewError("primary lens index is out of range");
+    const groups = _ReviewEnsemble.group(lenses);
+    const trace = [];
+    const findings = [];
+    for (const members2 of groups) {
+      findings.push(_ReviewEnsemble.combine(members2));
+      const survivor = members2[0];
+      if (members2.length > 1 && survivor !== void 0) {
+        trace.push({
+          survivor: _ReviewEnsemble.key(survivor.finding),
+          merged: members2.slice(1).map((member) => _ReviewEnsemble.key(member.finding)),
+          lens_indexes: [...new Set(members2.map((member) => member.lens))]
+        });
+      }
+    }
+    const incomplete = lenses.filter((lens) => !lens.review_complete);
+    const reasons = incomplete.map((lens) => lens.incomplete_reason?.trim() ?? "").filter((reason) => reason.length > 0);
+    const extensions = _ReviewEnsemble.extensions(lenses, primary);
+    const draft = {
+      contract_version: lead.contract_version,
+      schema_revision: lead.schema_revision,
+      head_sha: lead.head_sha,
+      summary: lead.summary,
+      outcome: lead.outcome,
+      outcome_reason: lead.outcome_reason,
+      remaining_risk: lead.remaining_risk,
+      review_complete: incomplete.length === 0,
+      ...incomplete.length === 0 ? {} : { incomplete_reason: [...new Set(reasons)].join("; ") },
+      findings,
+      prior_findings: _ReviewEnsemble.priorFindings(lenses, primary),
+      ...extensions === void 0 ? {} : { extensions }
+    };
+    const normalized = reviewContract.parse(draft);
+    const outcome = _ReviewEnsemble.outcome(normalized, lead.outcome);
+    return { review: reviewContract.parse({ ...normalized, outcome }), trace };
+  }
+  static applyVerdicts(review, verdicts) {
+    const parsed = reviewContract.parse(review);
+    const checked = external_exports.array(VerdictSchema).parse(verdicts);
+    const problems = [];
+    const byKey = /* @__PURE__ */ new Map();
+    for (const verdict of checked) {
+      if (byKey.has(verdict.key))
+        problems.push(`duplicate verdict for key ${verdict.key}`);
+      else byKey.set(verdict.key, verdict);
+    }
+    const known = new Set(
+      parsed.findings.map((finding) => _ReviewEnsemble.key(finding))
+    );
+    for (const key of byKey.keys()) {
+      if (!known.has(key)) problems.push(`unknown verdict key ${key}`);
+    }
+    const dropped = [];
+    const kept = parsed.findings.filter((finding) => {
+      const key = _ReviewEnsemble.key(finding);
+      const verdict = byKey.get(key);
+      if (verdict?.verdict !== "rejected") return true;
+      dropped.push({ key, reason: verdict.reason });
+      return false;
+    });
+    if (dropped.length === 0) return { review: parsed, dropped, problems };
+    const filtered = { ...parsed, findings: kept };
+    const outcome = _ReviewEnsemble.outcome(
+      reviewContract.parse(filtered),
+      parsed.outcome
+    );
+    return {
+      review: reviewContract.parse({ ...filtered, outcome }),
+      dropped,
+      problems
+    };
+  }
+  static checkLenses(lenses, primary) {
+    const first = lenses[0];
+    if (first === void 0)
+      throw new InvalidReviewError("an ensemble needs at least one lens");
+    if (!Number.isInteger(primary) || primary < 0 || primary >= lenses.length) {
+      throw new InvalidReviewError("primary lens index is out of range");
+    }
+    for (const lens of lenses) {
+      if (lens.head_sha !== first.head_sha) {
+        throw new InvalidReviewError("lenses reviewed different heads");
+      }
+      if (lens.contract_version !== first.contract_version) {
+        throw new InvalidReviewError("lenses use different contract versions");
+      }
+      if (lens.schema_revision !== first.schema_revision) {
+        throw new InvalidReviewError("lenses use different schema revisions");
+      }
+    }
+  }
+  static group(lenses) {
+    const groups = [];
+    lenses.forEach((lens, index) => {
+      for (const finding of lens.findings) {
+        const home = groups.find((members2) => {
+          const survivor = members2[0];
+          return survivor !== void 0 && members2.every((member) => member.lens !== index) && _ReviewEnsemble.sameIssue(survivor.finding, finding);
+        });
+        if (home === void 0) groups.push([{ finding, lens: index }]);
+        else home.push({ finding, lens: index });
+      }
+    });
+    return groups;
+  }
+  static sameIssue(left, right) {
+    if (left.path !== right.path) return false;
+    if ("type" in left !== "type" in right) return false;
+    if (!_ReviewEnsemble.overlaps(left, right)) return false;
+    if (left.category !== void 0 && left.category === right.category)
+      return true;
+    return _ReviewEnsemble.similarity(left.subject, right.subject) >= similarityThreshold;
+  }
+  static overlaps(left, right) {
+    if (left.line === 0 || right.line === 0) return left.line === right.line;
+    const leftStart = left.start_line ?? left.line;
+    const rightStart = right.start_line ?? right.line;
+    return leftStart <= right.line && rightStart <= left.line;
+  }
+  static similarity(left, right) {
+    const leftTokens = new Set(left.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+    const rightTokens = new Set(right.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+    const shared = [...leftTokens].filter(
+      (token) => rightTokens.has(token)
+    ).length;
+    const union2 = leftTokens.size + rightTokens.size - shared;
+    return union2 === 0 ? 0 : shared / union2;
+  }
+  static combine(members2) {
+    const survivor = members2[0]?.finding;
+    if (survivor === void 0)
+      throw new InvalidReviewError("cannot combine an empty group");
+    if (!("type" in survivor)) return survivor;
+    const actions = members2.map((member) => member.finding).filter((finding) => "type" in finding);
+    let winner = survivor.type;
+    let severity = survivor.severity;
+    for (const action of actions) {
+      if (typeRank[action.type] > typeRank[winner]) winner = action.type;
+      if (severityRank[action.severity] > severityRank[severity])
+        severity = action.severity;
+    }
+    const merged = {
+      ...survivor,
+      type: winner,
+      severity,
+      blocking: actions.some((action) => action.blocking)
+    };
+    if (winner !== "decide" || survivor.type === "decide")
+      return NewFindingSchema.parse(merged);
+    const decision = actions.find(
+      (action) => action.type === "decide"
+    );
+    return NewFindingSchema.parse({
+      ...merged,
+      details: decision?.details,
+      resolved_when: decision?.resolved_when,
+      decision_owner: decision?.decision_owner,
+      decision_options: decision?.decision_options
+    });
+  }
+  static priorFindings(lenses, primary) {
+    const lead = lenses[primary];
+    if (lead === void 0) return [];
+    return lead.prior_findings.map((entry) => {
+      if (entry.status === "still_open") return entry;
+      for (const [index, lens] of lenses.entries()) {
+        if (index === primary) continue;
+        const veto = lens.prior_findings.find(
+          (other) => other.id === entry.id && other.status === "still_open"
+        );
+        if (veto !== void 0) return veto;
+      }
+      return entry;
+    });
+  }
+  static extensions(lenses, primary) {
+    const own2 = lenses[primary]?.extensions;
+    if (own2?.["flight_rules"] === void 0) return own2;
+    const extensions = lenses.flatMap((lens) => {
+      const raw = lens.extensions?.["flight_rules"];
+      return raw === void 0 ? [] : [FlightRulesExtensionSchema.parse(raw)];
+    });
+    const lead = FlightRulesExtensionSchema.parse(own2["flight_rules"]);
+    const files = _ReviewEnsemble.unionFiles(extensions);
+    const merged = {
+      ...lead,
+      charterCoverage: {
+        ...lead.charterCoverage,
+        mandates: _ReviewEnsemble.unionMandates(extensions)
+      },
+      ...files === void 0 ? {} : { coverage: { files } }
+    };
+    return { ...own2, flight_rules: merged };
+  }
+  static unionMandates(extensions) {
+    const union2 = /* @__PURE__ */ new Map();
+    for (const mandate of extensions.flatMap(
+      (entry) => entry.charterCoverage.mandates
+    )) {
+      const current = union2.get(mandate.id);
+      if (current === void 0) {
+        union2.set(mandate.id, mandate);
+        continue;
+      }
+      const files = [.../* @__PURE__ */ new Set([...current.files, ...mandate.files])];
+      const winner = mandateStrictness[mandate.state] > mandateStrictness[current.state] ? mandate : current;
+      union2.set(mandate.id, { ...winner, files });
+    }
+    return [...union2.values()];
+  }
+  static unionFiles(extensions) {
+    const lists = extensions.flatMap(
+      (entry) => entry.coverage ? [entry.coverage.files] : []
+    );
+    if (lists.length === 0) return void 0;
+    const union2 = /* @__PURE__ */ new Map();
+    for (const file2 of lists.flat()) {
+      const current = union2.get(file2.path);
+      if (current === void 0) {
+        union2.set(file2.path, file2);
+        continue;
+      }
+      const winner = fileStrictness[file2.state] > fileStrictness[current.state] ? file2 : current;
+      const hunks = [current.hunks_reviewed, file2.hunks_reviewed].filter(
+        (count) => count !== void 0
+      );
+      union2.set(file2.path, {
+        ...winner,
+        ...hunks.length === 0 ? {} : { hunks_reviewed: Math.max(...hunks) }
+      });
+    }
+    return [...union2.values()];
+  }
+  static outcome(review, claimed) {
+    if (!review.review_complete) return "INCOMPLETE";
+    const blockers = review.findings.filter((finding) => finding.blocking);
+    if (blockers.some((finding) => "type" in finding && finding.type === "decide")) {
+      return "ESCALATE";
+    }
+    if (blockers.length > 0) return "CHANGES_NEEDED";
+    return claimed === "CHANGES_NEEDED" || claimed === "ESCALATE" ? "APPROVED" : claimed;
+  }
+};
 var LateFindingGate = class _LateFindingGate {
   classify(finding, options) {
     const parsed = NewFindingSchema.parse(finding);
@@ -28576,6 +28851,17 @@ var FlightRulesStrictMode = class {
 };
 var strictMode = new FlightRulesStrictMode();
 
+// src/config/schemas/blank-as-unset/blank-as-unset-schema.ts
+var BlankAsUnsetSchema = external_exports.string().optional().transform((value) => value === void 0 || value.trim() === "" ? void 0 : value);
+
+// src/review/result/schemas/review-lens/review-lens-schema.ts
+var ReviewLensSchema = external_exports.enum(["correctness", "design", "testing"]);
+
+// src/config/schemas/lens-list/lens-list-schema.ts
+var LensListSchema = BlankAsUnsetSchema.pipe(external_exports.string().optional()).transform(
+  (value) => (value ?? "").split(",").map((name) => name.trim()).filter((name) => name !== "")
+).pipe(external_exports.array(ReviewLensSchema).refine((lenses) => new Set(lenses).size === lenses.length, { message: "a lens may be listed only once" }));
+
 // src/config/schemas/action-inputs/action-input-schemas.ts
 var FailOnSchema = external_exports.enum(["not-approved", "incomplete", "never"]);
 var BooleanFlagSchema = external_exports.string().default("false").transform((value) => value.trim().toLowerCase() === "true");
@@ -28595,6 +28881,11 @@ var GatherInputSchema = BaseSchema.extend({
   DECISION_OWNERS: external_exports.string().default(""),
   REQUIRE_DECISION_MAPPING: BooleanFlagSchema,
   REQUIRE_FILE_COVERAGE: BooleanFlagSchema,
+  MODEL: external_exports.string().min(1).describe("The primary reviewer's model."),
+  MAX_TURNS: external_exports.coerce.number().int().positive().describe("The primary reviewer's turn budget."),
+  ENSEMBLE_LENSES: LensListSchema.describe("The lens passes that follow the primary pass, in slot order; none when blank."),
+  LENS_MODEL: BlankAsUnsetSchema.pipe(external_exports.string().min(1).optional()).describe("The model of every lens pass; the primary model when blank."),
+  LENS_MAX_TURNS: BlankAsUnsetSchema.pipe(external_exports.coerce.number().int().positive().optional()).describe("The turn budget of every lens pass; the primary turn budget when blank."),
   SKIP_LABEL: external_exports.string().default(""),
   EVENT_NAME: external_exports.string().default(""),
   EXPECTED_HEAD_SHA: external_exports.string().default(""),
@@ -28608,7 +28899,6 @@ var PostInputSchema = BaseSchema.extend({
   APPROVE: BooleanFlagSchema,
   FAIL_ON: FailOnSchema.default("not-approved"),
   LATE_FINDING_THRESHOLD: SeveritySchema.default("critical"),
-  EXECUTION_FILE: external_exports.string().default(""),
   CLAUDE_OUTCOME: external_exports.string().default(""),
   DRY_RUN: BooleanFlagSchema,
   GITHUB_STEP_SUMMARY: external_exports.string().default(""),
@@ -28618,12 +28908,24 @@ var PostInputSchema = BaseSchema.extend({
   MODEL: external_exports.string().default("")
 });
 
+// src/action-steps/schemas/pass-plan/pass-plan-schema.ts
+var PlannedPassSchema = external_exports.object({
+  id: external_exports.string().min(1).describe("`primary`, or `lens-<slot>` for the lens in that slot; it also names the pass's transcript file."),
+  role: external_exports.enum(["primary", "lens"]),
+  lens: ReviewLensSchema.optional().describe("The lens a lens pass reviews through; absent for the primary pass."),
+  promptFile: external_exports.string().min(1).describe("The pass's rendered prompt."),
+  model: external_exports.string().min(1).describe("The model the pass runs with."),
+  maxTurns: external_exports.number().int().positive()
+});
+var PassPlanSchema = external_exports.array(PlannedPassSchema).min(1);
+
 export {
   ZodError,
   external_exports,
   SeveritySchema,
   FindingRecordSchema,
   ReviewStateSchema,
+  InvalidReviewError,
   reviewContract,
   EvidenceReviewPlanner,
   JsonReviewCodec,
@@ -28631,11 +28933,17 @@ export {
   GitHubReviewVerifier,
   UnifiedDiffChanges,
   FlightRulesExtensionSchema,
+  ReviewEnsemble,
   LateFindingGate,
   FollowUpBundleSchema,
   FollowUpBundles,
+  ReviewLensSchema,
+  PlannedPassSchema,
+  PassPlanSchema,
   decisionAuthority,
   strictMode,
+  BlankAsUnsetSchema,
+  LensListSchema,
   BooleanFlagSchema,
   GatherInputSchema,
   PostInputSchema

@@ -7,7 +7,7 @@ import { DirectoryCaseStore } from "#src/eval/services/case-store/case-store.js"
 import { UnknownCaseError } from "#src/eval/services/case-store/case-store-errors.js";
 import type { EvalCommand } from "#src/eval/services/eval-command/eval-command.js";
 import { ShardMatrixWireSchema } from "#src/eval/sharding/schemas/shard-matrix/shard-matrix-schema.js";
-import { DuplicateCaseIdsError, UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
+import { DuplicateCaseIdsError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
 import { shardPlanner } from "#src/eval/sharding/services/shard-planner/shard-planner.js";
 import { NoCasesToPlanError } from "#src/eval/sharding/services/shard-planner/shard-planner-errors.js";
 
@@ -19,7 +19,7 @@ export type DirectoryPlanEvalCommandProps = z.input<typeof DirectoryPlanEvalComm
 /**
  * Lists the cases in the cases folder, or the ones `EVAL_CASE_IDS` names (each must exist), applies the case limit and plans the shards. The step outputs `matrix` (the
  * shard list as JSON), `shard-count` and `max-parallel` are appended to the file named by `GITHUB_OUTPUT`, or printed
- * when there is none. An input the schema rejects, a case id that is not a slug, or more than one review pass, fails the plan before any shard starts.
+ * when there is none. A shard's job reviews at most `EVAL_SHARD_MAX_RUNS` sessions, so with lens passes it reviews that many divided by the passes each case gets, and never fewer than one case. An input the schema rejects, including `EVAL_PASSES` and `EVAL_ENSEMBLE_LENSES` that disagree, or a case id that is not a slug, fails the plan before any shard starts.
  */
 export class DirectoryPlanEvalCommand implements EvalCommand {
   private readonly props: z.output<typeof DirectoryPlanEvalCommandPropsSchema>;
@@ -30,8 +30,6 @@ export class DirectoryPlanEvalCommand implements EvalCommand {
 
   async run(): Promise<number> {
     const input = this.props.environment.evalInput();
-    if (input.EVAL_PASSES > 1) throw new UnsupportedPassesError({ passes: input.EVAL_PASSES });
-
     const directory = resolve(input.EVAL_CASES_DIR);
     const available = existsSync(directory) ? new DirectoryCaseStore({ directory }).ids() : [];
     const selected = input.EVAL_CASE_IDS ?? available;
@@ -47,7 +45,7 @@ export class DirectoryPlanEvalCommand implements EvalCommand {
     const plan = shardPlanner.plan({
       caseIds,
       repeats: input.EVAL_REPEATS,
-      shardMaxRuns: input.EVAL_SHARD_MAX_RUNS,
+      shardMaxRuns: Math.max(1, Math.floor(input.EVAL_SHARD_MAX_RUNS / input.EVAL_PASSES)),
       maxParallel: input.EVAL_MAX_PARALLEL,
       costCapUsd: input.EVAL_COST_CAP_USD,
     });

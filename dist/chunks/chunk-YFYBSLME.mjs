@@ -2,10 +2,11 @@ import { createRequire as __cr } from 'node:module'; const require = __cr(import
 import {
   FindingRecordSchema,
   GatherInputSchema,
+  PlannedPassSchema,
   PostInputSchema,
   ReviewStateSchema,
   external_exports
-} from "./chunk-3UVWNG6J.mjs";
+} from "./chunk-YDFGX45U.mjs";
 
 // src/config/services/action-environment/action-environment.ts
 var ProcessActionEnvironment = class {
@@ -36,6 +37,7 @@ var GatherStateSchema = external_exports.object({
   charters: external_exports.array(external_exports.string()),
   tierA: external_exports.array(external_exports.string()),
   requireFileCoverage: external_exports.boolean().describe("Whether the reviewer was asked for file coverage, so post enforces exactly what gather asked for."),
+  passes: external_exports.array(PlannedPassSchema).describe("The review passes gather planned, primary first; empty when no reviewer runs."),
   changedPaths: external_exports.array(external_exports.string()).describe("The files the PR leaves at its head: removed files left out, a renamed file under its new path."),
   policy: external_exports.object({
     owners: external_exports.record(external_exports.string(), external_exports.array(external_exports.string())).describe("Exact `decision_owner` role to logins; `*` applies to every role without its own entry."),
@@ -368,6 +370,7 @@ var FOLLOW_UP_MARKER = "<!-- flight-rules-review:potential-follow-up-issue -->";
 var SUMMARY_MARKER = "<!-- flight-rules-review:summary -->";
 
 export {
+  FOLLOW_UP_MARKER,
   JsonGatherStateFile,
   GitHubStepOutput,
   checksVerdict,
@@ -375,7 +378,6 @@ export {
   GitHubError,
   FetchGitHubClient,
   GitHubPullSnapshotSource,
-  FOLLOW_UP_MARKER,
   SUMMARY_MARKER,
   ProcessActionEnvironment
 };

@@ -67,6 +67,18 @@ inputs:
     description: 'Ask the reviewer to account for every changed file in `coverage.files`, and end the pass INCOMPLETE when a changed file is missing or listed twice. The summary then shows a file-coverage table.'
     required: false
     default: 'false'
+  ensemble-lenses:
+    description: 'Run an extra review pass after the primary one for each lens named here, in order, and merge them with it. A comma list drawn from `correctness`, `design` and `testing`; blank runs the primary pass alone. Each lens pass adds a full review session, so raise the job timeout.'
+    required: false
+    default: ''
+  lens-model:
+    description: Claude model for every lens pass. Blank uses `model`.
+    required: false
+    default: ''
+  lens-max-turns:
+    description: Turn budget for every lens pass. Blank uses `max-turns`.
+    required: false
+    default: ''
   skip-label:
     description: PRs with this label are not reviewed.
     required: false
@@ -147,6 +159,11 @@ runs:
         DECISION_OWNERS: ${{ inputs.decision-owners }}
         REQUIRE_DECISION_MAPPING: ${{ inputs.require-decision-mapping }}
         REQUIRE_FILE_COVERAGE: ${{ inputs.require-file-coverage }}
+        MODEL: ${{ inputs.model }}
+        MAX_TURNS: ${{ inputs.max-turns }}
+        ENSEMBLE_LENSES: ${{ inputs.ensemble-lenses }}
+        LENS_MODEL: ${{ inputs.lens-model }}
+        LENS_MAX_TURNS: ${{ inputs.lens-max-turns }}
         SKIP_LABEL: ${{ inputs.skip-label }}
         MAX_CHANGED_LINES: ${{ inputs.max-changed-lines }}
         WORKSPACE: ${{ github.workspace }}
@@ -172,6 +189,92 @@ runs:
           --allowed-tools "Read,Glob,Grep"
           --disallowed-tools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"
 
+    - name: Keep the primary transcript
+      if: always() && steps.claude.outputs.execution_file != ''
+      shell: bash
+      env:
+        SRC: ${{ steps.claude.outputs.execution_file }}
+        DEST: ${{ runner.temp }}/flight-rules-review/transcripts/primary.json
+      run: mkdir -p "$(dirname "$DEST")" && mv "$SRC" "$DEST"
+
+    - name: Review with Claude (lens 1)
+      id: claude_lens_1
+      if: steps.claude.outcome == 'success' && steps.gather.outputs.lens_1_prompt != ''
+      continue-on-error: true
+      uses: anthropics/claude-code-action@4fa93a88de49bbef68b10eb15aabedf28ca0e1ed # v1.0.271
+      with:
+        claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
+        github_token: ${{ steps.app_token.outputs.token }}
+        prompt: ${{ steps.gather.outputs.lens_1_prompt }}
+        display_report: 'false'
+        claude_args: >-
+          --model ${{ steps.gather.outputs.lens_model }}
+          --max-turns ${{ steps.gather.outputs.lens_max_turns }}
+          --add-dir ${{ steps.gather.outputs.context_dir }}
+          --json-schema '${{ steps.gather.outputs.schema }}'
+          --allowed-tools "Read,Glob,Grep"
+          --disallowed-tools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"
+
+    - name: Keep the lens 1 transcript
+      if: always() && steps.claude_lens_1.outputs.execution_file != ''
+      shell: bash
+      env:
+        SRC: ${{ steps.claude_lens_1.outputs.execution_file }}
+        DEST: ${{ runner.temp }}/flight-rules-review/transcripts/lens-1.json
+      run: mkdir -p "$(dirname "$DEST")" && mv "$SRC" "$DEST"
+
+    - name: Review with Claude (lens 2)
+      id: claude_lens_2
+      if: steps.claude.outcome == 'success' && steps.gather.outputs.lens_2_prompt != ''
+      continue-on-error: true
+      uses: anthropics/claude-code-action@4fa93a88de49bbef68b10eb15aabedf28ca0e1ed # v1.0.271
+      with:
+        claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
+        github_token: ${{ steps.app_token.outputs.token }}
+        prompt: ${{ steps.gather.outputs.lens_2_prompt }}
+        display_report: 'false'
+        claude_args: >-
+          --model ${{ steps.gather.outputs.lens_model }}
+          --max-turns ${{ steps.gather.outputs.lens_max_turns }}
+          --add-dir ${{ steps.gather.outputs.context_dir }}
+          --json-schema '${{ steps.gather.outputs.schema }}'
+          --allowed-tools "Read,Glob,Grep"
+          --disallowed-tools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"
+
+    - name: Keep the lens 2 transcript
+      if: always() && steps.claude_lens_2.outputs.execution_file != ''
+      shell: bash
+      env:
+        SRC: ${{ steps.claude_lens_2.outputs.execution_file }}
+        DEST: ${{ runner.temp }}/flight-rules-review/transcripts/lens-2.json
+      run: mkdir -p "$(dirname "$DEST")" && mv "$SRC" "$DEST"
+
+    - name: Review with Claude (lens 3)
+      id: claude_lens_3
+      if: steps.claude.outcome == 'success' && steps.gather.outputs.lens_3_prompt != ''
+      continue-on-error: true
+      uses: anthropics/claude-code-action@4fa93a88de49bbef68b10eb15aabedf28ca0e1ed # v1.0.271
+      with:
+        claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
+        github_token: ${{ steps.app_token.outputs.token }}
+        prompt: ${{ steps.gather.outputs.lens_3_prompt }}
+        display_report: 'false'
+        claude_args: >-
+          --model ${{ steps.gather.outputs.lens_model }}
+          --max-turns ${{ steps.gather.outputs.lens_max_turns }}
+          --add-dir ${{ steps.gather.outputs.context_dir }}
+          --json-schema '${{ steps.gather.outputs.schema }}'
+          --allowed-tools "Read,Glob,Grep"
+          --disallowed-tools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"
+
+    - name: Keep the lens 3 transcript
+      if: always() && steps.claude_lens_3.outputs.execution_file != ''
+      shell: bash
+      env:
+        SRC: ${{ steps.claude_lens_3.outputs.execution_file }}
+        DEST: ${{ runner.temp }}/flight-rules-review/transcripts/lens-3.json
+      run: mkdir -p "$(dirname "$DEST")" && mv "$SRC" "$DEST"
+
     - name: Publish the review
       id: post
       if: always() && steps.gather.outcome == 'success' && steps.gather.outputs.skip == 'false'
@@ -186,7 +289,6 @@ runs:
         LATE_FINDING_THRESHOLD: ${{ inputs.late-finding-threshold }}
         DRY_RUN: ${{ inputs.dry-run }}
         MODEL: ${{ inputs.model }}
-        EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
         KIT_HOME: ${{ github.action_path }}/dist
         OUT_DIR: ${{ runner.temp }}/flight-rules-review
       run: node "$GITHUB_ACTION_PATH/dist/post.mjs"

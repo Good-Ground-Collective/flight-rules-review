@@ -14,8 +14,8 @@ describe("ClaudeCliSession", () => {
   const sessionFor = (claudeBin: string, timeoutMs = 20_000) => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "claude-session-")));
     roots.push(root);
-    const session = new ClaudeCliSession({ claudeBin, model: "claude-test", maxTurns: 7, timeoutMs, outDir: join(root, "out") });
-    const request = { caseId: "case-a", run: 2, workspace: root, contextDir: join(root, "context"), prompt: "Review it.", schema: { type: "object" } };
+    const session = new ClaudeCliSession({ claudeBin, timeoutMs, outDir: join(root, "out") });
+    const request = { caseId: "case-a", run: 2, passId: "primary", model: "claude-test", maxTurns: 7, workspace: root, contextDir: join(root, "context"), prompt: "Review it.", schema: { type: "object" } };
     return { session, request, root };
   };
 
@@ -45,14 +45,26 @@ describe("ClaudeCliSession", () => {
     expect(fake.workingDirectory(claudeBin)).toBe(root);
   });
 
-  it("writes the stream as a JSON array to <out>/<case>/<run>/execution.json", async () => {
+  it("writes the stream as a JSON array to <out>/<case>/<run>/<pass>.json", async () => {
     const claudeBin = fake.install({ stdout: `${stream.map((message) => JSON.stringify(message)).join("\n")}\n{"type":"assis` });
     const { session, request, root } = sessionFor(claudeBin);
 
     const run = await session.run(request);
 
-    expect(run).toEqual({ executionFile: join(root, "out", "case-a", "2", "execution.json"), timedOut: false });
+    expect(run).toEqual({ executionFile: join(root, "out", "case-a", "2", "primary.json"), timedOut: false });
     expect(JSON.parse(readFileSync(run.executionFile, "utf8"))).toEqual(stream);
+  });
+
+  it("runs a lens pass with its own model and turns and keeps its transcript beside the primary's", async () => {
+    const claudeBin = fake.install({ stdout: stream.map((message) => JSON.stringify(message)).join("\n") });
+    const { session, request, root } = sessionFor(claudeBin);
+
+    const run = await session.run({ ...request, passId: "lens-1", model: "claude-lens", maxTurns: 40 });
+
+    const args = fake.args(claudeBin);
+    expect(args[args.indexOf("--model") + 1]).toBe("claude-lens");
+    expect(args[args.indexOf("--max-turns") + 1]).toBe("40");
+    expect(run.executionFile).toBe(join(root, "out", "case-a", "2", "lens-1.json"));
   });
 
   it("reports a session the wall-clock limit interrupted and keeps its partial transcript", async () => {

@@ -40,6 +40,16 @@ describe("MarkdownSummaryRenderer", () => {
     expect(renderer.render(merged(required))).toContain("| File coverage required | yes |");
   });
 
+  it("lists the lens passes, or none for a single pass", () => {
+    const lensed = [fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })], { meta: { ensembleLenses: ["correctness", "design"] } })];
+
+    expect(renderer.render(merged(twoRepeats))).toContain("| Lens passes | none |");
+    expect(renderer.render(merged(lensed))).toContain("| Lens passes | correctness, design |");
+    expect(renderer.render(merged(twoRepeats))).toContain("| Lens model | not used |");
+    const withSettings = [fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })], { meta: { ensembleLenses: ["design"], lensModel: "m1", lensMaxTurns: 40 } })];
+    expect(renderer.render(merged(withSettings))).toContain("| Lens max turns | 40 |");
+  });
+
   it("states that a single repeat has no spread", () => {
     expect(renderer.render(merged([twoRepeats[0] as (typeof twoRepeats)[number]]))).toContain("1.00 (1 repeat, no spread)");
   });

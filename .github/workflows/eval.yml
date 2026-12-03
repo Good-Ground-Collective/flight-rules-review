@@ -19,10 +19,25 @@ on:
         required: false
         default: '0'
       passes:
-        description: "Review passes per case. Only 1 is supported until the action has lens passes."
+        description: "Reviews per case in all: the primary pass, then the first passes-1 lenses in the order correctness, design, testing. Blank takes the count from ensemble-lenses (1 when that is blank too); when both are set they must agree."
         type: string
         required: false
-        default: '1'
+        default: ''
+      ensemble-lenses:
+        description: "Lens passes that follow the primary pass, as the action's ensemble-lenses input names them: a comma list drawn from correctness, design and testing. Blank runs the primary pass alone."
+        type: string
+        required: false
+        default: ''
+      lens-model:
+        description: "Model of every lens pass. Blank uses the reviewer model."
+        type: string
+        required: false
+        default: ''
+      lens-max-turns:
+        description: "Turn budget of every lens pass. Blank uses the reviewer turn budget."
+        type: string
+        required: false
+        default: ''
       reviewer:
         description: "Who reviews each case: claude, oracle or empty."
         type: string
@@ -81,10 +96,25 @@ on:
         required: false
         default: '0'
       passes:
-        description: "Review passes per case. Only 1 is supported until the action has lens passes."
+        description: "Reviews per case in all: the primary pass, then the first passes-1 lenses in the order correctness, design, testing. Blank takes the count from ensemble-lenses (1 when that is blank too); when both are set they must agree."
         type: string
         required: false
-        default: '1'
+        default: ''
+      ensemble-lenses:
+        description: "Lens passes that follow the primary pass, as the action's ensemble-lenses input names them: a comma list drawn from correctness, design and testing. Blank runs the primary pass alone."
+        type: string
+        required: false
+        default: ''
+      lens-model:
+        description: "Model of every lens pass. Blank uses the reviewer model."
+        type: string
+        required: false
+        default: ''
+      lens-max-turns:
+        description: "Turn budget of every lens pass. Blank uses the reviewer turn budget."
+        type: string
+        required: false
+        default: ''
       reviewer:
         description: "Who reviews each case: claude, oracle or empty."
         type: string
@@ -164,7 +194,8 @@ jobs:
           EVAL_REPEATS: ${{ inputs.repeats || '1' }}
           EVAL_CASE_IDS: ${{ inputs.case-ids || '' }}
           EVAL_CASE_LIMIT: ${{ inputs.case-limit || '0' }}
-          EVAL_PASSES: ${{ inputs.passes || '1' }}
+          EVAL_PASSES: ${{ inputs.passes || '' }}
+          EVAL_ENSEMBLE_LENSES: ${{ inputs.ensemble-lenses || '' }}
           EVAL_COST_CAP_USD: ${{ inputs.max-cost-usd || '' }}
           EVAL_MAX_PARALLEL: ${{ inputs.max-parallel || '1' }}
 
@@ -208,6 +239,10 @@ jobs:
           EVAL_JUDGE_MODEL: ${{ inputs.judge-model || '' }}
           EVAL_DATASET: ${{ inputs.dataset || '' }}
           EVAL_REQUIRE_FILE_COVERAGE: ${{ inputs.require-file-coverage || 'false' }}
+          EVAL_PASSES: ${{ inputs.passes || '' }}
+          EVAL_ENSEMBLE_LENSES: ${{ inputs.ensemble-lenses || '' }}
+          EVAL_LENS_MODEL: ${{ inputs.lens-model || '' }}
+          EVAL_LENS_MAX_TURNS: ${{ inputs.lens-max-turns || '' }}
           EVAL_REPEAT_INDEX: ${{ matrix.repeat }}
           EVAL_CASE_IDS: ${{ matrix.case_ids }}
           EVAL_COST_CAP_USD: ${{ matrix.cost_cap_usd }}
