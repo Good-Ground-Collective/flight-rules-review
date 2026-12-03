@@ -1,0 +1,14 @@
+{
+  "description": "Cases the prompt-change check reviews: one per planted bug class of planted-bugs-v1, so a prompt change that loses a class shows. Each case is reviewed once.",
+  "dataset": "planted-bugs",
+  "case_ids": [
+    "dash-briefing-budget-reached-off-by-one",
+    "dash-push-unsubscribe-owner-scope",
+    "dash-briefing-model-set-not-null-migration",
+    "dash-outbox-prune-failures-dropped",
+    "dash-projects-token-read-scope-unchecked",
+    "flight-rules-stage-deleted-paths-missing-test",
+    "flight-rules-ensemble-blocking-lost-in-merge",
+    "flight-rules-preflight-git-push-capability-unchecked"
+  ]
+}

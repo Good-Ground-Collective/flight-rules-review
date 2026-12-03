@@ -1,0 +1,41 @@
+name: flight-rules prompt eval
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'prompts/**'
+      - '!prompts/judge.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flight-rules-prompt-eval-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  subset:
+    if: >-
+      !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      case-ids: ${{ steps.subset.outputs.case-ids }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: subset
+        run: echo "case-ids=$(jq -r '.case_ids | join(",")' eval/subsets/prompt-check.json)" >> "$GITHUB_OUTPUT"
+
+  eval:
+    needs: subset
+    uses: ./.github/workflows/eval.yml
+    with:
+      case-ids: ${{ needs.subset.outputs.case-ids }}
+      baseline: eval/results/baseline-planted-bugs-v1.json
+      repeats: '1'
+    secrets: inherit

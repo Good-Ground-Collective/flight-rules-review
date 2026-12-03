@@ -1,0 +1,37 @@
+import { z } from "zod";
+
+const JudgeMismatchErrorPropsSchema = z.object({ baselineJudge: z.string(), runJudge: z.string() });
+export type JudgeMismatchErrorProps = z.input<typeof JudgeMismatchErrorPropsSchema>;
+
+/** The baseline and the run were scored by different judges, so their recall is not comparable. */
+export class JudgeMismatchError extends Error {
+  constructor(props: JudgeMismatchErrorProps) {
+    const { baselineJudge, runJudge } = JudgeMismatchErrorPropsSchema.parse(props);
+    super(`the baseline was judged by ${baselineJudge} but this run by ${runJudge}; recall is comparable only under one judge, so no comparison is reported`);
+    this.name = "JudgeMismatchError";
+  }
+}
+
+const BaselineDatasetMissingErrorPropsSchema = z.object({ dataset: z.string(), known: z.array(z.string()) });
+export type BaselineDatasetMissingErrorProps = z.input<typeof BaselineDatasetMissingErrorPropsSchema>;
+
+/** The run reviewed a dataset the baseline holds no results for. */
+export class BaselineDatasetMissingError extends Error {
+  constructor(props: BaselineDatasetMissingErrorProps) {
+    const { dataset, known } = BaselineDatasetMissingErrorPropsSchema.parse(props);
+    super(`the baseline has no results for the dataset ${dataset} (it has ${known.length === 0 ? "none" : known.join(", ")}), so no comparison is reported`);
+    this.name = "BaselineDatasetMissingError";
+  }
+}
+
+const NoComparableCasesErrorPropsSchema = z.object({ dataset: z.string() });
+export type NoComparableCasesErrorProps = z.input<typeof NoComparableCasesErrorPropsSchema>;
+
+/** No case of the run is scored in both the run and the baseline. */
+export class NoComparableCasesError extends Error {
+  constructor(props: NoComparableCasesErrorProps) {
+    const { dataset } = NoComparableCasesErrorPropsSchema.parse(props);
+    super(`no case of ${dataset} has a recall in both this run and the baseline, so no comparison is reported`);
+    this.name = "NoComparableCasesError";
+  }
+}

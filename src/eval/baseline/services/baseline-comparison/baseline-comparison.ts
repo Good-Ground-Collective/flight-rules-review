@@ -1,0 +1,71 @@
+import type { Baseline } from "#src/eval/baseline/models/baseline/baseline.js";
+import type { BaselineComparison, CaseComparison, DatasetComparison, SkippedCase } from "#src/eval/baseline/models/baseline-comparison/baseline-comparison.js";
+import {
+  BaselineDatasetMissingError,
+  JudgeMismatchError,
+  NoComparableCasesError,
+} from "#src/eval/baseline/services/baseline-comparison/baseline-comparison-errors.js";
+import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
+
+/** Sets a run's recall beside a recorded baseline's, on the cases both scored. */
+export interface BaselineComparer {
+  /**
+   * Compares per dataset, never blended, on the case ids the run selected: each case's mean recall in the run against
+   * its mean in the baseline. Throws `JudgeMismatchError` when the judge model or judge prompt hash differs,
+   * `BaselineDatasetMissingError` when the baseline lacks a dataset the run reviewed, and `NoComparableCasesError` when no
+   * case is scored in both. Nothing is returned in those cases, so a number is never reported across judges.
+   */
+  compare(props: { report: EvalReport; baseline: Baseline }): BaselineComparison;
+}
+
+export class RecordedBaselineComparer implements BaselineComparer {
+  compare({ report, baseline }: { report: EvalReport; baseline: Baseline }): BaselineComparison {
+    const { judgeModel, judgePromptSha256 } = report.meta;
+    if (judgeModel !== baseline.judgeModel || judgePromptSha256 !== baseline.judgePromptSha256) {
+      throw new JudgeMismatchError({
+        baselineJudge: `${baseline.judgeModel} (prompt sha256 ${baseline.judgePromptSha256})`,
+        runJudge: `${judgeModel} (prompt sha256 ${judgePromptSha256})`,
+      });
+    }
+
+    const datasets = [...new Set(report.cases.map((entry) => entry.dataset))].sort();
+    return { judgeModel, judgePromptSha256, datasets: datasets.map((dataset) => this.forDataset(dataset, report, baseline)) };
+  }
+
+  private forDataset(dataset: string, report: EvalReport, baseline: Baseline): DatasetComparison {
+    const recorded = baseline.datasets[dataset];
+    if (recorded === undefined) throw new BaselineDatasetMissingError({ dataset, known: Object.keys(baseline.datasets).sort() });
+
+    const runRecalls = new Map((report.aggregate[dataset]?.cases ?? []).flatMap((entry) => (entry.recall === undefined ? [] : [[entry.case_id, entry.recall.mean] as const])));
+    const caseIds = [...new Set(report.cases.filter((entry) => entry.dataset === dataset).map((entry) => entry.caseId))].sort();
+    const cases: CaseComparison[] = [];
+    const skipped: SkippedCase[] = [];
+    for (const caseId of caseIds) {
+      const runRecall = runRecalls.get(caseId);
+      const baselineRecall = recorded.caseRecalls[caseId];
+      if (runRecall === undefined) skipped.push({ caseId, reason: "no valid scored run" });
+      else if (baselineRecall === undefined) skipped.push({ caseId, reason: "not in the baseline" });
+      else cases.push({ caseId, baselineRecall, runRecall, delta: runRecall - baselineRecall });
+    }
+    if (cases.length === 0) throw new NoComparableCasesError({ dataset });
+
+    const baselineRecall = this.mean(cases.map((entry) => entry.baselineRecall));
+    const runRecall = this.mean(cases.map((entry) => entry.runRecall));
+    return {
+      dataset,
+      cases,
+      skipped,
+      baselineRecall,
+      runRecall,
+      delta: runRecall - baselineRecall,
+      ...(recorded.recallSd === undefined ? {} : { baselineSd: recorded.recallSd }),
+      ...(recorded.repeats === undefined ? {} : { baselineRepeats: recorded.repeats }),
+    };
+  }
+
+  private mean(values: readonly number[]): number {
+    return values.reduce((sum, value) => sum + value, 0) / values.length;
+  }
+}
+
+export const baselineComparer: BaselineComparer = new RecordedBaselineComparer();

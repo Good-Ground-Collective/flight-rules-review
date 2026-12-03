@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 import { EvalInputSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
+import { UnknownCaseError } from "#src/eval/services/case-store/case-store-errors.js";
 import { DirectoryPlanEvalCommand } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command.js";
 import { UnsupportedPassesError } from "#src/eval/sharding/services/plan-eval-command/plan-eval-command-errors.js";
 import { NoCasesToPlanError } from "#src/eval/sharding/services/shard-planner/shard-planner-errors.js";
@@ -65,6 +66,20 @@ describe("DirectoryPlanEvalCommand", () => {
     rmSync(join(root, "output.txt"));
     await command({ EVAL_CASE_LIMIT: "0" }).run();
     expect(JSON.parse(outputs().matrix ?? "").include[0].case_ids).toBe("case-a,case-b,case-c");
+  });
+
+  it("plans only the cases EVAL_CASE_IDS names, in that order", async () => {
+    addCases("case-a", "case-b", "case-c");
+
+    await command({ EVAL_CASE_IDS: "case-c,case-a" }).run();
+
+    expect(JSON.parse(outputs().matrix ?? "").include[0].case_ids).toBe("case-c,case-a");
+  });
+
+  it("fails with UnknownCaseError when EVAL_CASE_IDS names a case that does not exist", async () => {
+    addCases("case-a");
+
+    await expect(command({ EVAL_CASE_IDS: "case-a,case-z" }).run()).rejects.toThrow(new UnknownCaseError({ caseId: "case-z", directory: join(root, "cases") }));
   });
 
   it("prints the outputs when there is no GitHub output file", async () => {

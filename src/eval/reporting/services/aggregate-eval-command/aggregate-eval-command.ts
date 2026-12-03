@@ -2,6 +2,14 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { basename, join, resolve } from "node:path";
 import { z } from "zod";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
+import { baselineComparer } from "#src/eval/baseline/services/baseline-comparison/baseline-comparison.js";
+import {
+  BaselineDatasetMissingError,
+  JudgeMismatchError,
+  NoComparableCasesError,
+} from "#src/eval/baseline/services/baseline-comparison/baseline-comparison-errors.js";
+import { baselineSource } from "#src/eval/baseline/services/baseline-source/baseline-source.js";
+import { comparisonRenderer } from "#src/eval/baseline/services/comparison-renderer/comparison-renderer.js";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
 import type { MergedRun } from "#src/eval/reporting/models/merged-run/merged-run.js";
 import { EvalReportJsonSchema } from "#src/eval/reporting/schemas/eval-report-file/eval-report-file-schema.js";
@@ -18,7 +26,8 @@ export type DirectoryAggregateEvalCommandProps = z.input<typeof DirectoryAggrega
 
 /**
  * Merges the `eval-report.json` of every shard found under the shards folder, then writes `metrics.json` and
- * `summary.md` to the output folder and appends the summary to the step summary when there is one. A shard report the
+ * `summary.md` to the output folder and appends the summary to the step summary when there is one. With
+ * `EVAL_BASELINE_PATH`, the summary also sets the run's recall beside the baseline's on the same case ids. A shard report the
  * folder lacks, compared with the expected shard count, is reported as missing and never ignored.
  */
 export class DirectoryAggregateEvalCommand implements EvalCommand {
@@ -37,7 +46,8 @@ export class DirectoryAggregateEvalCommand implements EvalCommand {
     const reports = this.shardReports(shardsDir);
     const missingShards = Math.max(0, (input.EVAL_EXPECTED_SHARDS ?? reports.length) - reports.length);
     const merged: MergedRun = { report: shardReportMerger.merge({ reports, missingShards }), receivedShards: reports.length, missingShards };
-    const summary = summaryRenderer.render(merged);
+    const comparison = input.EVAL_BASELINE_PATH === undefined ? "" : this.compare(merged, resolve(input.EVAL_BASELINE_PATH));
+    const summary = `${summaryRenderer.render(merged)}${comparison}`;
 
     mkdirSync(outDir, { recursive: true });
     writeFileSync(join(outDir, "metrics.json"), `${JSON.stringify(MetricsWireSchema.parse(merged), null, 2)}\n`);
@@ -45,6 +55,25 @@ export class DirectoryAggregateEvalCommand implements EvalCommand {
     if (input.GITHUB_STEP_SUMMARY !== undefined) appendFileSync(input.GITHUB_STEP_SUMMARY, `${summary}\n`);
 
     return this.report(merged, outDir);
+  }
+
+  /**
+   * The step-summary section comparing the run with the baseline, with its annotation printed. A refusal (another judge,
+   * a dataset or cases the baseline lacks) becomes a section and a warning without figures and never fails the job; a
+   * baseline file that is missing or not a metrics file is a misconfiguration and throws.
+   */
+  private compare(merged: MergedRun, baselinePath: string): string {
+    const baseline = baselineSource.load(baselinePath);
+    try {
+      const comparison = baselineComparer.compare({ report: merged.report, baseline });
+      process.stdout.write(`${comparisonRenderer.notice(comparison)}\n`);
+      return `\n${comparisonRenderer.summary(comparison)}`;
+    } catch (error) {
+      if (!(error instanceof JudgeMismatchError || error instanceof BaselineDatasetMissingError || error instanceof NoComparableCasesError)) throw error;
+
+      process.stdout.write(`${comparisonRenderer.refusalNotice(error.message)}\n`);
+      return `\n${comparisonRenderer.refusalSummary(error.message)}`;
+    }
   }
 
   private shardReports(shardsDir: string): EvalReport[] {
