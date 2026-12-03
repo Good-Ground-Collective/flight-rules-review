@@ -1,0 +1,36 @@
+{
+  "eval": {
+    "id": "dash-waiting-heartbeat-keeps-stopped-item",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "d377a48f8fb5ef2eb449860bf2b5ab24221c5a72",
+    "head_sha": "50801aba062f16d29fab5967ebc98582e4f6fbea",
+    "dataset": "planted-bugs-hard-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "waiting-heartbeat-leaves-stopped-item",
+        "path": "apps/mission-control/src/agents/services/needs-you-triage/heartbeat-resumed-rule.ts",
+        "line": 10,
+        "category": "correctness",
+        "severity": "major",
+        "description": "HeartbeatResumedRule now returns no decision when the heartbeat's status is waiting, so a heartbeat from a waiting session no longer resolves its stopped_responding item. The watchdog change in agent-session-watchdog.ts and agent-session-repository.ts now marks waiting sessions lost and opens that item through needs-you-triage.ts, and the PR says the existing heartbeat-resumed rule clears it when the session reports again. A waiting session that resumes reporting still waiting keeps a stale stopped item on the owner's list. The rule must resolve the stopped item for every status."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "7ac564777ade06c4189df34941f9ea20860689cb",
+    "pull_number": 363,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "cross-file",
+      "incorrect-status-guard"
+    ]
+  },
+  "pull": {
+    "title": "feat(mission-control): mark silent waiting sessions stale and lost",
+    "body": "## What Was Changed\n\n- The watchdog marks a silent `waiting` session stale after 30 minutes and lost after 2 hours. `working` keeps its 10- and 30-minute thresholds. `question`, `blocked` and `complete` are still never marked.\n- `markSilent` takes separate `working` and `waiting` cutoffs and picks them by row status in SQL. A waiting parent whose subagent is still reporting stays live, as a working parent already did.\n- The status tooltip, the Agents page note, the API contract description and `packages/hooks/README.md` all describe the `waiting` thresholds. The tooltip reads \"Waiting, but silent for over 30 minutes\" or \"2 hours\".\n\n## Why Was It Changed\n\nA launcher can get stuck in `waiting` forever. If its child's laptop sleeps, nothing ever marks it stale or lost, because the watchdog only checks `working` sessions. `packages/hooks/README.md` claimed that \"a stale `waiting` is left to the watchdog\", but the watchdog never looked at `waiting`. With this change, a dead waiting session shows up on the Agents page instead of looking healthy indefinitely.\n\nDecisions worth checking in review:\n\n- **Thresholds are 30 minutes and 2 hours, the defaults from the epic #87 audit.** The hooks send no keepalive while a session is `waiting`, so its own row hears nothing until the main agent resumes. The hooks code gives no evidence that normal waits routinely run longer than these windows. A waiting parent with a background subagent that is still reporting stays live, because the existing subagent rule now protects waiting parents too.\n- **A lost `waiting` session raises the same single \"stopped responding\" Needs you item as a lost `working` session.** At 2 hours, a waiting session with no subagent activity is almost always dead. Each session opens at most one item. The existing heartbeat-resumed rule resolves it when the session reports again. A legitimately long wait therefore costs one item that clears itself, not a stream of them.\n- **The tooltip and the Agents page note changed with the thresholds.** The old \"Working, but silent for over 10 minutes\" wording would be wrong on a waiting row.\n\nCloses #351\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nThe Agents page note after the change, at desktop width and at 390 px, in light and dark:\n\n![Agents page note, desktop, light](https://github.com/user-attachments/assets/8db8a635-4640-4dc7-b01c-8cf7f5ae25f8)\n![Agents page note, desktop, dark](https://github.com/user-attachments/assets/bf29a6ee-0ea9-49a5-a00e-89ed6ff8c660)\n![Agents page note, 390 px, light](https://github.com/user-attachments/assets/af493bc1-570d-4f2e-985f-7b5e2293d8f3)\n![Agents page note, 390 px, dark](https://github.com/user-attachments/assets/7f8ad076-4c6b-474c-9c2e-289e8a60a4eb)\n\nThe status tooltip is a `title` attribute, so it has no screenshot. Unit tests in `agent-wording.test.ts` cover all four strings: \"Working, but silent for over 10 minutes\", \"Working, but silent for over 30 minutes\", \"Waiting, but silent for over 30 minutes\" and \"Waiting, but silent for over 2 hours\".\n\nHow each acceptance criterion was verified (all pass):\n\n- **Waiting goes stale at 30 minutes and lost at 2 hours, and the next heartbeat clears it.** Unit tests mark a waiting row stale at 30 minutes and lost at 120, but not at 29 or 119. A heartbeat returns the row to live. A DBOS (durable workflow) integration test against Postgres marks a waiting session stale at 30 and lost at 120. All 171 mission-control agents tests pass.\n- **`question`, `blocked` and `complete` are never marked.** Only `working` or `waiting` rows can be marked, and the `it.each(['question', 'blocked', 'complete'])` test still passes.\n- **The `working` thresholds (10 and 30 minutes) are unchanged.** The constants are untouched and the existing `working` tests pass.\n- **The hooks README is accurate.** `packages/hooks/README.md` says a silent waiting agent is marked stale after 30 minutes and lost after 2 hours, and a working one after 10 and 30.\n\n</details>\n\n## Ticket Link\n\n- [351](https://github.com/Good-Ground-Collective/dash/issues/351)\n"
+  }
+}

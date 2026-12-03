@@ -4,8 +4,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { PLANTED_BUGS_DATASET, PlantedCaseJsonSchema } from "#src/eval/schemas/planted-case/planted-case-schema.js";
 
-describe("planted-bugs-v1 manifests", () => {
-  const casesDir = fileURLToPath(new URL("../../../eval/datasets/planted-bugs/cases", import.meta.url));
+const DATASETS = [
+  { folder: "planted-bugs", dataset: PLANTED_BUGS_DATASET, minimumCases: 30 },
+  { folder: "planted-bugs-hard", dataset: "planted-bugs-hard-v1", minimumCases: 10 },
+];
+
+describe.each(DATASETS)("$dataset manifests", ({ folder, dataset, minimumCases }) => {
+  const casesDir = fileURLToPath(new URL(`../../../eval/datasets/${folder}/cases`, import.meta.url));
   const manifestPaths = globSync("*/case.json", { cwd: casesDir }).sort();
   const manifests = manifestPaths.map((path) => ({
     path,
@@ -14,12 +19,12 @@ describe("planted-bugs-v1 manifests", () => {
   }));
 
   it("finds the committed cases", () => {
-    expect(manifestPaths.length).toBeGreaterThanOrEqual(30);
+    expect(manifestPaths.length).toBeGreaterThanOrEqual(minimumCases);
   });
 
-  it.each(manifests)("$path parses as a planted case in the planted-bugs-v1 dataset", ({ parsed, directory }) => {
+  it.each(manifests)("$path parses as a planted case in its dataset", ({ parsed, directory }) => {
     expect(parsed.success, parsed.success ? "" : parsed.error.message).toBe(true);
-    expect(parsed.data?.eval.dataset).toBe(PLANTED_BUGS_DATASET);
+    expect(parsed.data?.eval.dataset).toBe(dataset);
     expect(parsed.data?.eval.id).toBe(directory);
     expect(parsed.data?.eval.exhaustive).toBe(false);
   });

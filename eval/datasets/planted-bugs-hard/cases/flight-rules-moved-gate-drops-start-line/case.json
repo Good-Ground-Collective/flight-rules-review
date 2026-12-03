@@ -1,0 +1,36 @@
+{
+  "eval": {
+    "id": "flight-rules-moved-gate-drops-start-line",
+    "repo": "Good-Ground-Collective/flight-rules",
+    "base_sha": "c11830031c9fa1a1166554e94e1eefa70230bc34",
+    "head_sha": "c107abf861dee40a68aaa9566284d24511d5fa47",
+    "dataset": "planted-bugs-hard-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "moved-gate-ignores-start-line",
+        "path": "src/code-review/late-finding-gate.ts",
+        "line": 29,
+        "category": "correctness",
+        "severity": "major",
+        "description": "The PR says LateFindingGate was moved unchanged out of follow-up.ts, apart from one blank line. In the moved classify() the call to options.changes.touches no longer passes parsed.start_line. The code removed from the old file passed it, and UnifiedDiffChanges.touches in diff-changes.ts tests the inclusive range startLine..line and falls back to the single end line when the start is omitted. The class comment still says a finding is held only when every line of its range was already in the PR. A multi-line finding whose start lies in changed lines but whose end line is untouched is now treated as untouched and deferred to a follow-up bundle instead of being posted. The call should pass start_line as before."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "526203df4ccc86bc1ceacd84360e919dc441f37e",
+    "pull_number": 370,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "cross-file",
+      "refactor-drift"
+    ]
+  },
+  "pull": {
+    "title": "refactor(355): split follow-up module by class",
+    "body": "## What Was Changed\n\n- Moves `LateFindingGate` out of `src/code-review/follow-up.ts` into `src/code-review/late-finding-gate.ts`, with its tests in `late-finding-gate.test.ts`.\n- Renames `follow-up.ts` to `follow-up-bundles.ts`, which keeps only `FollowUpBundles`. `follow-up.test.ts` becomes `follow-up-bundles.test.ts`.\n- Points the re-exports in `src/code-review/index.ts` at the two files. It exports the same eight names, and the moved code matches main apart from one blank line.\n\n## Why Was It Changed\n\nThe review of #354 flagged `src/code-review/follow-up.ts` under charter mandate M-23. It exports `LateFindingGate` and `FollowUpBundles`, and neither name ends with `FollowUp`. The file also covers two topics, which M-16 discourages. Ticket #343 named that single file, so the split was deferred instead of blocking #354.\n\nThis PR resolves both findings. Each class lives in a file named after it. Code that imports from `src/code-review/index.ts` sees no change.\n\nCloses #355\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: file move with no behaviour change.\n\nThe verifier checked:\n\n- `follow-up.ts` is gone, and no imports of it remain.\n- All 16 test names are preserved. A sorted diff of the test names before and after is empty.\n- `index.ts` exports the same eight names. Only the module paths changed.\n- The moved code bodies match main apart from one blank line.\n- Typecheck, ESLint and Vitest pass (106 tests in 9 files).\n\n</details>\n\n## Ticket Link\n\n- [355](https://github.com/Good-Ground-Collective/flight-rules/issues/355)\n"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "flight-rules-request-review-failure-exit-untested",
+    "repo": "Good-Ground-Collective/flight-rules",
+    "base_sha": "8058fcf3bc63b964659cfe8c0000567fef556b76",
+    "head_sha": "b626ed3b740a72af5a418075b98c04108c0338ee",
+    "dataset": "planted-bugs-hard-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "request-review-nonzero-exit-untested",
+        "path": "src/pr/commands/pr/__tests__/command.test.ts",
+        "line": 150,
+        "category": "testing",
+        "severity": "major",
+        "description": "The PR says request-review tries every login, prints each outcome, and exits 1 when any request failed, and that the unit tests check this with three logins and the middle one failing. The command test that mocked requestReviewers with a failed login and expected the command to print the result and then reject with 'reviewer request failed for: <login>' is gone. Only the all-succeeded case is left, so nothing checks the throw in the request-review action in command.ts that turns failed logins into a non-zero exit. The host tests only cover the result object, not the exit. That exit is the reason the verb exists instead of pr create's best-effort reviewers, so the test should be restored."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "710bfb57b29417fa34054009cf8ae98cbd81c9e6",
+    "pull_number": 205,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-test"
+    ]
+  },
+  "pull": {
+    "title": "feat(199): list ticket PRs and request reviewers",
+    "body": "## What Was Changed\n\n- Adds `flight-rules pr list --ticket <id>` (repeatable). It prints one JSON line listing every open PR whose head branch or title scope matches each ticket id.\n- Adds `flight-rules pr request-review <number> --reviewer <login>` (repeatable). It tries every login, prints each login's outcome, and exits 1 if any request failed.\n- Backs both verbs with two `PullRequestHost` methods that call `gh`. Reviewer handling in `pr create` is unchanged. The `bin/flight-rules.mjs` bundle and `dist/` are rebuilt.\n\n## Why Was It Changed\n\nAn orchestrating session that is blocked on merges needs to know which open PR belongs to each in-review ticket, and it needs to ask the right people for review. flight-rules could not do either reliably.\n\n- Nothing records which PR belongs to which ticket. The only links are naming conventions: the branch `<type>/<ticketId>[-slug]` and the title scope `<type>(<ticketId>): …`. `pr list` turns that convention into one tested CLI call, so skills no longer describe the lookup in prose. When a ticket matches more than one open PR, `pr list` returns all of them so the caller sees the ambiguity.\n- The only way to request reviewers was `pr create --reviewer`, which swallows every failure. A review that looked requested could have been a silent no-op. `request-review` reports each login's result and exits non-zero on any failure, so a missed reviewer shows up in the output and the exit code.\n\nThese two verbs are the PR plumbing that the review-plan verb and the `execute-wave` hand-off in epic #198 build on. Because requesting reviewers changes the PR, skills call `request-review` instead of running `gh pr edit` themselves.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: CLI-only change with no UI surface.\n\nVerifier results (all five acceptance criteria pass):\n\n- **`pr list`, live and read-only:** the built CLI ran `flight-rules pr list --ticket 42 --ticket 43` against the repo and printed `[]`.\n- **`pr list` matching, unit tests:** a single `gh pr list --state open --limit 200 --json number,url,headRefName,baseRefName,title` call. The tests cover a branch match, a slug branch, a title scope with `!`, ticket `4` correctly not matching `feat/42-x`, ids that contain regex metacharacters, and an empty result. Another test expects both PRs back when ticket 42 matches two.\n- **`request-review`, unit tests:** three logins with the middle one failing. The command tries all three, prints `{number, requested, failed: [{login, error}]}`, then exits 1.\n- **`pr create`:** the diff adds code only. `createPullRequest` and its best-effort reviewer handling are not modified.\n- **Exact argv:** the tests check the exact `gh` arguments for both host methods and the JSON each command prints.\n\n</details>\n\n## Ticket Link\n\n- [199](https://github.com/Good-Ground-Collective/flight-rules/issues/199)\n"
+  }
+}

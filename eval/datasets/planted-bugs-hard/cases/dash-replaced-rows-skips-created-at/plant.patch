@@ -1,0 +1,16 @@
+diff --git a/apps/mission-control/src/platform/services/replaced-rows/replaced-rows.ts b/apps/mission-control/src/platform/services/replaced-rows/replaced-rows.ts
+index 0c29c09a..e8d458f0 100644
+--- a/apps/mission-control/src/platform/services/replaced-rows/replaced-rows.ts
++++ b/apps/mission-control/src/platform/services/replaced-rows/replaced-rows.ts
+@@ -51,7 +51,10 @@ export class ReplacedRows {
+   }): Record<string, SQL> {
+     return Object.fromEntries(
+       Object.entries(getTableColumns(props.table))
+-        .filter(([, column]) => !props.target.includes(column))
++        .filter(
++          ([name, column]) =>
++            !props.target.includes(column) && name !== 'createdAt',
++        )
+         .map(([name, column]) => [name, sql.raw(`excluded."${column.name}"`)]),
+     );
+   }

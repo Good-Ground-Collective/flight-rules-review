@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-personal-note-without-account-list-untested",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "1110de20408d81146cbc74dbb42ea94705b3f03b",
+    "head_sha": "3db66449dbca018fa0acde8605ad53ce1d1bf773",
+    "dataset": "planted-bugs-hard-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "note-with-empty-account-list-untested",
+        "path": "apps/web/src/lib/connections/__tests__/owned-connection-rows.test.ts",
+        "line": 86,
+        "category": "testing",
+        "severity": "major",
+        "description": "The PR says a new case passes accounts: [] and still expects the personal-account note with a null manageUrl, which is the point of reading accountKind from the feed instead of the separately loaded accounts list. That case is gone. The one remaining note test hands OwnedConnectionRows.rows a populated accounts list, so nothing shows that the note appears while the list is loading or unavailable, and the web change in owned-connection-rows.ts could start depending on the list again without a failing test. The empty-list case should be restored."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "0e308e9cb3c28f84347a999c24688a826bff4d48",
+    "pull_number": 280,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-test"
+    ]
+  },
+  "pull": {
+    "title": "feat(mission-control): feed accountKind for the personal-account note",
+    "body": "## What Was Changed\n\n- Mission control's GitHub feed connection contract gains `accountKind` (`user` or `organization`). `github-record-reader.ts` fills it from the stored connection, feed assembly passes it through, and the web contract mirrors it.\n- Settings shows the personal-account note when `accountKind` is `user`. The separately loaded accounts list supplies only manage URLs, so the note appears even with an empty list.\n- Objective reconcile turns `TrackerAccountUnsupportedError` into a readable `lastError` on the failed connection sync. The tracker still throws.\n\n## Why Was It Changed\n\nThis is slice 1 of #182. It fixes two places where Dash stopped explaining personal GitHub accounts.\n\nThe Settings note tells you a personal account's Projects never feed initiatives. It used to depend on matching logins against a separately loaded accounts list. So the note was missing while that list loaded, and whenever the link flow wasn't `linked`. The feed now records each connection's account kind, and Settings reads the note from that. The note shows whenever the connection is personal, whatever state the accounts list is in.\n\nReconcile also stopped turning `TrackerAccountUnsupportedError` into a friendly message. It now records this text:\n\n> GitHub doesn’t let apps read a personal account’s Projects, so Dash reads initiatives only from organisations.\n\nPer the #182 decision, the tracker keeps its throw. Reconcile already filters to organization accounts, so this message is a backstop in case a future caller skips that filter.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: the note's text and styling are unchanged; it now also appears while the accounts list loads or is unavailable, which the new unit case covers.\n\nVerifier results:\n\n- **Settings note:** the existing test \"notes that a personal account’s Projects never feed initiatives\" still passes. A new case passes `accounts: []` and still expects the note, with `manageUrl` null.\n- **Reconcile message:** a new reconcile test checks that status is `failed` and `lastError` equals the message. The tracker throw in `github-task-tracker.ts` is untouched, and all 13 of its tests pass, including the guard.\n- **Suites:** web 97 tests in the touched areas pass (full web lib and routes run: 676). mission-control 208 feed tests pass with Postgres; 8 reconcile tests pass. Typecheck and lint are clean.\n\n</details>\n\n## Ticket Link\n\n- [276](https://github.com/Good-Ground-Collective/dash/issues/276)\n"
+  }
+}

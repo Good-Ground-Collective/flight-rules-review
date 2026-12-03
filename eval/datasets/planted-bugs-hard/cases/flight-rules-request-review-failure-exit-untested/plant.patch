@@ -1,0 +1,24 @@
+diff --git a/src/pr/commands/pr/__tests__/command.test.ts b/src/pr/commands/pr/__tests__/command.test.ts
+index 5a4492d..288036c 100644
+--- a/src/pr/commands/pr/__tests__/command.test.ts
++++ b/src/pr/commands/pr/__tests__/command.test.ts
+@@ -161,19 +161,4 @@ describe('pr request-review command', () => {
+     output.mockRestore()
+   })
+ 
+-  it('prints the result and then rejects when any login failed', async () => {
+-    const host = makeMockHost()
+-    const result: ReviewerRequestResult = {
+-      number: 7,
+-      requested: ['alice'],
+-      failed: [{ login: 'bob', error: 'not a collaborator' }],
+-    }
+-    vi.mocked(host.requestReviewers).mockResolvedValue(result)
+-    const output = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+-    await expect(run(host, ['request-review', '7', '--reviewer', 'alice', '--reviewer', 'bob'])).rejects.toThrow(
+-      'reviewer request failed for: bob',
+-    )
+-    expect(output).toHaveBeenCalledWith(JSON.stringify(result) + '\n')
+-    output.mockRestore()
+-  })
+ })

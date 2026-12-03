@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "dash-summary-retention-boundary-tests-missing",
+    "repo": "Good-Ground-Collective/dash",
+    "base_sha": "53a3a1541f2bc50d5c7d2f8ff2580886baf6a87c",
+    "head_sha": "aa8cadf24aa98e3272a91cfbb2ceead82b26657c",
+    "dataset": "planted-bugs-hard-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "retention-year-and-zone-cases-untested",
+        "path": "apps/mission-control/src/summaries/services/summary-spend-retention/__tests__/summary-spend-retention.test.ts",
+        "line": 39,
+        "category": "testing",
+        "severity": "major",
+        "description": "The PR says the unit tests cover the Sept 30 / Oct 1 boundary, a year rollover, and America/New_York, but the file only has the single-month boundary test in UTC. DbosSummarySpendRetention.prune finds the previous month's start by stepping back one millisecond from the current month's start and asking BudgetMonth for the month it lands in. Nothing now checks that step across a year boundary or in a zone whose local midnight is not 00:00Z, which are exactly where a cutoff that deletes too much current-budget spend would show up. Tests for the year rollover and for a non-UTC owner zone should be added."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "74eedc95c2a65e1705297918045c1a2cb5df74b4",
+    "pull_number": 376,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-test"
+    ]
+  },
+  "pull": {
+    "title": "feat(mission-control): prune old summary spend rows daily",
+    "body": "## What Was Changed\n\n- Adds `DbosSummarySpendRetention`, a daily job that deletes `agent_summary_spend` rows dated before the start of the previous month in the owner's time zone. It runs at 04:00 UTC, the same schedule as briefing spend retention.\n- Adds `deleteSpentBefore({ cutoff })` to the summary spend repository, in both the Drizzle and in-memory versions. The cutoff is exclusive. The job deletes rows only through this method.\n- `SummariesModule` builds, registers and activates the job, and `main.ts` passes it the spend repository. No migration is needed because the existing `agent_summary_spend_spent_at_idx` index covers the delete.\n\n## Why Was It Changed\n\nThe `agent_summary_spend` table grows without limit. #343 added it for #99, and nothing deletes from it. The briefing's spend table is already pruned every day, but summary spend has no equivalent.\n\nAfter this PR, the table keeps only the rows the summary budget needs: the current month and the month before it. The job deletes everything older on the same daily schedule as briefing spend, so both spend tables follow one retention rule.\n\nThe current month's budget is unaffected. Tests check that spend since the 1st of the month is the same before and after a prune.\n\n## OTS Materials\n\n<details><summary>Click to expand</summary>\n\nNo visual evidence: backend scheduled job with no UI consequence.\n\nVerifier results, one per acceptance criterion:\n\n- **Scheduled delete before the start of the previous month: PASS.** The job registers a DBOS workflow with the schedule `0 0 4 * * *`, the same as `briefing-retention.ts`. `prune()` works out the start of the previous budget month in the owner's time zone. The repository deletes with `lt(spentAt, cutoff)`. Unit tests cover the Sept 30 / Oct 1 boundary, a year rollover, and `America/New_York`. The Postgres repository test deletes exactly 1 of 3 rows.\n- **Current month's budget unaffected: PASS.** One unit test checks that `spentSince(Nov 1)` is 20 before and after a prune. The Postgres test checks that current-month `spentSince` stays 5 after the delete.\n- **Deletion goes through the summary spend repository: PASS.** The job depends only on `Pick<SummarySpendRepository, 'deleteSpentBefore'>` and never touches the database directly.\n\n</details>\n\n## Ticket Link\n\n- [346](https://github.com/Good-Ground-Collective/dash/issues/346)\n\nCloses #346\n"
+  }
+}

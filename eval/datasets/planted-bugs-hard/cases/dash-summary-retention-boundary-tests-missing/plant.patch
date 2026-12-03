@@ -1,0 +1,37 @@
+diff --git a/apps/mission-control/src/summaries/services/summary-spend-retention/__tests__/summary-spend-retention.test.ts b/apps/mission-control/src/summaries/services/summary-spend-retention/__tests__/summary-spend-retention.test.ts
+index b26822d3..b2a05efe 100644
+--- a/apps/mission-control/src/summaries/services/summary-spend-retention/__tests__/summary-spend-retention.test.ts
++++ b/apps/mission-control/src/summaries/services/summary-spend-retention/__tests__/summary-spend-retention.test.ts
+@@ -52,32 +52,6 @@ describe('DbosSummarySpendRetention', () => {
+       '2026-11-20T00:00:00.000Z',
+     ]);
+   });
+-
+-  it('crosses the year boundary', async () => {
+-    const spend = await Stored.spend([
+-      '2026-11-30T23:59:59Z',
+-      '2026-12-01T00:00:00Z',
+-    ]);
+-
+-    await expect(
+-      Stored.retention(spend).prune({ now: new Date('2027-01-02T04:00:00Z') }),
+-    ).resolves.toBe(1);
+-    expect(Stored.times(spend)).toEqual(['2026-12-01T00:00:00.000Z']);
+-  });
+-
+-  it('starts months at local midnight in the owner’s zone', async () => {
+-    const spend = await Stored.spend([
+-      '2026-10-01T03:59:59Z',
+-      '2026-10-01T04:00:00Z',
+-    ]);
+-
+-    await expect(
+-      Stored.retention(spend, 'America/New_York').prune({
+-        now: new Date('2026-11-15T04:00:00Z'),
+-      }),
+-    ).resolves.toBe(1);
+-    expect(Stored.times(spend)).toEqual(['2026-10-01T04:00:00.000Z']);
+-  });
+ });
+ 
+ describe('DbosSummarySpendRetention budget and scheduling', () => {

@@ -1,0 +1,35 @@
+{
+  "eval": {
+    "id": "preflight-service-shape-indirect-return-untested",
+    "repo": "Good-Ground-Collective/preflight",
+    "base_sha": "3a03441140739011f5257d673026ea99e1c33c1c",
+    "head_sha": "905a9a9bb02e63e157ce46c0643bd9a3cb6bb3a1",
+    "dataset": "planted-bugs-hard-v1",
+    "exhaustive": false,
+    "issues": [
+      {
+        "id": "indirect-return-trace-untested",
+        "path": "tests/rules/service-shape.test.ts",
+        "line": 6,
+        "category": "testing",
+        "severity": "major",
+        "description": "The PR says the 21 cases cover indirect returns and the def-use trace to new, with 11 valid and 10 invalid cases. The file has 10 valid and 9 invalid. The invalid case where a factory returns a local variable initialised to an object literal, and the valid case where it returns a local initialised with new, are both gone. The Identifier branch of offendingKind in service-shape.ts, which resolves a returned variable to its initializer inside the factory, is now exercised by no test, so a regression that stops following the variable would pass the suite. Both cases should be restored."
+      }
+    ]
+  },
+  "source": {
+    "commit_sha": "36af99587802aeb3bb46279219897ab83dd0ad43",
+    "pull_number": 6,
+    "license": "MIT"
+  },
+  "plant": {
+    "patch": "plant.patch",
+    "classes": [
+      "missing-test"
+    ]
+  },
+  "pull": {
+    "title": "feat(KAN-25): service-shape rule",
+    "body": "## Summary\n\nImplements the `service-shape` rule (KAN-25), enforcing the charter M-3 shape (`interface → class → optional singleton`) for service-shaped concepts. Recommended-only; heuristic and false-positive-prone, so never part of the blocking gate. Ruleset wiring into `recommended` lands with KAN-27 — `src/configs/` is untouched here.\n\nThe rule flags, via pure AST analysis (no `parserServices`, no typed linting):\n\n- **(a)** `default<Foo>` bindings whose written type (annotation, `as`, or `satisfies`) references a locally declared interface and whose initializer is an object literal.\n- **(b)** `create<Foo>`-named factories (function declarations, function expressions, arrows) returning an object literal or a closure; `new Expr()` returns are allowed, and indirect returns (`const svc = {…}; return svc;`) are traced within the factory's own scope.\n\nDocumented false-positive risks (generic `create*` utilities, `default*` seeds, multi-branch factories, re-export aliases) are called out in `docs/rules/service-shape.md`.\n\n**Note:** registering the first rule in `src/index.ts` hit the anticipated TSESLint-vs-ESLint `RuleModule` type mismatch; resolved with a minimal targeted cast (`as unknown as ESLint.Plugin['rules']`) on the plugin's `rules` map, per the ticket's allowance.\n\n## Test plan\n\n- [x] `tests/rules/service-shape.test.ts` written first (TDD, confirmed red on module-not-found): 11 valid + 10 invalid cases covering annotations, `as`/`satisfies`, exported declarations, arrow/function-expression factories, indirect returns, def-use trace to `new`, re-export aliases, and non-matching names — 21 tests\n- [x] `npm run typecheck` green\n- [x] `npm run lint` green\n- [x] `npm test` green (28 tests across 3 files)\n- [x] `npm run build` green\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
+  }
+}

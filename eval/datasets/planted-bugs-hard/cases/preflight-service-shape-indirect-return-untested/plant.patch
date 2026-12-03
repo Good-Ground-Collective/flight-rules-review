@@ -1,0 +1,36 @@
+diff --git a/tests/rules/service-shape.test.ts b/tests/rules/service-shape.test.ts
+index 00215f6..9c81edb 100644
+--- a/tests/rules/service-shape.test.ts
++++ b/tests/rules/service-shape.test.ts
+@@ -27,14 +27,6 @@ ruleTester.run('service-shape', rule, {
+       class Bar {}
+       const createBar = () => new Bar();
+     `,
+-    // Indirect return of a class instance (def-use trace to a NewExpression).
+-    `
+-      class Foo {}
+-      function createFoo() {
+-        const svc = new Foo();
+-        return svc;
+-      }
+-    `,
+     // Re-export alias is not a factory body we can judge — never flagged.
+     `
+       declare function createFooImpl(): unknown;
+@@ -146,16 +138,6 @@ ruleTester.run('service-shape', rule, {
+       `,
+       errors: [{ messageId: 'factoryLiteral' }],
+     },
+-    // (b) indirect return traced to an object-literal initializer.
+-    {
+-      code: `
+-        function createBaz() {
+-          const svc = { run() {} };
+-          return svc;
+-        }
+-      `,
+-      errors: [{ messageId: 'factoryLiteral' }],
+-    },
+     // (b) arrow factory with a block body returning an object literal.
+     {
+       code: `
