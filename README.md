@@ -268,7 +268,15 @@ A run's report records whether coverage was required (`require_file_coverage`). 
 
 ### Lens passes
 
-`ensemble-lenses` (and `EVAL_ENSEMBLE_LENSES` for the eval) is empty by default, which runs the primary pass alone. The default stays off until a 5-repeat run with lens passes on and a 5-repeat run with them off, over the planted-bug dataset, show a recall gain beyond the noise floor; those two full runs are compared directly and the result is recorded here.
+`ensemble-lenses` (and `EVAL_ENSEMBLE_LENSES` for the eval) is empty by default, which runs the primary pass alone, and stays empty. All three lenses showed no recall gain in a 1-repeat screen over `planted-bugs-hard-v1` at `e661fd7`, run locally on 2026-12-03 with `claude-opus-5-5` for every pass:
+
+| | Lenses off (at `ef1bcc6`) | `correctness,design,testing` |
+| --- | --- | --- |
+| Recall (10 cases) | 0.80 | 0.80 |
+| Notional cost per case | $1.20 | $3.50 |
+| Duration per case | 2.2 min | 5.8 min |
+
+Every case scored the same with and without lenses, so both runs missed the same two missing-test cases. `planted-bugs-v1` was not screened: its union recall is already 1.00, so it cannot show a gain. Because the screen showed no gain at about three times the cost, the full 5-repeat lens-on run was not made, and the planned verifier pass (#69) was dropped. The lens passes remain available behind the input. Revisit the default only after a lens prompt change, and then compare 5-repeat runs with lenses on and off.
 
 How the passes run:
 
