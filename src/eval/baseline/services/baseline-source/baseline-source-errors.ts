@@ -23,3 +23,15 @@ export class BaselineInvalidError extends Error {
     this.name = "BaselineInvalidError";
   }
 }
+
+const BaselineUnreadableErrorPropsSchema = z.object({ path: z.string(), detail: z.string() });
+export type BaselineUnreadableErrorProps = z.input<typeof BaselineUnreadableErrorPropsSchema>;
+
+/** The baseline path exists but cannot be read, for instance because it is a directory or its permissions refuse the read. */
+export class BaselineUnreadableError extends Error {
+  constructor(props: BaselineUnreadableErrorProps) {
+    const { path, detail } = BaselineUnreadableErrorPropsSchema.parse(props);
+    super(`the baseline file ${path} cannot be read: ${detail}`);
+    this.name = "BaselineUnreadableError";
+  }
+}

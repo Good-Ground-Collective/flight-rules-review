@@ -9,6 +9,8 @@ const DATASETS = [
   { folder: "planted-bugs-hard", dataset: "planted-bugs-hard-v1", minimumCases: 10 },
 ];
 
+const isTestFile = (path: string): boolean => /(^|\/)(__tests__|tests)\//.test(path) || path.endsWith(".test.ts");
+
 describe.each(DATASETS)("$dataset manifests", ({ folder, dataset, minimumCases }) => {
   const casesDir = fileURLToPath(new URL(`../../../eval/datasets/${folder}/cases`, import.meta.url));
   const manifestPaths = globSync("*/case.json", { cwd: casesDir }).sort();
@@ -43,10 +45,13 @@ describe.each(DATASETS)("$dataset manifests", ({ folder, dataset, minimumCases }
   });
 
   it.each(manifests.filter(({ parsed }) => parsed.data?.plant.classes.includes("missing-test")))(
-    "$path anchors its missing test at both the code and the test file",
+    "$path anchors its missing test at both a test file and a non-test file",
     ({ parsed }) => {
       for (const issue of parsed.data?.eval.issues ?? []) {
-        expect(issue.also_at?.length ?? 0).toBeGreaterThan(0);
+        const paths = [issue.path, ...(issue.also_at ?? []).map((anchor) => anchor.path)];
+
+        expect(paths.filter(isTestFile), `${issue.id} anchors a test file`).not.toHaveLength(0);
+        expect(paths.filter((path) => !isTestFile(path)), `${issue.id} anchors a non-test file`).not.toHaveLength(0);
       }
     },
   );

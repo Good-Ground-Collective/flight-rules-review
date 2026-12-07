@@ -1,14 +1,7 @@
 import { ReviewEvalScorer } from "@good-ground-collective/flight-rules/review/eval";
-import type { MetricSummary } from "@good-ground-collective/flight-rules/review/eval";
-import type { DatasetAggregate, EvalCaseRun, EvalReport, EvalReportMeta, EvalStopReason } from "#src/eval/models/eval-report/eval-report.js";
+import type { DatasetAggregate, EvalCaseRun, EvalReport, EvalReportMeta, EvalStopReason, Measurements } from "#src/eval/models/eval-report/eval-report.js";
 import { UnavailableJudge } from "#src/eval/reporting/services/report-assembler/unavailable-judge.js";
 import { noiseFloor, type RecallObservation } from "#src/eval/services/noise-floor/noise-floor.js";
-
-/** The cost and duration summaries an aggregate carries when its runs reported them. */
-interface Measurements {
-  cost_usd?: MetricSummary;
-  duration_ms?: MetricSummary;
-}
 
 export interface ReportAssemblyRequest {
   cases: readonly EvalCaseRun[];

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { DatasetAggregate, EvalReport } from "#src/eval/models/eval-report/eval-report.js";
+import { JsonTextSchema } from "#src/eval/schemas/json-text/json-text-schema.js";
 
 const CaseScoreFileSchema = z.object({
   dataset: z.string(),
@@ -126,14 +127,4 @@ export const EvalReportFileSchema = z
   );
 
 /** The text of an `eval-report.json` file, parsed as JSON and then as a report. */
-export const EvalReportJsonSchema = z
-  .string()
-  .transform((text, context) => {
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      context.issues.push({ code: "custom", message: "eval-report.json is not valid JSON", input: text });
-      return z.NEVER;
-    }
-  })
-  .pipe(EvalReportFileSchema);
+export const EvalReportJsonSchema = JsonTextSchema.pipe(EvalReportFileSchema);

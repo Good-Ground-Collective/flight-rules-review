@@ -247,10 +247,10 @@ Recorded on `planted-bugs-v1` (30 cases) with reviewer `claude-opus-5-5`, judge 
 | Oracle reviewer | recall 1.00 on all 30 cases | `eval/results/oracle-empty.json` |
 | Empty reviewer | recall 0.00 on all 30 cases | `eval/results/oracle-empty.json` |
 | Judge agreement with blind human labels | 40/40 pairs (kappa 1.00) | `eval/results/judge-agreement.json` |
-| Baseline recall, 5 repeats | mean 0.987, sd 0.02 across repeats (min 0.967, max 1.000) | `eval/results/baseline-planted-bugs-v1.json` |
+| Baseline recall, 5 repeats | mean 0.987, sd 0.018 across repeats (min 0.967, max 1.000) | `eval/results/baseline-planted-bugs-v1.json` |
 | Baseline union recall | 1.00 | `eval/results/baseline-planted-bugs-v1.json` |
 | Baseline cost | about $0.87 per review (estimate from `total_cost_usd`; $131 for 150 reviews) | `eval/results/baseline-planted-bugs-v1.json` |
-| Earlier baseline, scored before `also_at` | mean 0.973, sd 0.015 across repeats | git history of `eval/results/baseline-planted-bugs-v1.json` |
+| Earlier baseline, scored before `also_at` | mean 0.973, sd 0.015 across repeats | `eval/results/baseline-planted-bugs-v1.json` at `10bb909` |
 
 Both baselines were recorded in Actions at `15fce16`, after missing-test cases gained `also_at` anchors (#110) and flight-rules moved to 3.21.0, whose bundled review docs also changed the reviewer prompt. The two changes are measured together. Two cases were missed once each: `dash-needs-you-session-unique-index-migration` and `dash-push-subscription-drop-recreate-migration`. `flight-rules-stage-deleted-paths-missing-test`, which the earlier baseline missed in 4 of 5 repeats, was found in every repeat: its findings anchored at the test file, which the scorer now accepts.
 
@@ -264,7 +264,7 @@ Both baselines were recorded in Actions at `15fce16`, after missing-test cases g
 
 v1 has little headroom left; the hard dataset has some. Every hard case was found at least once, so its misses are inconsistency, not blind spots. They sit in four missing-test cases: `dash-personal-note-without-account-list-untested` (found in 2 of 5 runs), `dash-summary-retention-boundary-tests-missing` and `preflight-service-shape-indirect-return-untested` (3 of 5), and `dash-awaiting-read-comparison-untested` (4 of 5). A prompt change that makes missing-test findings reliable would show there.
 
-In the earlier v1 baseline, only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repeats. Of the 40 labelled pairs, 12 were judged different and 11 of those came from that one case, so agreement tests the judge's matches more than its rejection of near misses. Each results file records how its runs were made in its `run` field.
+In the earlier v1 baseline, only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repeats. Of the 40 labelled pairs, 12 were judged different and 11 of those came from that one case, so agreement tests the judge's matches more than its rejection of near misses. Each baseline file records how its runs were made in its `run` field; `oracle-empty.json` records `run_url` and `date` per reviewer, and `judge-agreement.json` records its provenance under `source`.
 
 ### File coverage
 

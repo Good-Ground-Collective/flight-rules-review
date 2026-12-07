@@ -1,5 +1,11 @@
-import type { AggregateReport, CaseAggregate, CaseScore } from "@good-ground-collective/flight-rules/review/eval";
+import type { AggregateReport, CaseAggregate, CaseScore, MetricSummary } from "@good-ground-collective/flight-rules/review/eval";
 import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
+
+/** The cost and duration summaries an aggregate carries when its runs reported them. */
+export interface Measurements {
+  cost_usd?: MetricSummary;
+  duration_ms?: MetricSummary;
+}
 
 /** A case's aggregate as the eval reports it: its cost or duration is left out when a run did not report one. */
 export type ReportedCaseAggregate = Omit<CaseAggregate, "cost_usd" | "duration_ms"> & Partial<Pick<CaseAggregate, "cost_usd" | "duration_ms">>;
