@@ -13,7 +13,14 @@
         "line": 39,
         "category": "testing",
         "severity": "major",
-        "description": "The PR says the unit tests cover the Sept 30 / Oct 1 boundary, a year rollover, and America/New_York, but the file only has the single-month boundary test in UTC. DbosSummarySpendRetention.prune finds the previous month's start by stepping back one millisecond from the current month's start and asking BudgetMonth for the month it lands in. Nothing now checks that step across a year boundary or in a zone whose local midnight is not 00:00Z, which are exactly where a cutoff that deletes too much current-budget spend would show up. Tests for the year rollover and for a non-UTC owner zone should be added."
+        "description": "The PR says the unit tests cover the Sept 30 / Oct 1 boundary, a year rollover, and America/New_York, but the file only has the single-month boundary test in UTC. DbosSummarySpendRetention.prune finds the previous month's start by stepping back one millisecond from the current month's start and asking BudgetMonth for the month it lands in. Nothing now checks that step across a year boundary or in a zone whose local midnight is not 00:00Z, which are exactly where a cutoff that deletes too much current-budget spend would show up. Tests for the year rollover and for a non-UTC owner zone should be added.",
+        "also_at": [
+          {
+            "path": "apps/mission-control/src/summaries/services/summary-spend-retention/summary-spend-retention.ts",
+            "start_line": 39,
+            "line": 44
+          }
+        ]
       }
     ]
   },

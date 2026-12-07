@@ -8,12 +8,12 @@ import {
   checksFile,
   headPaths,
   reviewPassPlanner
-} from "./chunks/chunk-D4ZL4CPA.mjs";
+} from "./chunks/chunk-TS2HTJMM.mjs";
 import {
   ensembleReview,
   reviewValidator,
   usageLimitDetector
-} from "./chunks/chunk-LYJ62CYJ.mjs";
+} from "./chunks/chunk-BREQXV3C.mjs";
 import {
   BlankAsUnsetSchema,
   BooleanFlagSchema,
@@ -25,7 +25,7 @@ import {
   external_exports,
   reviewContract,
   strictMode
-} from "./chunks/chunk-YDFGX45U.mjs";
+} from "./chunks/chunk-4MJVQU6B.mjs";
 
 // src/config/schemas/eval-inputs/eval-input-schemas.ts
 import { tmpdir } from "node:os";
@@ -1763,6 +1763,16 @@ var TransportReviewSchema = external_exports.strictObject({
     })
   )
 });
+var anchorRangeValidator = (anchor) => anchor.start_line === void 0 || anchor.line > 0 && anchor.start_line <= anchor.line;
+var anchorRangeMessage = {
+  message: "start_line must not exceed a positive line anchor; a file-level issue (line 0) has no start_line",
+  path: ["start_line"]
+};
+var EvalAnchorSchema = external_exports.strictObject({
+  path: ReviewPathSchema,
+  start_line: external_exports.number().int().positive().optional(),
+  line: external_exports.number().int().nonnegative().describe("Zero marks a file-level anchor.")
+}).refine(anchorRangeValidator, anchorRangeMessage);
 var EvalIssueSchema = external_exports.strictObject({
   id: external_exports.string().min(1).describe("Stable within the case; reported in matches and misses."),
   path: ReviewPathSchema,
@@ -1770,14 +1780,11 @@ var EvalIssueSchema = external_exports.strictObject({
   line: external_exports.number().int().nonnegative().describe("Zero marks a file-level issue."),
   category: CategorySchema.optional(),
   severity: SeveritySchema.optional(),
-  description: external_exports.string().min(1).describe("What is wrong, in the words a judge compares against.")
-}).refine(
-  (issue) => issue.start_line === void 0 || issue.line > 0 && issue.start_line <= issue.line,
-  {
-    message: "start_line must not exceed a positive line anchor; a file-level issue (line 0) has no start_line",
-    path: ["start_line"]
-  }
-);
+  description: external_exports.string().min(1).describe("What is wrong, in the words a judge compares against."),
+  also_at: external_exports.array(EvalAnchorSchema).optional().describe(
+    "Other places a finding for this defect may legitimately anchor, such as the test file as well as the untested code for a missing test."
+  )
+}).refine(anchorRangeValidator, anchorRangeMessage);
 var EvalCaseSchema = external_exports.strictObject({
   id: external_exports.string().min(1),
   repo: external_exports.string().min(1),
@@ -1799,7 +1806,7 @@ var RunMetaSchema = external_exports.strictObject({
   cost_usd: external_exports.number().nonnegative(),
   duration_ms: external_exports.number().nonnegative()
 });
-var ScoreListSchema = external_exports.array(external_exports.number());
+var ScoreListSchema = external_exports.array(external_exports.number()).min(1);
 var ReviewEvalScorer = class {
   judge;
   lineWindow;
@@ -1895,18 +1902,21 @@ var ReviewEvalScorer = class {
         ...this.recallSummary(runs),
         ...this.unionRecall(matchedIssues.size, issueCount),
         ...this.precisionSummary(runs),
-        ...this.costSummary(runs)
+        ...this.caseCostSummary(runs)
       }
+    };
+  }
+  caseCostSummary(runs) {
+    return {
+      cost_usd: this.summary(runs.map((run) => run.cost_usd)),
+      duration_ms: this.summary(runs.map((run) => run.duration_ms))
     };
   }
   costSummary(runs) {
     if (runs.length === 0) {
       return {};
     }
-    return {
-      cost_usd: this.summary(runs.map((run) => run.cost_usd)),
-      duration_ms: this.summary(runs.map((run) => run.duration_ms))
-    };
+    return this.caseCostSummary(runs);
   }
   recallSummary(runs) {
     const values = runs.flatMap(
@@ -1958,11 +1968,15 @@ var ReviewEvalScorer = class {
   candidatesFor(issue, findings, claimed) {
     const actionable = new Set(this.actionableIndexes(findings));
     const candidates = [];
+    const anchors = [issue, ...issue.also_at ?? []];
     findings.forEach((finding, index) => {
-      if (!actionable.has(index) || claimed.has(index) || finding.path !== issue.path) {
+      const onPath = anchors.filter((anchor) => anchor.path === finding.path);
+      if (!actionable.has(index) || claimed.has(index) || onPath.length === 0) {
         return;
       }
-      const distance = this.distance(issue, finding);
+      const distance = Math.min(
+        ...onPath.map((anchor) => this.distance(anchor, finding))
+      );
       if (distance <= this.lineWindow || finding.line === 0) {
         candidates.push({ index, finding, distance });
       }
@@ -1971,16 +1985,16 @@ var ReviewEvalScorer = class {
       (a, b) => a.distance - b.distance || a.index - b.index
     );
   }
-  distance(issue, finding) {
-    if (issue.line === 0) {
+  distance(anchor, finding) {
+    if (anchor.line === 0) {
       return 0;
     }
     if (finding.line === 0) {
       return Number.MAX_SAFE_INTEGER;
     }
-    const issueStart = issue.start_line ?? issue.line;
+    const anchorStart = anchor.start_line ?? anchor.line;
     const findingStart = finding.start_line ?? finding.line;
-    return Math.max(0, findingStart - issue.line, issueStart - finding.line);
+    return Math.max(0, findingStart - anchor.line, anchorStart - finding.line);
   }
 };
 
@@ -2070,10 +2084,12 @@ var ScorerReportAssembler = class {
     };
   }
   withMeasurements(aggregate, costed, timed) {
-    const measured = { ...aggregate, cost_usd: costed?.cost_usd, duration_ms: timed?.duration_ms };
-    if (measured.cost_usd === void 0) delete measured.cost_usd;
-    if (measured.duration_ms === void 0) delete measured.duration_ms;
-    return measured;
+    const { cost_usd: _cost, duration_ms: _duration, ...rest } = aggregate;
+    return {
+      ...rest,
+      ...costed?.cost_usd === void 0 ? {} : { cost_usd: costed.cost_usd },
+      ...timed?.duration_ms === void 0 ? {} : { duration_ms: timed.duration_ms }
+    };
   }
   completeRepeats(cases, cutShort) {
     if (!cutShort) return [...cases];

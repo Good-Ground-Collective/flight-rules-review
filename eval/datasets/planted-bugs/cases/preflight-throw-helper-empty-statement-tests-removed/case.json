@@ -13,7 +13,13 @@
         "line": 105,
         "category": "testing",
         "severity": "major",
-        "description": "The two invalid cases that pinned how no-throw-helpers treats stray empty statements (a trailing ';' after the throw and a leading ';' before it) were deleted. The rule's filter that drops EmptyStatement nodes before the single-throw length check (src/rules/no-throw-helpers.ts) now has no test, so removing the filter would let a throw helper written as 'throw new Error();;' pass the rule unnoticed. The cases should be restored."
+        "description": "The two invalid cases that pinned how no-throw-helpers treats stray empty statements (a trailing ';' after the throw and a leading ';' before it) were deleted. The rule's filter that drops EmptyStatement nodes before the single-throw length check (src/rules/no-throw-helpers.ts) now has no test, so removing the filter would let a throw helper written as 'throw new Error();;' pass the rule unnoticed. The cases should be restored.",
+        "also_at": [
+          {
+            "path": "src/rules/no-throw-helpers.ts",
+            "line": 36
+          }
+        ]
       }
     ]
   },

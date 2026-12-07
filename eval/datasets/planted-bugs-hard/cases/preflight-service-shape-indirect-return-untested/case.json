@@ -13,7 +13,14 @@
         "line": 6,
         "category": "testing",
         "severity": "major",
-        "description": "The PR says the 21 cases cover indirect returns and the def-use trace to new, with 11 valid and 10 invalid cases. The file has 10 valid and 9 invalid. The invalid case where a factory returns a local variable initialised to an object literal, and the valid case where it returns a local initialised with new, are both gone. The Identifier branch of offendingKind in service-shape.ts, which resolves a returned variable to its initializer inside the factory, is now exercised by no test, so a regression that stops following the variable would pass the suite. Both cases should be restored."
+        "description": "The PR says the 21 cases cover indirect returns and the def-use trace to new, with 11 valid and 10 invalid cases. The file has 10 valid and 9 invalid. The invalid case where a factory returns a local variable initialised to an object literal, and the valid case where it returns a local initialised with new, are both gone. The Identifier branch of offendingKind in service-shape.ts, which resolves a returned variable to its initializer inside the factory, is now exercised by no test, so a regression that stops following the variable would pass the suite. Both cases should be restored.",
+        "also_at": [
+          {
+            "path": "src/rules/service-shape.ts",
+            "start_line": 125,
+            "line": 131
+          }
+        ]
       }
     ]
   },

@@ -13,7 +13,14 @@
         "line": 161,
         "category": "testing",
         "severity": "major",
-        "description": "The invalid case for a switch nested inside another switch's case was deleted. It was the only test that an if inside an inner switch is reported exactly once and names the inner discriminant, which depends on report() climbing from the if to its nearest SwitchStatement in src/rules/no-switch-with-nested-if.ts. With the case gone, changing that climb to the outermost switch or double-reporting would pass the suite. The case should be restored."
+        "description": "The invalid case for a switch nested inside another switch's case was deleted. It was the only test that an if inside an inner switch is reported exactly once and names the inner discriminant, which depends on report() climbing from the if to its nearest SwitchStatement in src/rules/no-switch-with-nested-if.ts. With the case gone, changing that climb to the outermost switch or double-reporting would pass the suite. The case should be restored.",
+        "also_at": [
+          {
+            "path": "src/rules/no-switch-with-nested-if.ts",
+            "start_line": 26,
+            "line": 33
+          }
+        ]
       }
     ]
   },

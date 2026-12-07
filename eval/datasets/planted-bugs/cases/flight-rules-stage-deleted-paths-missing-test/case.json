@@ -13,7 +13,14 @@
         "line": 121,
         "category": "testing",
         "severity": "major",
-        "description": "NodeGitExecutor.stage gained two behaviours with no test: it skips a path that only HEAD still has because git rm already staged the deletion, and it throws for a path found in HEAD, the index and the working tree nowhere. The pull request says both are tested against a real repository, but no test covers either."
+        "description": "NodeGitExecutor.stage gained two behaviours with no test: it skips a path that only HEAD still has because git rm already staged the deletion, and it throws for a path found in HEAD, the index and the working tree nowhere. The pull request says both are tested against a real repository, but no test covers either.",
+        "also_at": [
+          {
+            "path": "src/git/git-executor/__tests__/git-executor.test.ts",
+            "start_line": 11,
+            "line": 40
+          }
+        ]
       }
     ]
   },

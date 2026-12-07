@@ -1,5 +1,4 @@
-import type { AggregateReport } from "@good-ground-collective/flight-rules/review/eval";
-import type { DatasetNoiseFloor, EvalCaseRun } from "#src/eval/models/eval-report/eval-report.js";
+import type { DatasetAggregate, DatasetNoiseFloor, EvalCaseRun } from "#src/eval/models/eval-report/eval-report.js";
 import type { MergedRun } from "#src/eval/reporting/models/merged-run/merged-run.js";
 
 /** Renders a merged run as the markdown a reader of the workflow run sees. */
@@ -50,7 +49,7 @@ export class MarkdownSummaryRenderer implements SummaryRenderer {
     return [`> **TRUNCATED (${stopReason ?? "unknown"}).** The run stopped before reviewing every selected case and repeat, so these figures are partial.${missing}`, ""];
   }
 
-  private row(dataset: string, cases: readonly EvalCaseRun[], aggregate: AggregateReport | undefined, floor: DatasetNoiseFloor | undefined): string {
+  private row(dataset: string, cases: readonly EvalCaseRun[], aggregate: DatasetAggregate | undefined, floor: DatasetNoiseFloor | undefined): string {
     const overall = aggregate?.overall;
     const cost = cases.reduce((sum, entry) => sum + (entry.valid && entry.costUnknown !== true ? (entry.score?.cost_usd ?? 0) : 0), 0);
     const invalid = cases.filter((entry) => !entry.valid).length;

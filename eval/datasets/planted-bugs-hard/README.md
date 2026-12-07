@@ -25,6 +25,10 @@ Ten cases, each with one issue. Six plant a missing test and four plant a cross-
 
 `pull.title` and `pull.body` hold the source pull request's title and its full body, ending with one newline, as the live reviewer would see them. Bodies are not cut at any section. Most keep an `## OTS Materials` section. Those sections report what the author verified, so in the six missing-test cases they describe the tests the plant removes; none of them names the rule or defect a plant breaks.
 
+## Missing-test anchors
+
+A missing-test defect has two legitimate places for a finding: the code that lost its test, and the test file where the test belongs. Every `missing-test` issue therefore names one in `path` and `line` and the other in `also_at`, and the scorer offers the judge a finding near either. Before `also_at`, a reviewer that flagged the missing test on the other file was scored as missing it; this is why `flight-rules-stage-deleted-paths-missing-test`, `dash-records-for-personal-filter-untested` and `preflight-service-shape-indirect-return-untested` looked like perennial misses.
+
 ## Known skews
 
 - The six-line distance from the source commit's own edits holds for only 3 of the 10 cases, the three cross-file plants in `dash`. The other seven have no hunk of their own to measure from, as the next two points explain.
