@@ -26,6 +26,14 @@ describe("ProcessEvalEnvironment", () => {
     expect(evalInput().EVAL_BASELINE_PATH).toBe("eval/results/baseline.json");
   });
 
+  it("compares with no baseline when EVAL_BASELINE_PATH is blank, as eval.yml passes it on a run without one", () => {
+    vi.stubEnv("EVAL_BASELINE_PATH", "");
+    expect(evalInput().EVAL_BASELINE_PATH).toBeUndefined();
+
+    vi.stubEnv("EVAL_BASELINE_PATH", "  ");
+    expect(evalInput().EVAL_BASELINE_PATH).toBeUndefined();
+  });
+
   it("defaults to one claude review of every case with no cost cap", () => {
     const input = evalInput();
     expect(input).toMatchObject({ EVAL_REPEATS: 1, EVAL_REVIEWER: "claude", EVAL_CLAUDE_BIN: "claude", EVAL_OUT_DIR: "eval/out" });

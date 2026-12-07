@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FileBaselineSource } from "#src/eval/baseline/services/baseline-source/baseline-source.js";
-import { BaselineInvalidError, BaselineMissingError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
+import { BaselineInvalidError, BaselineMissingError, BaselineUnreadableError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
 
 describe("FileBaselineSource", () => {
   let root: string;
@@ -32,10 +32,12 @@ describe("FileBaselineSource", () => {
     const path = join(root, "bad.json");
     writeFileSync(path, "{");
 
-    expect(() => source.load(path)).toThrow(/the baseline is not valid JSON/);
+    expect(() => source.load(path)).toThrow(BaselineInvalidError);
+    expect(() => source.load(path)).toThrow(/the text is not valid JSON/);
   });
 
-  it("lets a read failure other than a missing file propagate rather than calling it invalid JSON", () => {
+  it("throws BaselineUnreadableError for a path that exists but cannot be read, rather than calling it invalid JSON", () => {
+    expect(() => source.load(root)).toThrow(BaselineUnreadableError);
     expect(() => source.load(root)).toThrow(/EISDIR/);
   });
 
