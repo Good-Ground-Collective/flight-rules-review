@@ -1,8 +1,14 @@
 import { ReviewEvalScorer } from "@good-ground-collective/flight-rules/review/eval";
-import type { AggregateReport, CaseAggregate } from "@good-ground-collective/flight-rules/review/eval";
-import type { EvalCaseRun, EvalReport, EvalReportMeta, EvalStopReason } from "#src/eval/models/eval-report/eval-report.js";
+import type { MetricSummary } from "@good-ground-collective/flight-rules/review/eval";
+import type { DatasetAggregate, EvalCaseRun, EvalReport, EvalReportMeta, EvalStopReason } from "#src/eval/models/eval-report/eval-report.js";
 import { UnavailableJudge } from "#src/eval/reporting/services/report-assembler/unavailable-judge.js";
 import { noiseFloor, type RecallObservation } from "#src/eval/services/noise-floor/noise-floor.js";
+
+/** The cost and duration summaries an aggregate carries when its runs reported them. */
+interface Measurements {
+  cost_usd?: MetricSummary;
+  duration_ms?: MetricSummary;
+}
 
 export interface ReportAssemblyRequest {
   cases: readonly EvalCaseRun[];
@@ -28,7 +34,7 @@ export class ScorerReportAssembler implements ReportAssembler {
     const cases = [...request.cases];
     const scored = cases.filter((entry) => entry.valid && entry.score !== undefined);
     const datasets = [...new Set(scored.map((entry) => entry.dataset))].sort();
-    const aggregate: Record<string, AggregateReport> = {};
+    const aggregate: Record<string, DatasetAggregate> = {};
     for (const dataset of datasets) aggregate[dataset] = this.aggregateDataset(scored.filter((entry) => entry.dataset === dataset));
 
     const observations: RecallObservation[] = this.completeRepeats(cases, request.stopReason !== undefined).flatMap((entry) =>
@@ -43,7 +49,7 @@ export class ScorerReportAssembler implements ReportAssembler {
     };
   }
 
-  private aggregateDataset(entries: readonly EvalCaseRun[]): AggregateReport {
+  private aggregateDataset(entries: readonly EvalCaseRun[]): DatasetAggregate {
     const everything = this.scorer.aggregate(entries.flatMap((entry) => (entry.score === undefined ? [] : [entry.score])));
     const costed = this.scorer.aggregate(entries.flatMap((entry) => (entry.score === undefined || entry.costUnknown === true ? [] : [entry.score])));
     const timed = this.scorer.aggregate(entries.flatMap((entry) => (entry.score === undefined || entry.durationUnknown === true ? [] : [entry.score])));
@@ -56,11 +62,13 @@ export class ScorerReportAssembler implements ReportAssembler {
     };
   }
 
-  private withMeasurements<T extends Pick<CaseAggregate, "cost_usd" | "duration_ms">>(aggregate: T, costed: Pick<CaseAggregate, "cost_usd"> | undefined, timed: Pick<CaseAggregate, "duration_ms"> | undefined): T {
-    const measured = { ...aggregate, cost_usd: costed?.cost_usd, duration_ms: timed?.duration_ms };
-    if (measured.cost_usd === undefined) delete measured.cost_usd;
-    if (measured.duration_ms === undefined) delete measured.duration_ms;
-    return measured;
+  private withMeasurements<T extends Measurements>(aggregate: T, costed: Measurements | undefined, timed: Measurements | undefined): Omit<T, keyof Measurements> & Measurements {
+    const { cost_usd: _cost, duration_ms: _duration, ...rest } = aggregate;
+    return {
+      ...rest,
+      ...(costed?.cost_usd === undefined ? {} : { cost_usd: costed.cost_usd }),
+      ...(timed?.duration_ms === undefined ? {} : { duration_ms: timed.duration_ms }),
+    };
   }
 
   private completeRepeats(cases: readonly EvalCaseRun[], cutShort: boolean): EvalCaseRun[] {

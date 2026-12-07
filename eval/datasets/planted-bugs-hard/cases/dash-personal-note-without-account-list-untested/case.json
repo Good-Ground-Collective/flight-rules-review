@@ -13,7 +13,13 @@
         "line": 86,
         "category": "testing",
         "severity": "major",
-        "description": "The PR says a new case passes accounts: [] and still expects the personal-account note with a null manageUrl, which is the point of reading accountKind from the feed instead of the separately loaded accounts list. That case is gone. The one remaining note test hands OwnedConnectionRows.rows a populated accounts list, so nothing shows that the note appears while the list is loading or unavailable, and the web change in owned-connection-rows.ts could start depending on the list again without a failing test. The empty-list case should be restored."
+        "description": "The PR says a new case passes accounts: [] and still expects the personal-account note with a null manageUrl, which is the point of reading accountKind from the feed instead of the separately loaded accounts list. That case is gone. The one remaining note test hands OwnedConnectionRows.rows a populated accounts list, so nothing shows that the note appears while the list is loading or unavailable, and the web change in owned-connection-rows.ts could start depending on the list again without a failing test. The empty-list case should be restored.",
+        "also_at": [
+          {
+            "path": "apps/web/src/lib/connections/owned-connection-rows.ts",
+            "line": 41
+          }
+        ]
       }
     ]
   },

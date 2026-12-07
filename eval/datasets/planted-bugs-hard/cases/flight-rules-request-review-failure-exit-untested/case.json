@@ -13,7 +13,14 @@
         "line": 150,
         "category": "testing",
         "severity": "major",
-        "description": "The PR says request-review tries every login, prints each outcome, and exits 1 when any request failed, and that the unit tests check this with three logins and the middle one failing. The command test that mocked requestReviewers with a failed login and expected the command to print the result and then reject with 'reviewer request failed for: <login>' is gone. Only the all-succeeded case is left, so nothing checks the throw in the request-review action in command.ts that turns failed logins into a non-zero exit. The host tests only cover the result object, not the exit. That exit is the reason the verb exists instead of pr create's best-effort reviewers, so the test should be restored."
+        "description": "The PR says request-review tries every login, prints each outcome, and exits 1 when any request failed, and that the unit tests check this with three logins and the middle one failing. The command test that mocked requestReviewers with a failed login and expected the command to print the result and then reject with 'reviewer request failed for: <login>' is gone. Only the all-succeeded case is left, so nothing checks the throw in the request-review action in command.ts that turns failed logins into a non-zero exit. The host tests only cover the result object, not the exit. That exit is the reason the verb exists instead of pr create's best-effort reviewers, so the test should be restored.",
+        "also_at": [
+          {
+            "path": "src/pr/commands/pr/command.ts",
+            "start_line": 94,
+            "line": 102
+          }
+        ]
       }
     ]
   },

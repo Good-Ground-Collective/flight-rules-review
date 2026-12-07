@@ -1,6 +1,5 @@
-import type { AggregateReport } from "@good-ground-collective/flight-rules/review/eval";
 import { z } from "zod";
-import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
+import type { DatasetAggregate, EvalReport } from "#src/eval/models/eval-report/eval-report.js";
 
 const CaseScoreFileSchema = z.object({
   dataset: z.string(),
@@ -15,7 +14,7 @@ const CaseScoreFileSchema = z.object({
   cost_usd: z.number().nonnegative().optional().describe("Absent when the run's cost is unknown."),
   duration_ms: z.number().nonnegative().optional().describe("Absent when the run's duration is unknown."),
 });
-const AggregateReportSchema = z.custom<AggregateReport>((value) => typeof value === "object" && value !== null);
+const AggregateReportSchema = z.custom<DatasetAggregate>((value) => typeof value === "object" && value !== null);
 
 const UsageLimitFileSchema = z
   .object({

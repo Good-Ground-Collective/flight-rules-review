@@ -13,7 +13,14 @@
         "line": 119,
         "category": "testing",
         "severity": "major",
-        "description": "The PR says the Postgres repository tests check four cases, including that a read older than its request is listed and a read at or after its request is not. The test that stored a read before and then at the request time is gone, so only the never-read and the no-request cases remain. The startup integration tests run on the in-memory sync-request repository, so nothing exercises the real gt(requestedAt, lastSyncedAt) comparison in connectionIdsAwaitingRead(). A flipped or inclusive comparison would re-read every connection on each deploy, or skip a stale one. A test that stores a read before the request and then one at the request time should be restored."
+        "description": "The PR says the Postgres repository tests check four cases, including that a read older than its request is listed and a read at or after its request is not. The test that stored a read before and then at the request time is gone, so only the never-read and the no-request cases remain. The startup integration tests run on the in-memory sync-request repository, so nothing exercises the real gt(requestedAt, lastSyncedAt) comparison in connectionIdsAwaitingRead(). A flipped or inclusive comparison would re-read every connection on each deploy, or skip a stale one. A test that stores a read before the request and then one at the request time should be restored.",
+        "also_at": [
+          {
+            "path": "apps/mission-control/src/github-feed/repositories/sync-requests/sync-request-repository.ts",
+            "start_line": 62,
+            "line": 73
+          }
+        ]
       }
     ]
   },

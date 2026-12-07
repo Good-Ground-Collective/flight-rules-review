@@ -13,7 +13,14 @@
         "line": 187,
         "category": "testing",
         "severity": "major",
-        "description": "The test that pinned the recovery behaviour when rewindWorkflow fails after cancelWorkflow succeeded was deleted. recover() must not count that workflow as moved, must warn that it was left cancelled and needs a manual re-run, and must carry on with the remaining workflows, and nothing else in the suite covers that path any more. The test should be restored, or replaced by one that asserts the same count, warning and continuation."
+        "description": "The test that pinned the recovery behaviour when rewindWorkflow fails after cancelWorkflow succeeded was deleted. recover() must not count that workflow as moved, must warn that it was left cancelled and needs a manual re-run, and must carry on with the remaining workflows, and nothing else in the suite covers that path any more. The test should be restored, or replaced by one that asserts the same count, warning and continuation.",
+        "also_at": [
+          {
+            "path": "apps/mission-control/src/platform/services/workflows/stranded-workflow-recovery.ts",
+            "start_line": 132,
+            "line": 139
+          }
+        ]
       }
     ]
   },

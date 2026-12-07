@@ -13,7 +13,14 @@
         "line": 89,
         "category": "testing",
         "severity": "major",
-        "description": "The PR says the reader tests cover personal connections being excluded from both syncTargets and recordsFor, including when an error is stored for the personal account. The personal-account describe block now only checks syncTargets. The test that stored a failure for a personal connection and expected recordsFor to return nothing is gone, so the accountKind filter that DrizzleObjectiveRecordReader.recordsFor applies in objective-record-reader.ts is not exercised by any test. That filter is what hides an old revision's stored personal-account error during a rolling deploy, so losing it would put the error back on Home. The recordsFor test should be restored."
+        "description": "The PR says the reader tests cover personal connections being excluded from both syncTargets and recordsFor, including when an error is stored for the personal account. The personal-account describe block now only checks syncTargets. The test that stored a failure for a personal connection and expected recordsFor to return nothing is gone, so the accountKind filter that DrizzleObjectiveRecordReader.recordsFor applies in objective-record-reader.ts is not exercised by any test. That filter is what hides an old revision's stored personal-account error during a rolling deploy, so losing it would put the error back on Home. The recordsFor test should be restored.",
+        "also_at": [
+          {
+            "path": "apps/mission-control/src/objectives/repositories/objective-records/objective-record-reader.ts",
+            "start_line": 100,
+            "line": 113
+          }
+        ]
       }
     ]
   },

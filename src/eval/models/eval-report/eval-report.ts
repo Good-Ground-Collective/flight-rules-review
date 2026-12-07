@@ -1,5 +1,11 @@
-import type { AggregateReport, CaseScore } from "@good-ground-collective/flight-rules/review/eval";
+import type { AggregateReport, CaseAggregate, CaseScore } from "@good-ground-collective/flight-rules/review/eval";
 import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
+
+/** A case's aggregate as the eval reports it: its cost or duration is left out when a run did not report one. */
+export type ReportedCaseAggregate = Omit<CaseAggregate, "cost_usd" | "duration_ms"> & Partial<Pick<CaseAggregate, "cost_usd" | "duration_ms">>;
+
+/** One dataset's aggregate, with each case's measurements optional as in `ReportedCaseAggregate`. */
+export type DatasetAggregate = Omit<AggregateReport, "cases"> & { cases: ReportedCaseAggregate[] };
 
 /** One review of one case at one repeat. `score` is the package's own shape and keeps its wire keys. */
 export interface EvalCaseRun {
@@ -64,7 +70,7 @@ export interface EvalReportMeta {
 export interface EvalReport {
   cases: EvalCaseRun[];
   /** Valid runs only, one report per dataset so datasets are never blended. */
-  aggregate: Record<string, AggregateReport>;
+  aggregate: Record<string, DatasetAggregate>;
   noiseFloor: DatasetNoiseFloor[];
   /** How many runs were excluded as invalid. */
   invalidRuns: number;

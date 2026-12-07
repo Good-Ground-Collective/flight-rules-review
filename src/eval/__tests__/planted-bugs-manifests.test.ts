@@ -42,6 +42,15 @@ describe.each(DATASETS)("$dataset manifests", ({ folder, dataset, minimumCases }
     expect(patch).toMatch(/^@@ -\d+(,\d+)? \+\d+(,\d+)? @@/m);
   });
 
+  it.each(manifests.filter(({ parsed }) => parsed.data?.plant.classes.includes("missing-test")))(
+    "$path anchors its missing test at both the code and the test file",
+    ({ parsed }) => {
+      for (const issue of parsed.data?.eval.issues ?? []) {
+        expect(issue.also_at?.length ?? 0).toBeGreaterThan(0);
+      }
+    },
+  );
+
   it("uses each case id once", () => {
     const ids = manifests.map(({ parsed }) => parsed.data?.eval.id);
 

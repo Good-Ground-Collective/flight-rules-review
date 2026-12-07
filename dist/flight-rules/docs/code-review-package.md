@@ -116,7 +116,9 @@ const {
   `path|start_line|line|subject`; a missing `start_line` is empty.
 - `applyVerdicts(review, verdicts)` takes verdicts validated by
   `VerdictSchema`. It drops rejected findings, keeps findings without a verdict
-  and returns unknown keys in `problems`. A rejection requires a reason.
+  and returns unknown keys in `problems`. A rejection requires a reason. The
+  verifier is a filter, never a second reviewer. In strict mode a consumer must
+  not pass a rejection of a blocking Tier A finding to `applyVerdicts`.
 
 ## Repository context
 
@@ -151,7 +153,11 @@ and its separate risk gate, is the final write. The local skill posts COMMENT.
 tlp-actions keeps its Tier 1 High pilot hold separate from the core outcome.
 It owns prompt assembly, CI/bot triggers, posting/chunking, human-readable
 summary shortening, and its remediation round cap. The action and local skill
-must not run two independent reviewers and merge their opinions.
+may run lens passes merged by `ReviewEnsemble.merge`, plus an optional
+verifier filter (see Lens ensembles). Both sit behind consumer inputs, are off
+by default, and are adopted only on eval evidence. They must not run two
+independent reviewers and merge their opinions: the merge is deterministic,
+and the verifier only filters.
 
 ## Changed lines
 
@@ -200,7 +206,10 @@ carries no scorer code, and it ships no model SDK.
 
 `EvalCaseSchema` is `{ id, repo, base_sha, head_sha, dataset, exhaustive
 (default false), issues }`, where each issue is `{ id, path, start_line?, line,
-category?, severity?, description }`. Set `exhaustive` only when `issues` is the
+category?, severity?, description, also_at? }`. `also_at` lists other
+`{ path, start_line?, line }` anchors for a defect with more than one legitimate
+location, such as a missing test, which a reviewer may pin to the untested code
+or to the test file. Set `exhaustive` only when `issues` is the
 complete ground truth; precision is reported only then.
 
 `Judge` is `judge(issue, finding): Promise<{ same: boolean; reason: string }>`.
@@ -208,8 +217,9 @@ The consumer chooses the model and credentials.
 
 `new ReviewEvalScorer({ judge, lineWindow? })` (default window 5).
 `score(case, review, { cost_usd, duration_ms })` matches one-to-one. A finding
-is a candidate for an issue when it shares the path and overlaps the issue's
-range widened by `lineWindow`, or has line 0. The judge sees only candidates,
+is a candidate for an issue when it shares the path of the issue or of one of
+its `also_at` anchors and overlaps that anchor's range widened by `lineWindow`,
+or has line 0. Its distance is the nearest matching anchor's. The judge sees only candidates,
 nearest first, one call at a time. Informational findings are neither matched
 nor false positives. The result has `matches`, `missed_issue_ids`,
 `unmatched_finding_indexes`, `recall`, `precision` (exhaustive cases only),
@@ -225,7 +235,8 @@ repeat. Runs and cases where a metric is undefined are excluded from its
 mean, standard deviation and union recall; when every run lacks it, the
 aggregate metric is omitted too, as is overall union recall for a dataset with
 no issues. Aggregating an empty list omits every metric, cost and duration
-included. An issue's `start_line`, when present, must not exceed a positive
+included. Every per-case aggregate always carries cost and duration, as it
+is built from at least one run. An issue's `start_line`, when present, must not exceed a positive
 `line`; a file-level issue (`line: 0`) has no `start_line`.
 
 ```ts
