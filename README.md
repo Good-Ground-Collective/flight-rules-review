@@ -247,11 +247,24 @@ Recorded on `planted-bugs-v1` (30 cases) with reviewer `claude-opus-5-5`, judge 
 | Oracle reviewer | recall 1.00 on all 30 cases | `eval/results/oracle-empty.json` |
 | Empty reviewer | recall 0.00 on all 30 cases | `eval/results/oracle-empty.json` |
 | Judge agreement with blind human labels | 40/40 pairs (kappa 1.00) | `eval/results/judge-agreement.json` |
-| Baseline recall, 5 repeats | mean 0.973, sd 0.015 across repeats (min 0.967, max 1.000) | `eval/results/baseline-planted-bugs-v1.json` |
+| Baseline recall, 5 repeats | mean 0.987, sd 0.02 across repeats (min 0.967, max 1.000) | `eval/results/baseline-planted-bugs-v1.json` |
 | Baseline union recall | 1.00 | `eval/results/baseline-planted-bugs-v1.json` |
-| Baseline cost | about $0.97 per review (estimate from `total_cost_usd`; $146 for 150 reviews) | `eval/results/baseline-planted-bugs-v1.json` |
+| Baseline cost | about $0.87 per review (estimate from `total_cost_usd`; $131 for 150 reviews) | `eval/results/baseline-planted-bugs-v1.json` |
+| Earlier baseline, scored before `also_at` | mean 0.973, sd 0.015 across repeats | git history of `eval/results/baseline-planted-bugs-v1.json` |
 
-Only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repeats. Of the 40 labelled pairs, 12 were judged different and 11 of those came from that one case, so agreement tests the judge's matches more than its rejection of near misses. Each results file records how its runs were made, including the runs that used a local Claude Code login while the organisation token was rate-limited.
+Both baselines were recorded in Actions at `15fce16`, after missing-test cases gained `also_at` anchors (#110) and flight-rules moved to 3.21.0, whose bundled review docs also changed the reviewer prompt. The two changes are measured together. Two cases were missed once each: `dash-needs-you-session-unique-index-migration` and `dash-push-subscription-drop-recreate-migration`. `flight-rules-stage-deleted-paths-missing-test`, which the earlier baseline missed in 4 of 5 repeats, was found in every repeat: its findings anchored at the test file, which the scorer now accepts.
+
+`planted-bugs-hard-v1` (10 cases), same reviewer, judge and commit:
+
+| Check | Result | File |
+| --- | --- | --- |
+| Baseline recall, 5 repeats | mean 0.84, sd 0.11 across repeats (min 0.70, max 1.00) | `eval/results/baseline-planted-bugs-hard-v1.json` |
+| Baseline union recall | 1.00 | `eval/results/baseline-planted-bugs-hard-v1.json` |
+| Baseline cost | about $1.06 per review ($53 for 50 reviews) | `eval/results/baseline-planted-bugs-hard-v1.json` |
+
+v1 has little headroom left; the hard dataset has some. Every hard case was found at least once, so its misses are inconsistency, not blind spots. They sit in four missing-test cases: `dash-personal-note-without-account-list-untested` (found in 2 of 5 runs), `dash-summary-retention-boundary-tests-missing` and `preflight-service-shape-indirect-return-untested` (3 of 5), and `dash-awaiting-read-comparison-untested` (4 of 5). A prompt change that makes missing-test findings reliable would show there.
+
+In the earlier v1 baseline, only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repeats. Of the 40 labelled pairs, 12 were judged different and 11 of those came from that one case, so agreement tests the judge's matches more than its rejection of near misses. Each results file records how its runs were made in its `run` field.
 
 ### File coverage
 
@@ -259,10 +272,10 @@ Only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repea
 
 | Dataset | Coverage off | Coverage on |
 | --- | --- | --- |
-| `planted-bugs-v1` (30 cases) | 0.973 (5 repeats, the recorded baseline) | 0.967 |
+| `planted-bugs-v1` (30 cases) | 0.973 (5 repeats, the earlier baseline) | 0.967 |
 | `planted-bugs-hard-v1` (10 cases) | 0.80 (1 repeat, at `ef1bcc6`) | 0.70 |
 
-On v1, coverage on missed the same case the baseline misses. On the hard dataset, it missed one more case than coverage off. Cost and duration per review were about the same. Because the screen showed no gain, the full 5-repeat coverage-on run was not made. Revisit the default only if a later prompt change gives coverage a reason to help, and then compare 5-repeat runs with coverage on and off.
+Both screens were scored before missing-test cases gained `also_at` anchors (#110), so some of the misses they counted were findings at the test file rather than at the untested code. On v1, coverage on missed the same case the earlier baseline misses. On the hard dataset, it missed one more case than coverage off. Cost and duration per review were about the same. Because the screen showed no gain, the full 5-repeat coverage-on run was not made. Revisit the default only if a later prompt change gives coverage a reason to help, and then compare 5-repeat runs with coverage on and off.
 
 A run's report records whether coverage was required (`require_file_coverage`). Shards with different settings are never merged, and the baseline comparison used by the prompt-change check refuses a run whose setting differs from its baseline, because that check measures a prompt change, not the coverage setting.
 
@@ -276,7 +289,7 @@ A run's report records whether coverage was required (`require_file_coverage`). 
 | Notional cost per case | $1.20 | $3.50 |
 | Duration per case | 2.2 min | 5.8 min |
 
-Every case scored the same with and without lenses, so both runs missed the same two missing-test cases. `planted-bugs-v1` was not screened: its union recall is already 1.00, so it cannot show a gain. Because the screen showed no gain at about three times the cost, the full 5-repeat lens-on run was not made, and the planned verifier pass (#69) was dropped. The lens passes remain available behind the input. Revisit the default only after a lens prompt change, and then compare 5-repeat runs with lenses on and off.
+Every case scored the same with and without lenses, so both runs missed the same two missing-test cases. This screen was also scored before `also_at` anchors (#110); the hard dataset's re-baseline (0.84 over 5 repeats) is the figure a future lens screen should beat. `planted-bugs-v1` was not screened: its union recall is already 1.00, so it cannot show a gain. Because the screen showed no gain at about three times the cost, the full 5-repeat lens-on run was not made, and the planned verifier pass (#69) was dropped. The lens passes remain available behind the input. Revisit the default only after a lens prompt change, and then compare 5-repeat runs with lenses on and off.
 
 How the passes run:
 

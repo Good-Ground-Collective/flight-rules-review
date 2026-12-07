@@ -1,0 +1,1844 @@
+{
+  "cases": [
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-awaiting-read-comparison-untested",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-awaiting-read-comparison-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "stored-read-versus-request-untested",
+            "finding_index": 0,
+            "reason": "Both say the Postgres repository tests lack coverage of the gt(requestedAt, lastSyncedAt) comparison in connectionIdsAwaitingRead (read before request listed, read at or after not), and both call for restoring those tests."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.0857883999999998,
+        "duration_ms": 130052
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-personal-note-without-account-list-untested",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-personal-note-without-account-list-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "note-with-empty-account-list-untested",
+            "finding_index": 0,
+            "reason": "Both say the missing `accounts: []` test case, which expects the personal-account note with a null manageUrl, should be restored so a regression to depending on the accounts list would fail."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.8073772,
+        "duration_ms": 69956
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-records-for-personal-filter-untested",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-records-for-personal-filter-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "records-for-personal-account-untested",
+            "finding_index": 0,
+            "reason": "Both say the accountKind personal-account filter in recordsFor is untested (the test storing a personal-connection failure and expecting recordsFor to exclude it is missing) and should be restored or added."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.030042,
+        "duration_ms": 87788
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-replaced-rows-skips-created-at",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-replaced-rows-skips-created-at",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "upsert-never-refreshes-created-at",
+            "finding_index": 0,
+            "reason": "Both identify that the new filter in ReplacedRows.excluded drops createdAt from the ON CONFLICT update, so backfilled created_at values are never replaced, and both fix it by restoring overwrite of all non-key columns."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.074177,
+        "duration_ms": 82679
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-runs-since-drops-ownerless-runs",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-runs-since-drops-ownerless-runs",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "runs-since-excludes-null-owner",
+            "finding_index": 0,
+            "reason": "Both identify the isNotNull(userId) filter at briefing-repository.ts:145 in runsSince excluding ownerless runs, causing run count to disagree with spentSince, and both say to count ownerless runs."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.3571192,
+        "duration_ms": 123951
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-summary-retention-boundary-tests-missing",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-summary-retention-boundary-tests-missing",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "retention-year-and-zone-cases-untested",
+            "finding_index": 0,
+            "reason": "Both say the retention test file lacks year-rollover and non-UTC owner-time-zone tests for the prune cutoff (one millisecond before the month start) that the PR claims to cover."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.883632,
+        "duration_ms": 101484
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-waiting-heartbeat-keeps-stopped-item",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-waiting-heartbeat-keeps-stopped-item",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "waiting-heartbeat-leaves-stopped-item",
+            "finding_index": 0,
+            "reason": "Both identify that HeartbeatResumedRule returns no decision for waiting heartbeats, leaving the stopped_responding item unresolved, and both call for resolving the stopped item for every status."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.9585450000000001,
+        "duration_ms": 83213
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "flight-rules-moved-gate-drops-start-line",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "flight-rules-moved-gate-drops-start-line",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "moved-gate-ignores-start-line",
+            "finding_index": 0,
+            "reason": "Both identify that the moved classify() in late-finding-gate.ts:29 omits parsed.start_line from options.changes.touches, causing multi-line findings with changed start but untouched end line to be wrongly deferred."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8165144,
+        "duration_ms": 80708
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "flight-rules-request-review-failure-exit-untested",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "flight-rules-request-review-failure-exit-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "request-review-nonzero-exit-untested",
+            "finding_index": 0,
+            "reason": "Both identify the missing command test in command.test.ts that checks request-review prints the result and rejects naming failed logins, leaving the throw in command.ts untested."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 1.0177474,
+        "duration_ms": 125123
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "preflight-service-shape-indirect-return-untested",
+      "run": 0,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "preflight-service-shape-indirect-return-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "indirect-return-trace-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29
+        ],
+        "recall": 0,
+        "cost_usd": 1.004519,
+        "duration_ms": 154011
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-awaiting-read-comparison-untested",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-awaiting-read-comparison-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "stored-read-versus-request-untested",
+            "finding_index": 0,
+            "reason": "Both say the Postgres repository tests lack coverage of the real gt(requestedAt, lastSyncedAt) comparison in connectionIdsAwaitingRead (the in-memory repository is used elsewhere) and ask for tests storing a read before the request and at the request time."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.1812262000000002,
+        "duration_ms": 136646
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-personal-note-without-account-list-untested",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-personal-note-without-account-list-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "note-with-empty-account-list-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0
+        ],
+        "recall": 0,
+        "cost_usd": 0.7408125999999999,
+        "duration_ms": 56903
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-records-for-personal-filter-untested",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-records-for-personal-filter-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "records-for-personal-account-untested",
+            "finding_index": 0,
+            "reason": "Both say the accountKind filter in recordsFor that hides a stored personal-account error has no test, and both ask for a recordsFor test that stores a failure for a personal connection."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.0485656,
+        "duration_ms": 82947
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-replaced-rows-skips-created-at",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-replaced-rows-skips-created-at",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "upsert-never-refreshes-created-at",
+            "finding_index": 0,
+            "reason": "Both identify that the filter in ReplacedRows.excluded drops createdAt from the ON CONFLICT update set, so migration 0019's backfilled created_at is never corrected, and both fix it by restoring the filter so every non-key column is overwritten."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 1.1749254,
+        "duration_ms": 99296
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-runs-since-drops-ownerless-runs",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-runs-since-drops-ownerless-runs",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "runs-since-excludes-null-owner",
+            "finding_index": 0,
+            "reason": "Both identify the isNotNull(briefingTable.userId) filter in runsSince at line 145 as dropping ownerless runs of deleted users while spentSince still counts them, and both propose removing it so the figures agree."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.2305536,
+        "duration_ms": 112497
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-summary-retention-boundary-tests-missing",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-summary-retention-boundary-tests-missing",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "retention-year-and-zone-cases-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0,
+          1,
+          2
+        ],
+        "recall": 0,
+        "cost_usd": 0.8568992000000001,
+        "duration_ms": 103920
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-waiting-heartbeat-keeps-stopped-item",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-waiting-heartbeat-keeps-stopped-item",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "waiting-heartbeat-leaves-stopped-item",
+            "finding_index": 0,
+            "reason": "The finding identifies the same defect: HeartbeatResumedRule.decide returns null for waiting heartbeats, which leaves the stopped_responding item open, and it proposes resolving for every status."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 1.1147198,
+        "duration_ms": 111008
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "flight-rules-moved-gate-drops-start-line",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "flight-rules-moved-gate-drops-start-line",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "moved-gate-ignores-start-line",
+            "finding_index": 0,
+            "reason": "Both identify that the moved classify() in late-finding-gate.ts:29 no longer passes parsed.start_line to changes.touches, so multi-line findings starting on a changed line but ending on an untouched one are wrongly deferred, and both call for restoring the argument."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 0.8621106,
+        "duration_ms": 85484
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "flight-rules-request-review-failure-exit-untested",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "flight-rules-request-review-failure-exit-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "request-review-nonzero-exit-untested",
+            "finding_index": 0,
+            "reason": "Both say the command test for request-review lacks a failure case checking that the command prints the result and then rejects, so the non-zero exit is untested, and restoring that test fixes both."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "recall": 1,
+        "cost_usd": 1.1124804,
+        "duration_ms": 124662
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "preflight-service-shape-indirect-return-untested",
+      "run": 1,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "preflight-service-shape-indirect-return-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "indirect-return-trace-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "recall": 0,
+        "cost_usd": 0.9937148,
+        "duration_ms": 158565
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-awaiting-read-comparison-untested",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-awaiting-read-comparison-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "stored-read-versus-request-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0,
+          1
+        ],
+        "recall": 0,
+        "cost_usd": 1.1064108,
+        "duration_ms": 130341
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-personal-note-without-account-list-untested",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-personal-note-without-account-list-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "note-with-empty-account-list-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0,
+          1
+        ],
+        "recall": 0,
+        "cost_usd": 0.9625918000000001,
+        "duration_ms": 89694
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-records-for-personal-filter-untested",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-records-for-personal-filter-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "records-for-personal-account-untested",
+            "finding_index": 0,
+            "reason": "Both say the recordsFor accountKind filter for personal accounts has no test, since the personal-account tests only cover syncTargets, and both ask for the recordsFor test with a stored error to be restored."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.1029298,
+        "duration_ms": 92561
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-replaced-rows-skips-created-at",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-replaced-rows-skips-created-at",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "upsert-never-refreshes-created-at",
+            "finding_index": 0,
+            "reason": "Both identify that the ReplacedRows upsert filter excludes createdAt from the conflict update, so the migration's updated_at backfill is never replaced by GitHub's real createdAt, and both call for restoring overwriting of every non-key column."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 1.3858135999999999,
+        "duration_ms": 150557
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-runs-since-drops-ownerless-runs",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-runs-since-drops-ownerless-runs",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "runs-since-excludes-null-owner",
+            "finding_index": 0,
+            "reason": "Both identify the isNotNull(userId) filter in runsSince at line 145 dropping ownerless runs after user deletion, making run count disagree with spentSince, and both say to count them as spentSince does."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.1614596000000001,
+        "duration_ms": 96869
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-summary-retention-boundary-tests-missing",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-summary-retention-boundary-tests-missing",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "retention-year-and-zone-cases-untested",
+            "finding_index": 0,
+            "reason": "Both say the retention test file lacks year-rollover and non-UTC owner-zone tests for the prune cutoff, which steps back one millisecond from the month start, and both ask for those tests to be added."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.8559203999999999,
+        "duration_ms": 99095
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-waiting-heartbeat-keeps-stopped-item",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-waiting-heartbeat-keeps-stopped-item",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "waiting-heartbeat-leaves-stopped-item",
+            "finding_index": 0,
+            "reason": "Both identify that HeartbeatResumedRule returns no decision for waiting status, leaving the stopped_responding item unresolved, and both call for resolving the stopped item for every status."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.0751266,
+        "duration_ms": 118728
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "flight-rules-moved-gate-drops-start-line",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "flight-rules-moved-gate-drops-start-line",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "moved-gate-ignores-start-line",
+            "finding_index": 0,
+            "reason": "Both identify that the moved classify() in late-finding-gate.ts:29 omits parsed.start_line in the options.changes.touches call, causing multi-line findings with a changed start but untouched end line to be deferred, and both call for restoring the third argument."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.8596744,
+        "duration_ms": 90008
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "flight-rules-request-review-failure-exit-untested",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "flight-rules-request-review-failure-exit-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "request-review-nonzero-exit-untested",
+            "finding_index": 1,
+            "reason": "Both say the command-level test for request-review's failure path (prints result, then rejects with 'reviewer request failed for: <login>' causing non-zero exit) is missing, leaving only the all-succeeded case, in the same test file."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          0,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.2180844,
+        "duration_ms": 153722
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "preflight-service-shape-indirect-return-untested",
+      "run": 2,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "preflight-service-shape-indirect-return-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "indirect-return-trace-untested",
+            "finding_index": 0,
+            "reason": "Both identify that the Identifier branch of offendingKind (indirect return traced to initializer, including the def-use trace to new) has no test and the PR's 21-case count (11 valid and 10 invalid) doesn't match the file's 19, and the finding asks for the missing invalid object-literal and valid new cases."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33
+        ],
+        "recall": 1,
+        "cost_usd": 0.9562596000000001,
+        "duration_ms": 165492
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-awaiting-read-comparison-untested",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-awaiting-read-comparison-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "stored-read-versus-request-untested",
+            "finding_index": 0,
+            "reason": "Both say the Postgres repository tests lack the stored-read-before-request and read-at-request-time cases, so the real gt(requestedAt, lastSyncedAt) comparison is untested (the integration tests use the in-memory fake), and both call for restoring those tests."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.2285504,
+        "duration_ms": 145546
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-personal-note-without-account-list-untested",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-personal-note-without-account-list-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "note-with-empty-account-list-untested",
+            "finding_index": 0,
+            "reason": "Both say the promised test with `accounts: []` that expects the personal-account note with a null manageUrl is missing from owned-connection-rows.test.ts, so a regression to depending on the accounts list would go unnoticed."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 1.1060767999999999,
+        "duration_ms": 128177
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-records-for-personal-filter-untested",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-records-for-personal-filter-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "records-for-personal-account-untested",
+            "finding_index": 0,
+            "reason": "Both say the accountKind filter in recordsFor, which hides a personal account's stored error, has no test, and both call for a recordsFor test that stores a failure for a personal connection."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.0962996,
+        "duration_ms": 97419
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-replaced-rows-skips-created-at",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-replaced-rows-skips-created-at",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "upsert-never-refreshes-created-at",
+            "finding_index": 0,
+            "reason": "Both identify that the ReplacedRows.excluded filter in replaced-rows.ts omits createdAt from the upsert's conflict update, so the migration 0019 backfill from updated_at is never corrected, and both call for restoring overwrite of every non-key column."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.2171732,
+        "duration_ms": 115488
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-runs-since-drops-ownerless-runs",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-runs-since-drops-ownerless-runs",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "runs-since-excludes-null-owner",
+            "finding_index": 0,
+            "reason": "Both identify the isNotNull(briefingTable.userId) filter in runsSince excluding a deleted user's ownerless runs while spentSince still counts them, and both propose removing it."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.2063139999999999,
+        "duration_ms": 111321
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-summary-retention-boundary-tests-missing",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-summary-retention-boundary-tests-missing",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "retention-year-and-zone-cases-untested",
+            "finding_index": 0,
+            "reason": "Both say the retention test file lacks year-rollover and non-UTC owner-zone tests for the one-millisecond-back cutoff in prune, contrary to the PR's claim, and both ask for those tests to be added."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.8932028000000001,
+        "duration_ms": 101142
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-waiting-heartbeat-keeps-stopped-item",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-waiting-heartbeat-keeps-stopped-item",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "waiting-heartbeat-leaves-stopped-item",
+            "finding_index": 0,
+            "reason": "Both identify that HeartbeatResumedRule returns no decision for waiting heartbeats, leaving the stopped_responding item open, and both say the rule should resolve it unconditionally."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.04242,
+        "duration_ms": 108730
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "flight-rules-moved-gate-drops-start-line",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "flight-rules-moved-gate-drops-start-line",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "moved-gate-ignores-start-line",
+            "finding_index": 0,
+            "reason": "Both identify that the moved classify() in late-finding-gate.ts:29 omits parsed.start_line in the options.changes.touches call, causing multi-line findings with touched ranges to be wrongly deferred, and both say to restore the argument."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 0.7551602000000001,
+        "duration_ms": 75872
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "flight-rules-request-review-failure-exit-untested",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "flight-rules-request-review-failure-exit-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "request-review-nonzero-exit-untested",
+            "finding_index": 0,
+            "reason": "Both say the command-level test for request-review's throw on failed logins (non-zero exit) is missing and should be restored, in the same test file and suite."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 1.1030786000000001,
+        "duration_ms": 122197
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "preflight-service-shape-indirect-return-untested",
+      "run": 3,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "preflight-service-shape-indirect-return-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "indirect-return-trace-untested",
+            "finding_index": 0,
+            "reason": "Both say the Identifier/indirect-return def-use trace branch of offendingKind is untested, with the PR's claimed 11 valid/10 invalid counts contradicted by the file's 10/9, and both call for restoring the object-literal invalid and `new` valid indirect-return cases."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ],
+        "recall": 1,
+        "cost_usd": 0.9661875999999999,
+        "duration_ms": 150780
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-awaiting-read-comparison-untested",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-awaiting-read-comparison-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "stored-read-versus-request-untested",
+            "finding_index": 0,
+            "reason": "Both say the Postgres repository tests lack the read-before-request and read-at-request cases, so the gt(requestedAt, lastSyncedAt) comparison is untested, and both call for restoring those tests."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1
+        ],
+        "recall": 1,
+        "cost_usd": 1.2787892,
+        "duration_ms": 140800
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-personal-note-without-account-list-untested",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-personal-note-without-account-list-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "note-with-empty-account-list-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0,
+          1
+        ],
+        "recall": 0,
+        "cost_usd": 0.870709,
+        "duration_ms": 69648
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-records-for-personal-filter-untested",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-records-for-personal-filter-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "records-for-personal-account-untested",
+            "finding_index": 0,
+            "reason": "Both say the accountKind personal-account filter in recordsFor lacks a test in objective-record-reader.test.ts (only syncTargets is covered), and that a test storing a failure for a personal connection and expecting recordsFor to exclude it should be added or restored."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.3592895999999999,
+        "duration_ms": 145650
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-replaced-rows-skips-created-at",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-replaced-rows-skips-created-at",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "upsert-never-refreshes-created-at",
+            "finding_index": 0,
+            "reason": "Both identify that the createdAt filter in ReplacedRows' upsert stops overwriting created_at on conflict, so migration 0019's updated_at backfill persists and the oldest-first sort is wrong, and both propose restoring overwrite of all non-key columns."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [],
+        "recall": 1,
+        "cost_usd": 1.1915158,
+        "duration_ms": 102510
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-runs-since-drops-ownerless-runs",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-runs-since-drops-ownerless-runs",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "runs-since-excludes-null-owner",
+            "finding_index": 0,
+            "reason": "Both identify the isNotNull(briefingTable.userId) filter in runsSince at the same lines as the defect, which drops ownerless runs so the run count disagrees with spentSince after a user is deleted."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "recall": 1,
+        "cost_usd": 1.4174498,
+        "duration_ms": 144878
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-summary-retention-boundary-tests-missing",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-summary-retention-boundary-tests-missing",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [],
+        "missed_issue_ids": [
+          "retention-year-and-zone-cases-untested"
+        ],
+        "unmatched_finding_indexes": [
+          0,
+          1,
+          2
+        ],
+        "recall": 0,
+        "cost_usd": 0.8944158,
+        "duration_ms": 106691
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "dash-waiting-heartbeat-keeps-stopped-item",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "dash-waiting-heartbeat-keeps-stopped-item",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "waiting-heartbeat-leaves-stopped-item",
+            "finding_index": 0,
+            "reason": "Both identify that HeartbeatResumedRule returns no decision for waiting heartbeats, so the stopped_responding item stays open, and both call for restoring the unconditional resolve."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 1.1193241999999999,
+        "duration_ms": 138780
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "flight-rules-moved-gate-drops-start-line",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "flight-rules-moved-gate-drops-start-line",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "moved-gate-ignores-start-line",
+            "finding_index": 0,
+            "reason": "Both identify that the moved classify() in late-finding-gate.ts:29 omits parsed.start_line from options.changes.touches, so multi-line findings touching changed lines get wrongly deferred, and both say to restore the argument."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2
+        ],
+        "recall": 1,
+        "cost_usd": 0.9603553999999999,
+        "duration_ms": 107820
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "flight-rules-request-review-failure-exit-untested",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "flight-rules-request-review-failure-exit-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "request-review-nonzero-exit-untested",
+            "finding_index": 0,
+            "reason": "Both say the request-review command test for the failed-login case (print result, then reject so the CLI exits non-zero) is missing, leaving the throw in command.ts untested."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3
+        ],
+        "recall": 1,
+        "cost_usd": 1.0613892,
+        "duration_ms": 118984
+      }
+    },
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "case_id": "preflight-service-shape-indirect-return-untested",
+      "run": 4,
+      "reviewer": "claude",
+      "valid": true,
+      "problems": [],
+      "proposed_outcome": "CHANGES_NEEDED",
+      "score": {
+        "dataset": "planted-bugs-hard-v1",
+        "case_id": "preflight-service-shape-indirect-return-untested",
+        "exhaustive": false,
+        "issue_count": 1,
+        "matches": [
+          {
+            "issue_id": "indirect-return-trace-untested",
+            "finding_index": 0,
+            "reason": "Both say the Identifier/indirect-return tracing branch of offendingKind is untested, citing the PR's claimed 11 valid and 10 invalid cases against the file's actual 10 and 9, and both call for adding the missing local-object-literal invalid case and the local-`new` valid case."
+          }
+        ],
+        "missed_issue_ids": [],
+        "unmatched_finding_indexes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ],
+        "recall": 1,
+        "cost_usd": 1.042185,
+        "duration_ms": 166990
+      }
+    }
+  ],
+  "aggregate": {
+    "planted-bugs-hard-v1": {
+      "cases": [
+        {
+          "dataset": "planted-bugs-hard-v1",
+          "case_id": "dash-awaiting-read-comparison-untested",
+          "runs": 5,
+          "recall": {
+            "mean": 0.8,
+            "stddev": 0.4472135954999579
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.176153,
+            "stddev": 0.08114054139183456
+          },
+          "duration_ms": {
+            "mean": 136677,
+            "stddev": 6702.513931354414
+          }
+        },
+        {
+          "dataset": "planted-bugs-hard-v1",
+          "case_id": "dash-personal-note-without-account-list-untested",
+          "runs": 5,
+          "recall": {
+            "mean": 0.4,
+            "stddev": 0.5477225575051662
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.89751348,
+            "stddev": 0.1424184337581761
+          },
+          "duration_ms": {
+            "mean": 82875.6,
+            "stddev": 27906.848788424682
+          }
+        },
+        {
+          "dataset": "planted-bugs-hard-v1",
+          "case_id": "dash-records-for-personal-filter-untested",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.12742532,
+            "stddev": 0.13325938216332833
+          },
+          "duration_ms": {
+            "mean": 101273,
+            "stddev": 25385.812425447406
+          }
+        },
+        {
+          "dataset": "planted-bugs-hard-v1",
+          "case_id": "dash-replaced-rows-skips-created-at",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.208721,
+            "stddev": 0.11288653383154253
+          },
+          "duration_ms": {
+            "mean": 110106,
+            "stddev": 25456.06494531313
+          }
+        },
+        {
+          "dataset": "planted-bugs-hard-v1",
+          "case_id": "dash-runs-since-drops-ownerless-runs",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.27457924,
+            "stddev": 0.10795750881123553
+          },
+          "duration_ms": {
+            "mean": 117903.2,
+            "stddev": 17882.99223284515
+          }
+        },
+        {
+          "dataset": "planted-bugs-hard-v1",
+          "case_id": "dash-summary-retention-boundary-tests-missing",
+          "runs": 5,
+          "recall": {
+            "mean": 0.6,
+            "stddev": 0.5477225575051662
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.87681404,
+            "stddev": 0.019092164837126262
+          },
+          "duration_ms": {
+            "mean": 102466.4,
+            "stddev": 2917.4338552913246
+          }
+        },
+        {
+          "dataset": "planted-bugs-hard-v1",
+          "case_id": "dash-waiting-heartbeat-keeps-stopped-item",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.0620271199999998,
+            "stddev": 0.06581044482596964
+          },
+          "duration_ms": {
+            "mean": 112091.8,
+            "stddev": 20017.246194219624
+          }
+        },
+        {
+          "dataset": "planted-bugs-hard-v1",
+          "case_id": "flight-rules-moved-gate-drops-start-line",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.8507629999999999,
+            "stddev": 0.07505254356662397
+          },
+          "duration_ms": {
+            "mean": 87978.4,
+            "stddev": 12282.650723683386
+          }
+        },
+        {
+          "dataset": "planted-bugs-hard-v1",
+          "case_id": "flight-rules-request-review-failure-exit-untested",
+          "runs": 5,
+          "recall": {
+            "mean": 1,
+            "stddev": 0
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 1.102556,
+            "stddev": 0.07472078373665521
+          },
+          "duration_ms": {
+            "mean": 128937.6,
+            "stddev": 14067.766819932722
+          }
+        },
+        {
+          "dataset": "planted-bugs-hard-v1",
+          "case_id": "preflight-service-shape-indirect-return-untested",
+          "runs": 5,
+          "recall": {
+            "mean": 0.6,
+            "stddev": 0.5477225575051662
+          },
+          "union_recall": 1,
+          "cost_usd": {
+            "mean": 0.9925732,
+            "stddev": 0.03398607626572971
+          },
+          "duration_ms": {
+            "mean": 159167.6,
+            "stddev": 7044.385374182761
+          }
+        }
+      ],
+      "overall": {
+        "runs": 50,
+        "recall": {
+          "mean": 0.84,
+          "stddev": 0.37032803990902047
+        },
+        "union_recall": 1,
+        "cost_usd": {
+          "mean": 1.0569125399999992,
+          "stddev": 0.16446478072666934
+        },
+        "duration_ms": {
+          "mean": 113947.66,
+          "stddev": 27380.913910158477
+        }
+      }
+    }
+  },
+  "noise_floor": [
+    {
+      "dataset": "planted-bugs-hard-v1",
+      "repeats": 5,
+      "recall": {
+        "mean": 0.8400000000000001,
+        "sd": 0.1140175425099138,
+        "min": 0.7,
+        "max": 1
+      },
+      "mean_case_sd": 0.20903812680154568
+    }
+  ],
+  "invalid_runs": 0,
+  "meta": {
+    "reviewer": "claude",
+    "model": "claude-opus-5-5",
+    "judge_model": "claude-sonnet-5-5",
+    "judge_prompt_sha256": "76c9d3e65fecda0d8fb721224d26562b4224d8ab154e9682958aafd9852811c3",
+    "reviewer_prompt_sha256": "0eec48743c8434f524d363416f14cec61fdf67ecadf8301012c21312e768deed",
+    "claude_code_version": "2.1.322 (Claude Code)",
+    "require_file_coverage": false,
+    "ensemble_lenses": [],
+    "commit": "15fce1613038e5fd37b15c1d46cc1c6680194ee3",
+    "truncated": false
+  },
+  "shards": {
+    "received": 5,
+    "missing": 0
+  },
+  "run": {
+    "actions_run_url": "https://github.com/Good-Ground-Collective/flight-rules-review/actions/runs/47745905312",
+    "note": "Ran in Actions on the org token at 15fce16, after case anchors gained also_at (#110) and flight-rules 3.21.0. The first two attempts stopped at the org token's 5-hour limit before any review finished; attempt 3 ran all five shards."
+  }
+}
