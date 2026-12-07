@@ -104,13 +104,17 @@ export class EnvironmentEvalCommand implements EvalCommand {
     return report.meta.stopReason === "usage-limit" || everyRunInvalid ? 1 : 0;
   }
 
-  private lensMeta(input: EvalInput): Pick<EvalReportMeta, "ensembleLenses" | "lensModel" | "lensMaxTurns"> {
+  private lensMeta(input: EvalInput): Pick<EvalReportMeta, "ensembleLenses" | "lensModel" | "lensMaxTurns" | "lensPromptSha256"> {
     if (input.EVAL_REVIEWER !== "claude" || input.EVAL_ENSEMBLE_LENSES.length === 0) return { ensembleLenses: [] };
 
     return {
       ensembleLenses: input.EVAL_ENSEMBLE_LENSES,
       lensModel: input.EVAL_LENS_MODEL ?? input.EVAL_MODEL,
       lensMaxTurns: input.EVAL_LENS_MAX_TURNS ?? input.EVAL_MAX_TURNS,
+      lensPromptSha256: {
+        _template: promptDigest.sha256(join(resolve(input.KIT_HOME), "prompts", "lens.md")),
+        ...Object.fromEntries(input.EVAL_ENSEMBLE_LENSES.map((lens) => [lens, promptDigest.sha256(join(resolve(input.KIT_HOME), "prompts", "lenses", `${lens}.md`))])),
+      },
     };
   }
 

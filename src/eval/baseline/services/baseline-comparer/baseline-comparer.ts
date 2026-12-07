@@ -42,8 +42,23 @@ export class RecordedBaselineComparer implements BaselineComparer {
     if (lensSettings(report.meta) !== lensSettings(baseline))
       throw new LensSettingsMismatchError({ baselineSettings: lensSettings(baseline), runSettings: lensSettings(report.meta) });
 
+    this.checkLensPrompts(report, baseline);
+
     const datasets = [...new Set(report.cases.map((entry) => entry.dataset))].sort();
     return { judgeModel, judgePromptSha256, datasets: datasets.map((dataset) => this.forDataset(dataset, report, baseline)) };
+  }
+
+  /** A baseline recorded before lens prompt hashes existed names none, so it can only be held to the settings it did record. */
+  private checkLensPrompts(report: EvalReport, baseline: Baseline): void {
+    if (baseline.lensPromptSha256 === undefined) return;
+
+    const digests = (value: Record<string, string> | undefined): string =>
+      Object.entries(value ?? {})
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([lens, sha256]) => `${lens} (sha256 ${sha256})`)
+        .join(", ") || "not used";
+    if (digests(report.meta.lensPromptSha256) !== digests(baseline.lensPromptSha256))
+      throw new LensSettingsMismatchError({ baselineSettings: digests(baseline.lensPromptSha256), runSettings: digests(report.meta.lensPromptSha256) });
   }
 
   private forDataset(dataset: string, report: EvalReport, baseline: Baseline): DatasetComparison {

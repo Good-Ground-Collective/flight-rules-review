@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { EvalInputSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import { ProcessEvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
 import { FakeClaudeBinary } from "#src/eval/__tests__/fixtures/fake-claude-binary.js";
+import { promptDigest } from "#src/eval/services/prompt-digest/prompt-digest.js";
 import { EvalReportJsonSchema } from "#src/eval/reporting/schemas/eval-report-file/eval-report-file-schema.js";
 import { LocalOriginRepository, type OriginCommits } from "#src/eval/services/case-builder/__tests__/fixtures/local-origin-repository.js";
 import { CachedClonePlantedCaseBuilder } from "#src/eval/services/case-builder/planted-case-builder.js";
@@ -93,6 +94,32 @@ describe("EnvironmentEvalCommand", () => {
 
     await command(sameVerdict, { EVAL_REPEAT_INDEX: "0", EVAL_CASE_IDS: "case-a", EVAL_REQUIRE_FILE_COVERAGE: "true" }).run();
     expect(report().meta.requireFileCoverage).toBe(true);
+  });
+
+  it("records the lens settings and a sha256 of each lens prompt file in the report meta", async () => {
+    vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const lensEnv = { EVAL_REPEAT_INDEX: "0", EVAL_CASE_IDS: "case-a", EVAL_MODEL: "primary-model", EVAL_MAX_TURNS: "50" };
+
+    await command(sameVerdict, { ...lensEnv, EVAL_REVIEWER: "claude", EVAL_ENSEMBLE_LENSES: "design,testing", EVAL_LENS_MODEL: "lens-model", EVAL_LENS_MAX_TURNS: "30" }).run();
+    expect(report().meta).toMatchObject({
+      ensembleLenses: ["design", "testing"],
+      lensModel: "lens-model",
+      lensMaxTurns: 30,
+      lensPromptSha256: {
+        _template: promptDigest.sha256(join(kitHome, "prompts", "lens.md")),
+        design: promptDigest.sha256(join(kitHome, "prompts", "lenses", "design.md")),
+        testing: promptDigest.sha256(join(kitHome, "prompts", "lenses", "testing.md")),
+      },
+    });
+
+    await command(sameVerdict, { ...lensEnv, EVAL_REVIEWER: "claude", EVAL_ENSEMBLE_LENSES: "design" }).run();
+    expect(report().meta).toMatchObject({ lensModel: "primary-model", lensMaxTurns: 50 });
+
+    await command(sameVerdict, lensEnv).run();
+    expect(report().meta).toMatchObject({ ensembleLenses: [] });
+    expect(report().meta.lensModel).toBeUndefined();
+    expect(report().meta.lensMaxTurns).toBeUndefined();
+    expect(report().meta.lensPromptSha256).toBeUndefined();
   });
 
   it("runs only the repeat that EVAL_REPEAT_INDEX selects, and only the named cases", async () => {

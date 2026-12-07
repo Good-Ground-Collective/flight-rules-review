@@ -46,13 +46,12 @@ export class TranscriptEnsembleReview implements EnsembleReview {
     const reads: PassRead[] = transcripts.map((transcript) => ({ passId: transcript.passId, lens: transcript.lens, result: transcriptReader.read(transcript.file) }));
     const totalCostUsd = this.cost(reads);
 
-    const [lead] = reads;
-    if (lead !== undefined && !lead.result.ok) return { ok: false, problems: this.failureProblems([lead]), usageLimit: this.usageLimit([lead]), totalCostUsd };
+    const [first] = reads;
+    if (first !== undefined && !first.result.ok) return { ok: false, problems: this.failureProblems([first]), usageLimit: this.usageLimit([first]), totalCostUsd };
 
     const failures = reads.filter((read) => !read.result.ok);
     if (failures.length > 0) return { ok: false, problems: this.failureProblems(reads), usageLimit: this.usageLimit(failures), totalCostUsd };
 
-    const [first] = reads;
     if (reads.length === 1 && first?.result.ok)
       return { ok: true, output: first.result.output, lensCount: 0, trace: [], totalCostUsd, durationMs: first.result.durationMs };
 
@@ -100,7 +99,7 @@ export class TranscriptEnsembleReview implements EnsembleReview {
   }
 
   private label(read: PassRead): string {
-    return read.lens === undefined ? "the primary pass" : `the ${read.lens} lens pass`;
+    return read.lens === undefined ? "the primary pass" : `${read.passId} (${read.lens})`;
   }
 
   private cost(reads: PassRead[]): number | undefined {

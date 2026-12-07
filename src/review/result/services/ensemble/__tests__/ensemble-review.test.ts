@@ -67,7 +67,7 @@ describe("TranscriptEnsembleReview.read", () => {
 
     const result = ensembleReview.read({ transcripts: [primary(review, 1), { passId: "lens-1", lens: "design", file: "/nowhere/lens-1.json" }] });
 
-    expect(result).toEqual({ ok: false, problems: ["the design lens pass: the reviewer produced no execution transcript"], usageLimit: undefined, totalCostUsd: 1 });
+    expect(result).toEqual({ ok: false, problems: ["lens-1 (design): the reviewer produced no execution transcript"], usageLimit: undefined, totalCostUsd: 1 });
   });
 
   it("is incomplete when a lens ended without a review", () => {
@@ -76,7 +76,7 @@ describe("TranscriptEnsembleReview.read", () => {
 
     const result = ensembleReview.read({ transcripts: [primary(review, 1), { passId: "lens-1", lens: "testing", file: failed }] });
 
-    expect(result).toEqual({ ok: false, problems: ["the testing lens pass: the reviewer ended with error_max_turns"], usageLimit: undefined, totalCostUsd: 3 });
+    expect(result).toEqual({ ok: false, problems: ["lens-1 (testing): the reviewer ended with error_max_turns"], usageLimit: undefined, totalCostUsd: 3 });
   });
 
   it("reports a failed primary pass alone, without a missing-lens problem, because the workflow skips the lenses then", () => {
@@ -98,7 +98,7 @@ describe("TranscriptEnsembleReview.read", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.usageLimit).toBeDefined();
-    expect(result.problems).toEqual(["the correctness lens pass stopped at a Claude usage limit"]);
+    expect(result.problems).toEqual(["lens-2 (correctness) stopped at a Claude usage limit"]);
   });
 
   it("reports a usage limit in the primary pass as the usage limit alone, as a single pass does", () => {
@@ -119,7 +119,7 @@ describe("TranscriptEnsembleReview.read", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.problems).toHaveLength(1);
-    expect(result.problems[0]).toMatch(/^the design lens pass: the review result was rejected: /);
+    expect(result.problems[0]).toMatch(/^lens-1 \(design\): the review result was rejected: /);
   });
 
   it("is incomplete when the lenses reviewed different heads", () => {

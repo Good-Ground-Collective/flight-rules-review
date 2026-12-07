@@ -60,6 +60,8 @@ export interface EvalReportMeta {
   lensModel?: string;
   /** The turn budget the lens passes ran with, resolved against the reviewer's; absent when there are no lens passes. */
   lensMaxTurns?: number;
+  /** The sha256 of each lens prompt file the lens passes used, by lens name, and the shared lens template `prompts/lens.md` under the reserved key `_template`; absent when there are no lens passes. The reviewer prompt hash covers neither. */
+  lensPromptSha256?: Record<string, string>;
   /** The commit of this repository the run used. */
   commit: string;
   /** True when the run stopped before reviewing every selected case and repeat, or when shard reports are missing from a merged report. */

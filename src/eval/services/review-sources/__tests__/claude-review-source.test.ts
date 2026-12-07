@@ -83,7 +83,45 @@ describe("ClaudeReviewSource", () => {
 
       const attempt = await source.obtain(evalCaseFixtures.request({ gathered: lensed }));
 
-      expect(attempt).toEqual({ valid: false, problems: ["the correctness lens pass: the reviewer ended with error_max_turns"], costUsd: 1.75 });
+      expect(attempt).toEqual({ valid: false, problems: ["lens-1 (correctness): the reviewer ended with error_max_turns"], costUsd: 1.75 });
+    });
+
+    it("skips the lens sessions when the primary pass ended without a review, as the workflow does", async () => {
+      const { source, requests } = sourceForPasses([[result({ subtype: "error_max_turns", is_error: true, total_cost_usd: 1 })]]);
+
+      const attempt = await source.obtain(evalCaseFixtures.request({ gathered: lensed }));
+
+      expect(requests.map((request) => request.passId)).toEqual(["primary"]);
+      expect(attempt).toEqual({ valid: false, problems: ["the reviewer ended with error_max_turns"], costUsd: 1 });
+    });
+
+    it("skips the lens sessions when the primary session timed out", async () => {
+      const requests: ReviewerSessionRequest[] = [];
+      const session: ReviewerSession = {
+        run: async (request): Promise<ReviewerSessionRun> => {
+          requests.push(request);
+          return { executionFile: files.write([result({ structured_output: reviewFixtures.review([], "APPROVED") })]), timedOut: true };
+        },
+      };
+
+      const attempt = await new ClaudeReviewSource({ session }).obtain(evalCaseFixtures.request({ gathered: lensed }));
+
+      expect(requests).toHaveLength(1);
+      expect(attempt).toMatchObject({ valid: false, problems: ["the review session outlived its wall-clock limit"] });
+    });
+
+    it("names the lens pass whose session outlived the wall-clock limit", async () => {
+      const review = reviewFixtures.review([], "APPROVED");
+      const session: ReviewerSession = {
+        run: async (request): Promise<ReviewerSessionRun> => ({
+          executionFile: files.write([result({ structured_output: review })]),
+          timedOut: request.passId === "lens-2",
+        }),
+      };
+
+      const attempt = await new ClaudeReviewSource({ session }).obtain(evalCaseFixtures.request({ gathered: lensed }));
+
+      expect(attempt).toMatchObject({ valid: false, problems: ["lens-2 (design) outlived its wall-clock limit"] });
     });
 
     it("carries a lens's usage limit so the run stops, and says which pass hit it", async () => {
@@ -96,7 +134,7 @@ describe("ClaudeReviewSource", () => {
 
       const attempt = await source.obtain(evalCaseFixtures.request({ gathered: lensed }));
 
-      expect(attempt).toMatchObject({ valid: false, problems: ["the correctness lens pass stopped at a Claude usage limit"], usageLimit: { limitType: "five_hour" } });
+      expect(attempt).toMatchObject({ valid: false, problems: ["lens-1 (correctness) stopped at a Claude usage limit"], usageLimit: { limitType: "five_hour" } });
     });
   });
 
