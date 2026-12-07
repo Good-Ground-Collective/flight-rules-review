@@ -11,7 +11,7 @@ import {
   LensSettingsMismatchError,
   NoComparableCasesError,
 } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.js";
-import { BaselineInvalidError, BaselineMissingError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
+import { BaselineInvalidError, BaselineMissingError, BaselineUnreadableError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
 import { baselineSource } from "#src/eval/baseline/services/baseline-source/baseline-source.js";
 import { comparisonRenderer } from "#src/eval/baseline/services/comparison-renderer/comparison-renderer.js";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
@@ -70,7 +70,7 @@ export class DirectoryAggregateEvalCommand implements EvalCommand {
   /**
    * The step-summary section comparing the run with the baseline, with its annotation printed, run after the run's own
    * files are written. A refusal (another judge, another file-coverage or lens setting, a dataset or cases the baseline lacks) becomes a section and a warning
-   * without figures and does not fail the job. A baseline file that is missing or not a metrics file is a
+   * without figures and does not fail the job. A baseline file that is missing, unreadable or not a metrics file is a
    * misconfiguration: it is reported the same way, and the job exits 1.
    */
   private compare(merged: MergedRun, baselinePath: string): { section: string; failed: boolean } {
@@ -86,7 +86,7 @@ export class DirectoryAggregateEvalCommand implements EvalCommand {
         error instanceof LensSettingsMismatchError ||
         error instanceof BaselineDatasetMissingError ||
         error instanceof NoComparableCasesError;
-      const unusable = error instanceof BaselineMissingError || error instanceof BaselineInvalidError;
+      const unusable = error instanceof BaselineMissingError || error instanceof BaselineUnreadableError || error instanceof BaselineInvalidError;
       if (!refused && !unusable) throw error;
 
       process.stdout.write(`${comparisonRenderer.refusalNotice(error.message)}\n`);

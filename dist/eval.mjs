@@ -8,12 +8,12 @@ import {
   checksFile,
   headPaths,
   reviewPassPlanner
-} from "./chunks/chunk-TS2HTJMM.mjs";
+} from "./chunks/chunk-7O67P2DK.mjs";
 import {
   ensembleReview,
   reviewValidator,
   usageLimitDetector
-} from "./chunks/chunk-BREQXV3C.mjs";
+} from "./chunks/chunk-NJ3V7XE3.mjs";
 import {
   BlankAsUnsetSchema,
   BooleanFlagSchema,
@@ -25,7 +25,7 @@ import {
   external_exports,
   reviewContract,
   strictMode
-} from "./chunks/chunk-4MJVQU6B.mjs";
+} from "./chunks/chunk-KVHFARO6.mjs";
 
 // src/config/schemas/eval-inputs/eval-input-schemas.ts
 import { tmpdir } from "node:os";
@@ -690,6 +690,16 @@ var ExecFileClaudeProcess = class _ExecFileClaudeProcess {
   }
 };
 
+// src/eval/schemas/json-text/json-text-schema.ts
+var JsonTextSchema = external_exports.string().transform((text, context) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    context.issues.push({ code: "custom", message: "the text is not valid JSON", input: text });
+    return external_exports.NEVER;
+  }
+});
+
 // src/review/result/models/usage-limit/usage-limit.ts
 var UsageLimitSchema = external_exports.object({
   resetsAt: external_exports.date().optional().describe("When the limit resets, when Claude Code reported a timestamp."),
@@ -731,14 +741,7 @@ var REVIEWER_DISALLOWED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit", "WebFe
 
 // src/eval/services/judge/claude-cli-judge.ts
 var JudgeVerdictSchema = external_exports.object({ same: external_exports.boolean(), reason: external_exports.string() });
-var JudgeResultSchema = external_exports.string().transform((text, context) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    context.issues.push({ code: "custom", message: "the judge printed no JSON result", input: text });
-    return external_exports.NEVER;
-  }
-}).pipe(
+var JudgeResultSchema = JsonTextSchema.pipe(
   external_exports.looseObject({
     total_cost_usd: external_exports.number().nonnegative().optional().catch(void 0),
     structured_output: JudgeVerdictSchema.optional().catch(void 0)
@@ -1269,6 +1272,14 @@ var BaselineInvalidError = class extends Error {
     this.name = "BaselineInvalidError";
   }
 };
+var BaselineUnreadableErrorPropsSchema = external_exports.object({ path: external_exports.string(), detail: external_exports.string() });
+var BaselineUnreadableError = class extends Error {
+  constructor(props) {
+    const { path, detail } = BaselineUnreadableErrorPropsSchema.parse(props);
+    super(`the baseline file ${path} cannot be read: ${detail}`);
+    this.name = "BaselineUnreadableError";
+  }
+};
 
 // src/eval/baseline/services/baseline-source/baseline-source.ts
 import { existsSync as existsSync3, readFileSync as readFileSync4 } from "node:fs";
@@ -1309,22 +1320,22 @@ var BaselineFileSchema = BaselineFileObjectSchema.transform(
     )
   })
 );
-var BaselineJsonSchema = external_exports.string().transform((text, context) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    context.issues.push({ code: "custom", message: "the baseline is not valid JSON", input: text });
-    return external_exports.NEVER;
-  }
-}).pipe(BaselineFileSchema);
+var BaselineJsonSchema = JsonTextSchema.pipe(BaselineFileSchema);
 
 // src/eval/baseline/services/baseline-source/baseline-source.ts
 var FileBaselineSource = class {
   load(path) {
     if (!existsSync3(path)) throw new BaselineMissingError({ path });
-    const parsed = BaselineJsonSchema.safeParse(readFileSync4(path, "utf8"));
+    const parsed = BaselineJsonSchema.safeParse(this.read(path));
     if (!parsed.success) throw new BaselineInvalidError({ path, detail: external_exports.prettifyError(parsed.error) });
     return parsed.data;
+  }
+  read(path) {
+    try {
+      return readFileSync4(path, "utf8");
+    } catch (error) {
+      throw new BaselineUnreadableError({ path, detail: error instanceof Error ? error.message : String(error) });
+    }
   }
 };
 var baselineSource = new FileBaselineSource();
@@ -1491,14 +1502,7 @@ var EvalReportFileSchema = external_exports.object({
     meta: file.meta
   })
 );
-var EvalReportJsonSchema = external_exports.string().transform((text, context) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    context.issues.push({ code: "custom", message: "eval-report.json is not valid JSON", input: text });
-    return external_exports.NEVER;
-  }
-}).pipe(EvalReportFileSchema);
+var EvalReportJsonSchema = JsonTextSchema.pipe(EvalReportFileSchema);
 
 // src/eval/schemas/eval-report/eval-report-schema.ts
 var EvalReportWireSchema = external_exports.custom((value) => typeof value === "object" && value !== null).transform((report) => ({
@@ -1548,7 +1552,7 @@ var MetricsWireSchema = external_exports.custom((value) => typeof value === "obj
   shards: { received: run.receivedShards, missing: run.missingShards }
 }));
 
-// node_modules/@good-ground-collective/flight-rules/dist/review-eval.js
+// ../../../node_modules/@good-ground-collective/flight-rules/dist/review-eval.js
 var reviewContractVersion = 1;
 var reviewSchemaRevision = 1;
 var ReviewOutcomeSchema = external_exports.enum(["APPROVED", "CHANGES_NEEDED", "ESCALATE", "INCOMPLETE"]);
@@ -2304,7 +2308,7 @@ var DirectoryAggregateEvalCommand = class {
   /**
    * The step-summary section comparing the run with the baseline, with its annotation printed, run after the run's own
    * files are written. A refusal (another judge, another file-coverage or lens setting, a dataset or cases the baseline lacks) becomes a section and a warning
-   * without figures and does not fail the job. A baseline file that is missing or not a metrics file is a
+   * without figures and does not fail the job. A baseline file that is missing, unreadable or not a metrics file is a
    * misconfiguration: it is reported the same way, and the job exits 1.
    */
   compare(merged, baselinePath) {
@@ -2316,7 +2320,7 @@ var DirectoryAggregateEvalCommand = class {
 ${comparisonRenderer.summary(comparison)}`, failed: false };
     } catch (error) {
       const refused = error instanceof JudgeMismatchError || error instanceof FileCoverageMismatchError || error instanceof EnsembleLensesMismatchError || error instanceof LensSettingsMismatchError || error instanceof BaselineDatasetMissingError || error instanceof NoComparableCasesError;
-      const unusable = error instanceof BaselineMissingError || error instanceof BaselineInvalidError;
+      const unusable = error instanceof BaselineMissingError || error instanceof BaselineUnreadableError || error instanceof BaselineInvalidError;
       if (!refused && !unusable) throw error;
       process.stdout.write(`${comparisonRenderer.refusalNotice(error.message)}
 `);
@@ -2848,14 +2852,7 @@ var PlantedCaseSchema = external_exports.strictObject({
   plant: PlantSchema,
   pull: PullSchema
 });
-var PlantedCaseJsonSchema = external_exports.string().transform((text, context) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    context.issues.push({ code: "custom", message: "case.json is not valid JSON", input: text });
-    return external_exports.NEVER;
-  }
-}).pipe(PlantedCaseSchema);
+var PlantedCaseJsonSchema = JsonTextSchema.pipe(PlantedCaseSchema);
 
 // src/eval/services/case-store/case-store-errors.ts
 var UnknownCaseErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), directory: external_exports.string() });
