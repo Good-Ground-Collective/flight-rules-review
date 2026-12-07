@@ -41,6 +41,18 @@ describe("ScorerReportAssembler", () => {
     expect(overall.cost_usd).toBeUndefined();
   });
 
+  it("omits a case's cost and duration when its runs reported none, while other cases keep theirs", () => {
+    const unreported = { ...fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 }), costUnknown: true, durationUnknown: true };
+    const reported = fixtures.scoredRun({ caseId: "b", run: 0, recall: 1, costUsd: 3 });
+
+    const { cases } = assembler.assemble({ cases: [unreported, reported], meta: fixtures.meta() }).aggregate["planted-bugs-v1"]!;
+    const byId = (id: string) => cases.find((aggregate) => aggregate.case_id === id)!;
+
+    expect(byId("a")).not.toHaveProperty("cost_usd");
+    expect(byId("a")).not.toHaveProperty("duration_ms");
+    expect(byId("b")).toMatchObject({ cost_usd: { mean: 3 }, duration_ms: { mean: 1000 } });
+  });
+
   it("leaves the incomplete repeat of a cut-short run out of the noise floor, but not of a complete run", () => {
     const cases = [
       fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 }),

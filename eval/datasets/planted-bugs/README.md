@@ -8,7 +8,7 @@ Each folder under `cases/` is one planted-bug case: a `case.json` and the `plant
 
 ## Missing-test anchors
 
-A missing-test defect has two legitimate places for a finding: the code that lost its test, and the test file where the test belongs. Every `missing-test` issue therefore names one in `path` and `line` and the other in `also_at`, and the scorer offers the judge a finding near either. Before `also_at`, a reviewer that flagged the missing test on the other file was scored as missing it; this is why `flight-rules-stage-deleted-paths-missing-test`, `dash-records-for-personal-filter-untested` and `preflight-service-shape-indirect-return-untested` looked like perennial misses.
+A missing-test defect has two legitimate places for a finding: the code that lost its test, and the test file where the test belongs. Every `missing-test` issue therefore names one in `path` and `line` and the other in `also_at`, and the scorer offers the judge a finding near either. Before `also_at`, a reviewer that flagged the missing test on the other file was scored as missing it; this is why `flight-rules-stage-deleted-paths-missing-test` looked like a perennial miss.
 
 ## Known skews
 
