@@ -9,9 +9,25 @@ const DATASETS = [
   { folder: "planted-bugs-hard", dataset: "planted-bugs-hard-v1", minimumCases: 10 },
 ];
 
-/** Test-file conventions of the languages the datasets may draw from: JS/TS test folders and suffixes, Go `_test.go`, Apex `*Test.cls`. */
-const isTestFile = (path: string): boolean =>
-  /(^|\/)(__tests__|tests?)\//.test(path) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(path) || path.endsWith("_test.go") || /Test\.cls$/.test(path);
+/** Test-file conventions of the languages the datasets may draw from, one per line. */
+const TEST_FILE_PATTERNS = [
+  /(^|\/)(__tests__|tests?)\//, // JS/TS test folders
+  /\.(test|spec)\.[cm]?[jt]sx?$/, // JS/TS test suffixes
+  /_test\.go$/, // Go
+  /Tests?\.cls$/, // Apex *Test.cls and *Tests.cls
+];
+
+const isTestFile = (path: string): boolean => TEST_FILE_PATTERNS.some((pattern) => pattern.test(path));
+
+describe("isTestFile", () => {
+  it.each(["src/__tests__/a.ts", "test/a.js", "a.spec.tsx", "a.test.mjs", "pkg/a_test.go", "classes/AccountTest.cls", "classes/AccountTests.cls"])("treats %s as a test file", (path) => {
+    expect(isTestFile(path)).toBe(true);
+  });
+
+  it.each(["src/a.ts", "classes/Account.cls", "pkg/a.go", "src/contest.ts"])("treats %s as source", (path) => {
+    expect(isTestFile(path)).toBe(false);
+  });
+});
 
 describe.each(DATASETS)("$dataset manifests", ({ folder, dataset, minimumCases }) => {
   const casesDir = fileURLToPath(new URL(`../../../eval/datasets/${folder}/cases`, import.meta.url));
