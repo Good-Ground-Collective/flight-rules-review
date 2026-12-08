@@ -48,6 +48,7 @@ export const EvalReportWireSchema = z
       ensemble_lenses: report.meta.ensembleLenses,
       lens_model: report.meta.lensModel,
       lens_max_turns: report.meta.lensMaxTurns,
+      lens_template_sha256: report.meta.lensTemplateSha256,
       lens_prompt_sha256: report.meta.lensPromptSha256,
       commit: report.meta.commit,
       truncated: report.meta.truncated,

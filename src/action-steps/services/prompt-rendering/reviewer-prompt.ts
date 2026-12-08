@@ -20,6 +20,12 @@ export interface ReviewerPrompt {
   render(request: ReviewerPromptRequest): string;
 }
 
+/** Where lens prompts are built from: the shared lens template, and each lens's focus addendum. */
+export const lensPromptFiles = (kitHome: string): { template: string; focus: (lens: string) => string } => ({
+  template: join(kitHome, "prompts", "lens.md"),
+  focus: (lens) => join(kitHome, "prompts", "lenses", `${lens}.md`),
+});
+
 /** The reviewer or lens prompt template with its `{{PLACEHOLDER}}` markers replaced. */
 export class TemplateReviewerPrompt implements ReviewerPrompt {
   private static readonly optionalFileCoverage =
@@ -42,8 +48,9 @@ export class TemplateReviewerPrompt implements ReviewerPrompt {
   private template(kitHome: string, lens: z.output<typeof ReviewLensSchema> | undefined): string {
     if (lens === undefined) return readFileSync(join(kitHome, "prompts", "reviewer.md"), "utf8");
 
-    const focus = readFileSync(join(kitHome, "prompts", "lenses", `${lens}.md`), "utf8").trim();
-    return readFileSync(join(kitHome, "prompts", "lens.md"), "utf8").replaceAll("{{LENS_NAME}}", lens).replaceAll("{{LENS_FOCUS}}", focus);
+    const files = lensPromptFiles(kitHome);
+    const focus = readFileSync(files.focus(lens), "utf8").trim();
+    return readFileSync(files.template, "utf8").replaceAll("{{LENS_NAME}}", lens).replaceAll("{{LENS_FOCUS}}", focus);
   }
 }
 

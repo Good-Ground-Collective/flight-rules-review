@@ -36,9 +36,10 @@ describe("BaselineFileSchema", () => {
   });
 
   it("reads the recorded lens prompt hashes, and leaves them out for a baseline recorded without them", () => {
-    const parsed = BaselineFileSchema.parse({ ...file, meta: { ...file.meta, ensemble_lenses: ["design"], lens_prompt_sha256: { _template: "t", design: "b" } } });
+    const parsed = BaselineFileSchema.parse({ ...file, meta: { ...file.meta, ensemble_lenses: ["design"], lens_template_sha256: "t", lens_prompt_sha256: { design: "b" } } });
 
-    expect(parsed.lensPromptSha256).toEqual({ _template: "t", design: "b" });
+    expect(parsed).toMatchObject({ lensTemplateSha256: "t", lensPromptSha256: { design: "b" } });
+    expect(Object.keys(BaselineFileSchema.parse(file))).not.toContain("lensTemplateSha256");
     expect(Object.keys(BaselineFileSchema.parse(file))).not.toContain("lensPromptSha256");
   });
 

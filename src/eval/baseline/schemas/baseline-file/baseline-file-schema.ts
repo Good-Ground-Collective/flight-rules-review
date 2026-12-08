@@ -12,10 +12,14 @@ const BaselineFileObjectSchema = z.object({
       .describe("Whether the baseline's runs required file coverage. A baseline recorded before the flag existed has no value, and those runs did not require it."),
     lens_model: z.string().optional().describe("The model of the baseline's lens passes. Absent for a baseline recorded without lens passes."),
     lens_max_turns: z.number().int().positive().optional().describe("The turn budget of the baseline's lens passes. Absent for a baseline recorded without lens passes."),
+    lens_template_sha256: z
+      .string()
+      .optional()
+      .describe("The sha256 of the baseline's shared lens template `prompts/lens.md`. Absent for a baseline recorded without lens passes or before the hashes were."),
     lens_prompt_sha256: z
       .record(z.string(), z.string())
       .optional()
-      .describe("The sha256 of each of the baseline's lens prompt files by lens name. Absent for a baseline recorded without lens passes or before the hashes were."),
+      .describe("Lens name to the sha256 of its addendum `prompts/lenses/<lens>.md` in the baseline's runs. Absent for a baseline recorded without lens passes or before the hashes were."),
     ensemble_lenses: z
       .array(z.string())
       .default([])
@@ -34,6 +38,7 @@ export const BaselineFileSchema = BaselineFileObjectSchema.transform(
     ensembleLenses: file.meta.ensemble_lenses,
     ...(file.meta.lens_model === undefined ? {} : { lensModel: file.meta.lens_model }),
     ...(file.meta.lens_max_turns === undefined ? {} : { lensMaxTurns: file.meta.lens_max_turns }),
+    ...(file.meta.lens_template_sha256 === undefined ? {} : { lensTemplateSha256: file.meta.lens_template_sha256 }),
     ...(file.meta.lens_prompt_sha256 === undefined ? {} : { lensPromptSha256: file.meta.lens_prompt_sha256 }),
     datasets: Object.fromEntries(
       Object.entries(file.aggregate).map(([dataset, aggregate]) => {

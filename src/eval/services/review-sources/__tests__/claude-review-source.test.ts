@@ -124,6 +124,24 @@ describe("ClaudeReviewSource", () => {
       expect(attempt).toMatchObject({ valid: false, problems: ["lens-2 (design) outlived its wall-clock limit"] });
     });
 
+    it("names the timed-out lens and still carries the usage limit another lens hit", async () => {
+      const review = reviewFixtures.review([], "APPROVED");
+      const limited = [
+        { type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1_764_486_000, rateLimitType: "five_hour" } },
+        result({ is_error: true, result: "You've hit your limit" }),
+      ];
+      const session: ReviewerSession = {
+        run: async (request): Promise<ReviewerSessionRun> => ({
+          executionFile: files.write(request.passId === "lens-1" ? limited : [result({ structured_output: review })]),
+          timedOut: request.passId === "lens-2",
+        }),
+      };
+
+      const attempt = await new ClaudeReviewSource({ session }).obtain(evalCaseFixtures.request({ gathered: lensed }));
+
+      expect(attempt).toMatchObject({ valid: false, problems: ["lens-2 (design) outlived its wall-clock limit"], usageLimit: { limitType: "five_hour" } });
+    });
+
     it("carries a lens's usage limit so the run stops, and says which pass hit it", async () => {
       const review = reviewFixtures.review([], "APPROVED");
       const limited = [

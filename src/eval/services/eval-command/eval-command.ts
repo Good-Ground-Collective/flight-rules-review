@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { EvalInput } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
+import { lensPromptFiles } from "#src/action-steps/services/prompt-rendering/reviewer-prompt.js";
 import type { EvalReport, EvalReportMeta } from "#src/eval/models/eval-report/eval-report.js";
 import { CachedClonePlantedCaseBuilder } from "#src/eval/services/case-builder/planted-case-builder.js";
 import { GitCaseContextGatherer } from "#src/eval/services/case-gathering/case-context-gatherer.js";
@@ -92,7 +93,7 @@ export class EnvironmentEvalCommand implements EvalCommand {
         reviewerPromptSha256: promptDigest.sha256(join(kitHome, "prompts", "reviewer.md")),
         claudeCodeVersion: claudeVersion,
         requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE,
-        ...this.lensMeta(input),
+        ...this.lensMeta(input, kitHome),
         commit: new LocalWorkspaceGit({ cwd: process.cwd() }).run(["rev-parse", "HEAD"]),
       },
     });
@@ -104,17 +105,16 @@ export class EnvironmentEvalCommand implements EvalCommand {
     return report.meta.stopReason === "usage-limit" || everyRunInvalid ? 1 : 0;
   }
 
-  private lensMeta(input: EvalInput): Pick<EvalReportMeta, "ensembleLenses" | "lensModel" | "lensMaxTurns" | "lensPromptSha256"> {
+  private lensMeta(input: EvalInput, kitHome: string): Pick<EvalReportMeta, "ensembleLenses" | "lensModel" | "lensMaxTurns" | "lensTemplateSha256" | "lensPromptSha256"> {
     if (input.EVAL_REVIEWER !== "claude" || input.EVAL_ENSEMBLE_LENSES.length === 0) return { ensembleLenses: [] };
 
+    const files = lensPromptFiles(kitHome);
     return {
       ensembleLenses: input.EVAL_ENSEMBLE_LENSES,
       lensModel: input.EVAL_LENS_MODEL ?? input.EVAL_MODEL,
       lensMaxTurns: input.EVAL_LENS_MAX_TURNS ?? input.EVAL_MAX_TURNS,
-      lensPromptSha256: {
-        _template: promptDigest.sha256(join(resolve(input.KIT_HOME), "prompts", "lens.md")),
-        ...Object.fromEntries(input.EVAL_ENSEMBLE_LENSES.map((lens) => [lens, promptDigest.sha256(join(resolve(input.KIT_HOME), "prompts", "lenses", `${lens}.md`))])),
-      },
+      lensTemplateSha256: promptDigest.sha256(files.template),
+      lensPromptSha256: Object.fromEntries(input.EVAL_ENSEMBLE_LENSES.map((lens) => [lens, promptDigest.sha256(files.focus(lens))])),
     };
   }
 

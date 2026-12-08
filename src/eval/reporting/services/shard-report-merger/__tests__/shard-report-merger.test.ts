@@ -116,20 +116,25 @@ describe("ConcatenatingShardReportMerger", () => {
   });
 
   it("refuses shards that ran with different lens prompts", () => {
-    const lensed = (run: number, design: string) =>
-      fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { ensembleLenses: ["design"], lensPromptSha256: { _template: "t", design } } });
+    const lensed = (run: number, meta: { lensTemplateSha256: string; design: string }) =>
+      fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], {
+        meta: { ensembleLenses: ["design"], lensTemplateSha256: meta.lensTemplateSha256, lensPromptSha256: { design: meta.design } },
+      });
 
-    expect(() => merger.merge({ reports: [lensed(0, "b"), lensed(1, "c")] })).toThrow(
-      new ShardConfigurationMismatchError({ field: "lensPromptSha256", values: ["_template:t,design:b", "_template:t,design:c"] }),
+    expect(() => merger.merge({ reports: [lensed(0, { lensTemplateSha256: "t", design: "b" }), lensed(1, { lensTemplateSha256: "t", design: "c" })] })).toThrow(
+      new ShardConfigurationMismatchError({ field: "lens prompts", values: ["template (sha256 t), design (sha256 b)", "template (sha256 t), design (sha256 c)"] }),
     );
+    expect(() => merger.merge({ reports: [lensed(0, { lensTemplateSha256: "t", design: "b" }), lensed(1, { lensTemplateSha256: "u", design: "b" })] })).toThrow(ShardConfigurationMismatchError);
   });
 
   it("carries the agreed lens prompt hashes into the merged report, and none for shards without lenses", () => {
-    const hashes = { _template: "t", design: "b" };
-    const lensed = (run: number) => fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { ensembleLenses: ["design"], lensPromptSha256: hashes } });
+    const hashes = { lensTemplateSha256: "t", lensPromptSha256: { design: "b" } };
+    const lensed = (run: number) => fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { ensembleLenses: ["design"], ...hashes } });
 
-    expect(merger.merge({ reports: [lensed(0), lensed(1)] }).meta.lensPromptSha256).toEqual(hashes);
-    expect(Object.keys(merger.merge({ reports: [repeat0, repeat1] }).meta)).not.toContain("lensPromptSha256");
+    expect(merger.merge({ reports: [lensed(0), lensed(1)] }).meta).toMatchObject(hashes);
+    const bare = Object.keys(merger.merge({ reports: [repeat0, repeat1] }).meta);
+    expect(bare).not.toContain("lensTemplateSha256");
+    expect(bare).not.toContain("lensPromptSha256");
   });
 
   it("carries the agreed lens passes into the merged report", () => {

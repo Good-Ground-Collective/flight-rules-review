@@ -1,6 +1,26 @@
 import type { AggregateReport, CaseAggregate, CaseScore, MetricSummary } from "@good-ground-collective/flight-rules/review/eval";
 import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
 
+/** The lens prompt hashes a run or baseline recorded. */
+export interface LensPromptDigests {
+  lensTemplateSha256?: string;
+  lensPromptSha256?: Record<string, string>;
+}
+
+/**
+ * One readable key for a set of lens prompt hashes, independent of key order: two runs used the same lens prompts exactly
+ * when their keys are equal. Shard merging and baseline comparison both compare and report these keys.
+ */
+export const lensPromptsKey = (digests: LensPromptDigests): string => {
+  const { lensTemplateSha256, lensPromptSha256 } = digests;
+  if (lensTemplateSha256 === undefined && lensPromptSha256 === undefined) return "not used";
+
+  const lenses = Object.entries(lensPromptSha256 ?? {})
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([lens, sha256]) => `${lens} (sha256 ${sha256})`);
+  return [`template (sha256 ${lensTemplateSha256 ?? "none"})`, ...lenses].join(", ");
+};
+
 /** The cost and duration summaries an aggregate carries when its runs reported them. */
 export interface Measurements {
   cost_usd?: MetricSummary;
@@ -66,7 +86,9 @@ export interface EvalReportMeta {
   lensModel?: string;
   /** The turn budget the lens passes ran with, resolved against the reviewer's; absent when there are no lens passes. */
   lensMaxTurns?: number;
-  /** The sha256 of each lens prompt file the lens passes used, by lens name, and the shared lens template `prompts/lens.md` under the reserved key `_template`; absent when there are no lens passes. The reviewer prompt hash covers neither. */
+  /** The sha256 of the shared lens template `prompts/lens.md`; absent when there are no lens passes. The reviewer prompt hash does not cover it. */
+  lensTemplateSha256?: string;
+  /** The sha256 of each lens's addendum `prompts/lenses/<lens>.md`, by lens name; absent when there are no lens passes. The reviewer prompt hash covers none of them. */
   lensPromptSha256?: Record<string, string>;
   /** The commit of this repository the run used. */
   commit: string;

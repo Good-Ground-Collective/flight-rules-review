@@ -233,19 +233,6 @@ var MissingCommitError = class extends Error {
   }
 };
 
-// src/action-steps/services/pass-planning/review-pass-planner.ts
-import { mkdirSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join3 } from "node:path";
-
-// src/action-steps/schemas/pass-settings/pass-settings-schema.ts
-var PassSettingsSchema = external_exports.object({
-  model: external_exports.string().min(1).describe("The primary pass's model."),
-  maxTurns: external_exports.number().int().positive().describe("The primary pass's turn budget."),
-  lenses: external_exports.array(ReviewLensSchema).describe("The lens passes that follow the primary pass, in slot order. None means a single pass."),
-  lensModel: external_exports.string().min(1).optional().describe("The model of every lens pass; the primary model when unset."),
-  lensMaxTurns: external_exports.number().int().positive().optional().describe("The turn budget of every lens pass; the primary turn budget when unset.")
-});
-
 // src/action-steps/services/prompt-rendering/reviewer-prompt.ts
 import { readFileSync } from "node:fs";
 import { join as join2 } from "node:path";
@@ -259,6 +246,10 @@ var ReviewerPromptRequestSchema = external_exports.object({
   requireFileCoverage: external_exports.boolean().describe("Whether the reviewer must account for every changed file in `coverage.files`."),
   lens: ReviewLensSchema.optional().describe("Renders a lens pass, `prompts/lens.md` with that lens's addendum, instead of the primary pass's `prompts/reviewer.md`.")
 });
+var lensPromptFiles = (kitHome) => ({
+  template: join2(kitHome, "prompts", "lens.md"),
+  focus: (lens) => join2(kitHome, "prompts", "lenses", `${lens}.md`)
+});
 var TemplateReviewerPrompt = class _TemplateReviewerPrompt {
   static optionalFileCoverage = "**File coverage is optional here.** You may include `extensions.flight_rules.coverage.files` as `method.md` describes, but this action does not yet check it against the changed files. Where `method.md` says a changed file missing from `coverage.files` is reported as incomplete coverage, that does not apply in this action: leaving a file out does not make the pass INCOMPLETE.";
   static requiredFileCoverage = "**File coverage is required.** `extensions.flight_rules.coverage.files` must hold exactly one entry for every changed file in `pull-request.json`, as `method.md` describes: the new path for a renamed file, none for a deleted one. A changed file missing from `coverage.files`, or listed twice, makes the pass INCOMPLETE. Mark a file `reviewed` only after you read its diff.";
@@ -268,11 +259,25 @@ var TemplateReviewerPrompt = class _TemplateReviewerPrompt {
   }
   template(kitHome, lens) {
     if (lens === void 0) return readFileSync(join2(kitHome, "prompts", "reviewer.md"), "utf8");
-    const focus = readFileSync(join2(kitHome, "prompts", "lenses", `${lens}.md`), "utf8").trim();
-    return readFileSync(join2(kitHome, "prompts", "lens.md"), "utf8").replaceAll("{{LENS_NAME}}", lens).replaceAll("{{LENS_FOCUS}}", focus);
+    const files = lensPromptFiles(kitHome);
+    const focus = readFileSync(files.focus(lens), "utf8").trim();
+    return readFileSync(files.template, "utf8").replaceAll("{{LENS_NAME}}", lens).replaceAll("{{LENS_FOCUS}}", focus);
   }
 };
 var reviewerPrompt = new TemplateReviewerPrompt();
+
+// src/action-steps/services/pass-planning/review-pass-planner.ts
+import { mkdirSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join3 } from "node:path";
+
+// src/action-steps/schemas/pass-settings/pass-settings-schema.ts
+var PassSettingsSchema = external_exports.object({
+  model: external_exports.string().min(1).describe("The primary pass's model."),
+  maxTurns: external_exports.number().int().positive().describe("The primary pass's turn budget."),
+  lenses: external_exports.array(ReviewLensSchema).describe("The lens passes that follow the primary pass, in slot order. None means a single pass."),
+  lensModel: external_exports.string().min(1).optional().describe("The model of every lens pass; the primary model when unset."),
+  lensMaxTurns: external_exports.number().int().positive().optional().describe("The turn budget of every lens pass; the primary turn budget when unset.")
+});
 
 // src/action-steps/services/pass-planning/review-pass-planner.ts
 var ReviewPassPlanRequestSchema = external_exports.object({
@@ -453,6 +458,7 @@ export {
   WorkspaceHeadMismatchError,
   MissingCommitError,
   PassSettingsSchema,
+  lensPromptFiles,
   reviewPassPlanner,
   checksFile,
   headPaths,

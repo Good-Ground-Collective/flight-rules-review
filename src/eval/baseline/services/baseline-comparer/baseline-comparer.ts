@@ -8,13 +8,13 @@ import {
   LensSettingsMismatchError,
   NoComparableCasesError,
 } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.js";
-import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
+import { type EvalReport, lensPromptsKey } from "#src/eval/models/eval-report/eval-report.js";
 
 /** Sets a run's recall beside a recorded baseline's, on the cases both scored. */
 export interface BaselineComparer {
   /**
    * Compares per dataset, never blended, on the case ids the run selected: each case's mean recall in the run against
-   * its mean in the baseline. Throws `JudgeMismatchError` when the judge model or judge prompt hash differs, `FileCoverageMismatchError` when the file-coverage setting differs, `EnsembleLensesMismatchError` when the lens passes differ, `LensSettingsMismatchError` when their model or turn budget differs,
+   * its mean in the baseline. Throws `JudgeMismatchError` when the judge model or judge prompt hash differs, `FileCoverageMismatchError` when the file-coverage setting differs, `EnsembleLensesMismatchError` when the lens passes differ, `LensSettingsMismatchError` when their lens model, turn budget or lens prompt hashes differ (a baseline recorded before the hashes existed is held only to its lens model and turns),
    * `BaselineDatasetMissingError` when the baseline lacks a dataset the run reviewed, and `NoComparableCasesError` when no
    * case is scored in both. Nothing is returned in those cases, so a number is never reported across judges.
    */
@@ -50,15 +50,10 @@ export class RecordedBaselineComparer implements BaselineComparer {
 
   /** A baseline recorded before lens prompt hashes existed names none, so it can only be held to the settings it did record. */
   private checkLensPrompts(report: EvalReport, baseline: Baseline): void {
-    if (baseline.lensPromptSha256 === undefined) return;
+    if (baseline.lensTemplateSha256 === undefined && baseline.lensPromptSha256 === undefined) return;
 
-    const digests = (value: Record<string, string> | undefined): string =>
-      Object.entries(value ?? {})
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([lens, sha256]) => `${lens} (sha256 ${sha256})`)
-        .join(", ") || "not used";
-    if (digests(report.meta.lensPromptSha256) !== digests(baseline.lensPromptSha256))
-      throw new LensSettingsMismatchError({ baselineSettings: digests(baseline.lensPromptSha256), runSettings: digests(report.meta.lensPromptSha256) });
+    const [baselinePrompts, runPrompts] = [lensPromptsKey(baseline), lensPromptsKey(report.meta)];
+    if (runPrompts !== baselinePrompts) throw new LensSettingsMismatchError({ baselineSettings: baselinePrompts, runSettings: runPrompts });
   }
 
   private forDataset(dataset: string, report: EvalReport, baseline: Baseline): DatasetComparison {

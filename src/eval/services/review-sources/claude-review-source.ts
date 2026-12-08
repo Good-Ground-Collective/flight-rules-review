@@ -29,29 +29,17 @@ export class ClaudeReviewSource implements ReviewSource {
   }
 
   async obtain(request: ReviewSourceRequest): Promise<ReviewAttempt> {
-    const { plantedCase, built, gathered, run } = request;
-    const sessions: ReviewerSessionRun[] = [];
-    for (const pass of gathered.passes) {
-      sessions.push(
-        await this.props.session.run({
-          caseId: plantedCase.eval.id,
-          run,
-          passId: pass.id,
-          model: pass.model,
-          maxTurns: pass.maxTurns,
-          workspace: built.workspace,
-          contextDir: gathered.contextDir,
-          prompt: readFileSync(pass.promptFile, "utf8"),
-          schema: gathered.schema,
-        }),
-      );
-      if (sessions.length === 1 && !this.primarySucceeded(sessions[0])) break;
-    }
+    const { gathered } = request;
+    const [primary, ...lenses] = gathered.passes;
+    if (primary === undefined) return { valid: false, problems: ["the gather planned no review pass"] };
+
+    const sessions = [await this.runPass(request, primary)];
+    const primaryRead = this.readPasses([primary], sessions);
+    const primarySucceeded = !sessions[0]?.timedOut && primaryRead.ok;
+    if (primarySucceeded) for (const lens of lenses) sessions.push(await this.runPass(request, lens));
 
     const ran = gathered.passes.slice(0, sessions.length);
-    const read = ensembleReview.read({
-      transcripts: ran.map((pass, index) => ({ passId: pass.id, lens: pass.lens, file: sessions[index]?.executionFile ?? "" })),
-    });
+    const read = ran.length === 1 ? primaryRead : this.readPasses(ran, sessions);
     const timedOut = ran.filter((_, index) => sessions[index]?.timedOut);
     if (timedOut.length > 0) return this.timeout({ read, timedOut });
     if (!read.ok) return this.failure(read);
@@ -74,9 +62,24 @@ export class ClaudeReviewSource implements ReviewSource {
     }
   }
 
-  /** The action runs its lens steps only when the primary step succeeded; a primary that timed out or whose transcript is no result does not. */
-  private primarySucceeded(session: ReviewerSessionRun | undefined): boolean {
-    return session !== undefined && !session.timedOut && ensembleReview.read({ transcripts: [{ passId: "primary", file: session.executionFile }] }).ok;
+  /** One pass's session on the case. The action runs its lens steps only when the primary step succeeded, so `obtain` runs the lenses only after a primary that finished with a readable result. */
+  private runPass(request: ReviewSourceRequest, pass: PlannedPass): Promise<ReviewerSessionRun> {
+    const { plantedCase, built, gathered, run } = request;
+    return this.props.session.run({
+      caseId: plantedCase.eval.id,
+      run,
+      passId: pass.id,
+      model: pass.model,
+      maxTurns: pass.maxTurns,
+      workspace: built.workspace,
+      contextDir: gathered.contextDir,
+      prompt: readFileSync(pass.promptFile, "utf8"),
+      schema: gathered.schema,
+    });
+  }
+
+  private readPasses(passes: readonly PlannedPass[], sessions: readonly ReviewerSessionRun[]): EnsembleResult {
+    return ensembleReview.read({ transcripts: passes.map((pass, index) => ({ passId: pass.id, lens: pass.lens, file: sessions[index]?.executionFile ?? "" })) });
   }
 
   /** A session the wall-clock limit interrupted fails the run even when its transcript reads as a review, as the action's step would. */
