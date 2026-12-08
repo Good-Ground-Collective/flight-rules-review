@@ -264,7 +264,9 @@ Both baselines were recorded in Actions at `15fce16`, after missing-test cases g
 
 v1 has little headroom left; the hard dataset has some. Every hard case was found at least once, so its misses are inconsistency, not blind spots. They sit in four missing-test cases: `dash-personal-note-without-account-list-untested` (found in 2 of 5 runs), `dash-summary-retention-boundary-tests-missing` and `preflight-service-shape-indirect-return-untested` (3 of 5), and `dash-awaiting-read-comparison-untested` (4 of 5). A prompt change that makes missing-test findings reliable would show there.
 
-In the earlier v1 baseline, only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repeats. Of the 40 labelled pairs, 12 were judged different and 11 of those came from that one case, so agreement tests the judge's matches more than its rejection of near misses. Each baseline file records how its runs were made in its top-level `run` object (`actions_run_url` and `note`), not to be confused with the per-case `run` repeat index; `oracle-empty.json` records `run_url` and `date` per reviewer, and `judge-agreement.json` records its provenance under `source`.
+In the earlier v1 baseline, only `flight-rules-stage-deleted-paths-missing-test` was missed, in 4 of 5 repeats. Of the 40 labelled pairs, 12 were judged different and 11 of those came from that one case, so agreement tests the judge's matches more than its rejection of near misses. Each baseline file records how its runs were made in its top-level `run` object, which holds `actions_run_url` and `note`. This is separate from the `run` repeat index on each case.
+
+`oracle-empty.json` records `run_url` and `date` for each reviewer. `judge-agreement.json` records its provenance under `source`.
 
 ### File coverage
 
