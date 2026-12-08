@@ -198,8 +198,13 @@ describe("DirectoryAggregateEvalCommand", () => {
     mkdirSync(dirname(broken), { recursive: true });
     writeFileSync(broken, "{nope");
 
-    await expect(command().run()).rejects.toThrow(new RegExp(`the shard report ${broken} is not a valid eval report: .*the eval report is not valid JSON`, "s"));
-    await expect(command().run()).rejects.toThrow(ShardReportInvalidError);
+    const error = await command()
+      .run()
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ShardReportInvalidError);
+    expect((error as Error).message).toContain(`the shard report ${broken} is not a valid eval report:`);
+    expect((error as Error).message).toContain("the eval report is not valid JSON");
   });
 
   it("fails with a named error when the shards folder holds no report", async () => {
