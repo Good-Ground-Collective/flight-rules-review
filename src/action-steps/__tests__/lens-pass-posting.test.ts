@@ -71,7 +71,7 @@ describe("posting a review with lens passes", () => {
 
     expect(code).toBe(1);
     expect(logs).toContain("Outcome: INCOMPLETE");
-    expect(logs).toContain("::warning::the design lens pass: the reviewer produced no execution transcript");
+    expect(logs).toContain("::warning::lens-1 (design): the reviewer produced no execution transcript");
     expect(JSON.stringify(api.writes)).not.toContain("APPROVE");
   });
 
@@ -106,7 +106,7 @@ describe("posting a review with lens passes", () => {
 
     expect(code).toBe(1);
     expect(logs).toContain("Outcome: INCOMPLETE");
-    expect(logs).toContain("::warning::the testing lens pass stopped at a Claude usage limit");
+    expect(logs).toContain("::warning::lens-1 (testing) stopped at a Claude usage limit");
     expect(summaryBody()).toContain("Claude usage limit reached");
   });
 

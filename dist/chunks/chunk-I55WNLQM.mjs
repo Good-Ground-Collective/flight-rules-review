@@ -130,11 +130,10 @@ var TranscriptEnsembleReview = class {
     const { transcripts } = EnsembleReadRequestSchema.parse(request);
     const reads = transcripts.map((transcript) => ({ passId: transcript.passId, lens: transcript.lens, result: transcriptReader.read(transcript.file) }));
     const totalCostUsd = this.cost(reads);
-    const [lead] = reads;
-    if (lead !== void 0 && !lead.result.ok) return { ok: false, problems: this.failureProblems([lead]), usageLimit: this.usageLimit([lead]), totalCostUsd };
+    const [first] = reads;
+    if (first !== void 0 && !first.result.ok) return { ok: false, problems: this.failureProblems([first]), usageLimit: this.usageLimit([first]), totalCostUsd };
     const failures = reads.filter((read) => !read.result.ok);
     if (failures.length > 0) return { ok: false, problems: this.failureProblems(reads), usageLimit: this.usageLimit(failures), totalCostUsd };
-    const [first] = reads;
     if (reads.length === 1 && first?.result.ok)
       return { ok: true, output: first.result.output, lensCount: 0, trace: [], totalCostUsd, durationMs: first.result.durationMs };
     return this.merged(reads);
@@ -175,7 +174,7 @@ var TranscriptEnsembleReview = class {
     return failures.map((read) => read.result.ok ? void 0 : read.result.usageLimit).find((limit) => limit !== void 0);
   }
   label(read) {
-    return read.lens === void 0 ? "the primary pass" : `the ${read.lens} lens pass`;
+    return read.lens === void 0 ? "the primary pass" : `${read.passId} (${read.lens})`;
   }
   cost(reads) {
     const reported = reads.flatMap((read) => read.result.totalCostUsd === void 0 ? [] : [read.result.totalCostUsd]);

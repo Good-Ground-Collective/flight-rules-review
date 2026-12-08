@@ -42,7 +42,7 @@ export class ConcatenatingShardReportMerger implements ShardReportMerger {
     return reportAssembler.assemble({ cases: this.mergedCases(reports), meta, stopReason: this.stopReason(reports, missingShards) });
   }
 
-  private agreedValue(reports: readonly EvalReport[], field: Exclude<keyof EvalReportMeta, "model" | "requireFileCoverage" | "ensembleLenses" | "lensModel" | "lensMaxTurns" | "truncated" | "stopReason">): string {
+  private agreedValue(reports: readonly EvalReport[], field: Exclude<keyof EvalReportMeta, "model" | "requireFileCoverage" | "ensembleLenses" | "lensModel" | "lensMaxTurns" | "lensPromptSha256" | "truncated" | "stopReason">): string {
     const values = [...new Set(reports.map((report) => report.meta[field]))];
     if (values.length > 1) throw new ShardConfigurationMismatchError({ field, values });
 
@@ -63,13 +63,30 @@ export class ConcatenatingShardReportMerger implements ShardReportMerger {
     return reports[0]?.meta.ensembleLenses ?? [];
   }
 
-  private agreedLensSettings(reports: readonly EvalReport[]): Pick<EvalReportMeta, "lensModel" | "lensMaxTurns"> {
+  private agreedLensSettings(reports: readonly EvalReport[]): Pick<EvalReportMeta, "lensModel" | "lensMaxTurns" | "lensPromptSha256"> {
     const models = [...new Set(reports.map((report) => report.meta.lensModel))];
     if (models.length > 1) throw new ShardConfigurationMismatchError({ field: "lensModel", values: models.map((value) => value ?? "not used") });
     const turns = [...new Set(reports.map((report) => report.meta.lensMaxTurns))];
     if (turns.length > 1) throw new ShardConfigurationMismatchError({ field: "lensMaxTurns", values: turns.map((value) => String(value ?? "not used")) });
 
-    return { ...(models[0] === undefined ? {} : { lensModel: models[0] }), ...(turns[0] === undefined ? {} : { lensMaxTurns: turns[0] }) };
+    const digests = [...new Set(reports.map((report) => this.digestsKey(report.meta.lensPromptSha256)))];
+    if (digests.length > 1) throw new ShardConfigurationMismatchError({ field: "lensPromptSha256", values: digests });
+
+    const lensPromptSha256 = reports[0]?.meta.lensPromptSha256;
+    return {
+      ...(models[0] === undefined ? {} : { lensModel: models[0] }),
+      ...(turns[0] === undefined ? {} : { lensMaxTurns: turns[0] }),
+      ...(lensPromptSha256 === undefined ? {} : { lensPromptSha256 }),
+    };
+  }
+
+  private digestsKey(digests: Record<string, string> | undefined): string {
+    if (digests === undefined) return "not used";
+
+    return Object.entries(digests)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([lens, sha256]) => `${lens}:${sha256}`)
+      .join(",");
   }
 
   private agreedModel(reports: readonly EvalReport[]): string | undefined {

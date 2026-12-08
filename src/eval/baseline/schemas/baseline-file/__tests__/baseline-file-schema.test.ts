@@ -35,6 +35,13 @@ describe("BaselineFileSchema", () => {
     expect(Object.keys(BaselineFileSchema.parse(file))).not.toContain("lensModel");
   });
 
+  it("reads the recorded lens prompt hashes, and leaves them out for a baseline recorded without them", () => {
+    const parsed = BaselineFileSchema.parse({ ...file, meta: { ...file.meta, ensemble_lenses: ["design"], lens_prompt_sha256: { _template: "t", design: "b" } } });
+
+    expect(parsed.lensPromptSha256).toEqual({ _template: "t", design: "b" });
+    expect(Object.keys(BaselineFileSchema.parse(file))).not.toContain("lensPromptSha256");
+  });
+
   it("leaves the spread out for a dataset with no noise floor", () => {
     expect(BaselineFileSchema.parse({ ...file, noise_floor: [] }).datasets["planted-bugs-v1"]).toEqual({ caseRecalls: { a: 0.5 } });
   });

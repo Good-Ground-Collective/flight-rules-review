@@ -13,7 +13,7 @@ import {
   ensembleReview,
   reviewValidator,
   usageLimitDetector
-} from "./chunks/chunk-BREQXV3C.mjs";
+} from "./chunks/chunk-I55WNLQM.mjs";
 import {
   BlankAsUnsetSchema,
   BooleanFlagSchema,
@@ -1218,8 +1218,16 @@ var RecordedBaselineComparer = class {
     const lensSettings = (meta) => `${meta.lensModel ?? "not used"}, ${meta.lensMaxTurns ?? "not used"} turns`;
     if (lensSettings(report.meta) !== lensSettings(baseline))
       throw new LensSettingsMismatchError({ baselineSettings: lensSettings(baseline), runSettings: lensSettings(report.meta) });
+    this.checkLensPrompts(report, baseline);
     const datasets = [...new Set(report.cases.map((entry) => entry.dataset))].sort();
     return { judgeModel, judgePromptSha256, datasets: datasets.map((dataset) => this.forDataset(dataset, report, baseline)) };
+  }
+  /** A baseline recorded before lens prompt hashes existed names none, so it can only be held to the settings it did record. */
+  checkLensPrompts(report, baseline) {
+    if (baseline.lensPromptSha256 === void 0) return;
+    const digests = (value) => Object.entries(value ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([lens, sha256]) => `${lens} (sha256 ${sha256})`).join(", ") || "not used";
+    if (digests(report.meta.lensPromptSha256) !== digests(baseline.lensPromptSha256))
+      throw new LensSettingsMismatchError({ baselineSettings: digests(baseline.lensPromptSha256), runSettings: digests(report.meta.lensPromptSha256) });
   }
   forDataset(dataset, report, baseline) {
     const recorded = baseline.datasets[dataset];
@@ -1292,6 +1300,7 @@ var BaselineFileObjectSchema = external_exports.object({
     require_file_coverage: external_exports.boolean().default(false).describe("Whether the baseline's runs required file coverage. A baseline recorded before the flag existed has no value, and those runs did not require it."),
     lens_model: external_exports.string().optional().describe("The model of the baseline's lens passes. Absent for a baseline recorded without lens passes."),
     lens_max_turns: external_exports.number().int().positive().optional().describe("The turn budget of the baseline's lens passes. Absent for a baseline recorded without lens passes."),
+    lens_prompt_sha256: external_exports.record(external_exports.string(), external_exports.string()).optional().describe("The sha256 of each of the baseline's lens prompt files by lens name. Absent for a baseline recorded without lens passes or before the hashes were."),
     ensemble_lenses: external_exports.array(external_exports.string()).default([]).describe("The lens passes the baseline's reviews got after their primary pass. A baseline recorded before lens passes existed has no value, and those runs had a single pass.")
   }),
   aggregate: external_exports.record(external_exports.string(), external_exports.object({ cases: external_exports.array(external_exports.object({ case_id: external_exports.string(), recall: external_exports.object({ mean: external_exports.number() }).optional() })) })),
@@ -1305,6 +1314,7 @@ var BaselineFileSchema = BaselineFileObjectSchema.transform(
     ensembleLenses: file.meta.ensemble_lenses,
     ...file.meta.lens_model === void 0 ? {} : { lensModel: file.meta.lens_model },
     ...file.meta.lens_max_turns === void 0 ? {} : { lensMaxTurns: file.meta.lens_max_turns },
+    ...file.meta.lens_prompt_sha256 === void 0 ? {} : { lensPromptSha256: file.meta.lens_prompt_sha256 },
     datasets: Object.fromEntries(
       Object.entries(file.aggregate).map(([dataset, aggregate]) => {
         const floor = file.noise_floor.find((entry) => entry.dataset === dataset);
@@ -1469,6 +1479,7 @@ var MetaFileSchema = external_exports.object({
   ensemble_lenses: external_exports.array(external_exports.string()),
   lens_model: external_exports.string().optional().describe("Absent when the run had no lens passes."),
   lens_max_turns: external_exports.number().int().positive().optional().describe("Absent when the run had no lens passes."),
+  lens_prompt_sha256: external_exports.record(external_exports.string(), external_exports.string()).optional().describe("The sha256 of each lens prompt file by lens name. Absent when the run had no lens passes."),
   commit: external_exports.string(),
   truncated: external_exports.boolean(),
   stop_reason: external_exports.enum(["cost-cap", "usage-limit", "missing-shards", "interrupted"]).optional()
@@ -1483,6 +1494,7 @@ var MetaFileSchema = external_exports.object({
   ensembleLenses: meta.ensemble_lenses,
   ...meta.lens_model === void 0 ? {} : { lensModel: meta.lens_model },
   ...meta.lens_max_turns === void 0 ? {} : { lensMaxTurns: meta.lens_max_turns },
+  ...meta.lens_prompt_sha256 === void 0 ? {} : { lensPromptSha256: meta.lens_prompt_sha256 },
   commit: meta.commit,
   truncated: meta.truncated,
   ...meta.stop_reason === void 0 ? {} : { stopReason: meta.stop_reason }
@@ -1540,6 +1552,7 @@ var EvalReportWireSchema = external_exports.custom((value) => typeof value === "
     ensemble_lenses: report.meta.ensembleLenses,
     lens_model: report.meta.lensModel,
     lens_max_turns: report.meta.lensMaxTurns,
+    lens_prompt_sha256: report.meta.lensPromptSha256,
     commit: report.meta.commit,
     truncated: report.meta.truncated,
     stop_reason: report.meta.stopReason
@@ -2179,7 +2192,18 @@ var ConcatenatingShardReportMerger = class {
     if (models.length > 1) throw new ShardConfigurationMismatchError({ field: "lensModel", values: models.map((value) => value ?? "not used") });
     const turns = [...new Set(reports.map((report) => report.meta.lensMaxTurns))];
     if (turns.length > 1) throw new ShardConfigurationMismatchError({ field: "lensMaxTurns", values: turns.map((value) => String(value ?? "not used")) });
-    return { ...models[0] === void 0 ? {} : { lensModel: models[0] }, ...turns[0] === void 0 ? {} : { lensMaxTurns: turns[0] } };
+    const digests = [...new Set(reports.map((report) => this.digestsKey(report.meta.lensPromptSha256)))];
+    if (digests.length > 1) throw new ShardConfigurationMismatchError({ field: "lensPromptSha256", values: digests });
+    const lensPromptSha256 = reports[0]?.meta.lensPromptSha256;
+    return {
+      ...models[0] === void 0 ? {} : { lensModel: models[0] },
+      ...turns[0] === void 0 ? {} : { lensMaxTurns: turns[0] },
+      ...lensPromptSha256 === void 0 ? {} : { lensPromptSha256 }
+    };
+  }
+  digestsKey(digests) {
+    if (digests === void 0) return "not used";
+    return Object.entries(digests).sort(([a], [b]) => a.localeCompare(b)).map(([lens, sha256]) => `${lens}:${sha256}`).join(",");
   }
   agreedModel(reports) {
     const values = [...new Set(reports.map((report) => report.meta.model))];
@@ -3215,11 +3239,15 @@ var ClaudeReviewSource = class {
           schema: gathered.schema
         })
       );
+      if (sessions.length === 1 && !this.primarySucceeded(sessions[0])) break;
     }
+    const ran = gathered.passes.slice(0, sessions.length);
     const read = ensembleReview.read({
-      transcripts: gathered.passes.map((pass, index) => ({ passId: pass.id, lens: pass.lens, file: sessions[index]?.executionFile ?? "" }))
+      transcripts: ran.map((pass, index) => ({ passId: pass.id, lens: pass.lens, file: sessions[index]?.executionFile ?? "" }))
     });
-    if (!read.ok) return this.failure({ read, timedOut: sessions.some((session) => session.timedOut) });
+    const timedOut = ran.filter((_, index) => sessions[index]?.timedOut);
+    if (timedOut.length > 0) return this.timeout({ read, timedOut });
+    if (!read.ok) return this.failure(read);
     try {
       const validated = reviewValidator.validate({
         output: read.output,
@@ -3236,9 +3264,19 @@ var ClaudeReviewSource = class {
       return { valid: false, problems: [`the review result was rejected: ${error.message}`], costUsd: read.totalCostUsd };
     }
   }
-  failure(request) {
+  /** The action runs its lens steps only when the primary step succeeded; a primary that timed out or whose transcript is no result does not. */
+  primarySucceeded(session) {
+    return session !== void 0 && !session.timedOut && ensembleReview.read({ transcripts: [{ passId: "primary", file: session.executionFile }] }).ok;
+  }
+  /** A session the wall-clock limit interrupted fails the run even when its transcript reads as a review, as the action's step would. */
+  timeout(request) {
     const { read, timedOut } = request;
-    const problems = timedOut ? ["the review session outlived its wall-clock limit"] : read.problems.length > 0 ? read.problems : ["the review session stopped at a Claude usage limit"];
+    const problems = timedOut.map((pass) => `${pass.lens === void 0 ? "the review session" : `${pass.id} (${pass.lens})`} outlived its wall-clock limit`);
+    const failure = { valid: false, problems, costUsd: read.totalCostUsd };
+    return !read.ok && read.usageLimit !== void 0 ? { ...failure, usageLimit: read.usageLimit } : failure;
+  }
+  failure(read) {
+    const problems = read.problems.length > 0 ? read.problems : ["the review session stopped at a Claude usage limit"];
     const failure = { valid: false, problems, costUsd: read.totalCostUsd };
     return read.usageLimit === void 0 ? failure : { ...failure, usageLimit: read.usageLimit };
   }
@@ -3372,7 +3410,11 @@ var EnvironmentEvalCommand = class {
     return {
       ensembleLenses: input.EVAL_ENSEMBLE_LENSES,
       lensModel: input.EVAL_LENS_MODEL ?? input.EVAL_MODEL,
-      lensMaxTurns: input.EVAL_LENS_MAX_TURNS ?? input.EVAL_MAX_TURNS
+      lensMaxTurns: input.EVAL_LENS_MAX_TURNS ?? input.EVAL_MAX_TURNS,
+      lensPromptSha256: {
+        _template: promptDigest.sha256(join11(resolve6(input.KIT_HOME), "prompts", "lens.md")),
+        ...Object.fromEntries(input.EVAL_ENSEMBLE_LENSES.map((lens) => [lens, promptDigest.sha256(join11(resolve6(input.KIT_HOME), "prompts", "lenses", `${lens}.md`))]))
+      }
     };
   }
   source(input, outDir) {

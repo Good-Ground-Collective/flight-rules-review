@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { z, ZodError } from "zod";
+import type { PlannedPass } from "#src/action-steps/schemas/pass-plan/pass-plan-schema.js";
 import type { ReviewAttempt } from "#src/eval/models/review-attempt/review-attempt.js";
 import type { ReviewerSession, ReviewerSessionRun } from "#src/eval/services/claude-session/claude-cli-session.js";
 import type { ReviewSource, ReviewSourceRequest } from "#src/eval/services/review-sources/review-source.js";
@@ -44,12 +45,16 @@ export class ClaudeReviewSource implements ReviewSource {
           schema: gathered.schema,
         }),
       );
+      if (sessions.length === 1 && !this.primarySucceeded(sessions[0])) break;
     }
 
+    const ran = gathered.passes.slice(0, sessions.length);
     const read = ensembleReview.read({
-      transcripts: gathered.passes.map((pass, index) => ({ passId: pass.id, lens: pass.lens, file: sessions[index]?.executionFile ?? "" })),
+      transcripts: ran.map((pass, index) => ({ passId: pass.id, lens: pass.lens, file: sessions[index]?.executionFile ?? "" })),
     });
-    if (!read.ok) return this.failure({ read, timedOut: sessions.some((session) => session.timedOut) });
+    const timedOut = ran.filter((_, index) => sessions[index]?.timedOut);
+    if (timedOut.length > 0) return this.timeout({ read, timedOut });
+    if (!read.ok) return this.failure(read);
 
     try {
       const validated = reviewValidator.validate({
@@ -69,9 +74,21 @@ export class ClaudeReviewSource implements ReviewSource {
     }
   }
 
-  private failure(request: { read: Extract<EnsembleResult, { ok: false }>; timedOut: boolean }): ReviewAttempt {
+  /** The action runs its lens steps only when the primary step succeeded; a primary that timed out or whose transcript is no result does not. */
+  private primarySucceeded(session: ReviewerSessionRun | undefined): boolean {
+    return session !== undefined && !session.timedOut && ensembleReview.read({ transcripts: [{ passId: "primary", file: session.executionFile }] }).ok;
+  }
+
+  /** A session the wall-clock limit interrupted fails the run even when its transcript reads as a review, as the action's step would. */
+  private timeout(request: { read: EnsembleResult; timedOut: PlannedPass[] }): ReviewAttempt {
     const { read, timedOut } = request;
-    const problems = timedOut ? ["the review session outlived its wall-clock limit"] : read.problems.length > 0 ? read.problems : ["the review session stopped at a Claude usage limit"];
+    const problems = timedOut.map((pass) => `${pass.lens === undefined ? "the review session" : `${pass.id} (${pass.lens})`} outlived its wall-clock limit`);
+    const failure = { valid: false as const, problems, costUsd: read.totalCostUsd };
+    return !read.ok && read.usageLimit !== undefined ? { ...failure, usageLimit: read.usageLimit } : failure;
+  }
+
+  private failure(read: Extract<EnsembleResult, { ok: false }>): ReviewAttempt {
+    const problems = read.problems.length > 0 ? read.problems : ["the review session stopped at a Claude usage limit"];
     const failure = { valid: false as const, problems, costUsd: read.totalCostUsd };
     return read.usageLimit === undefined ? failure : { ...failure, usageLimit: read.usageLimit };
   }
