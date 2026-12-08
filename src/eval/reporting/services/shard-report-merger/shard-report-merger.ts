@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { type EvalCaseRun, type EvalReport, type EvalReportMeta, type EvalStopReason, lensPromptsKey } from "#src/eval/models/eval-report/eval-report.js";
+import type { EvalCaseRun, EvalReport, EvalReportMeta, EvalStopReason } from "#src/eval/models/eval-report/eval-report.js";
 import { reportAssembler } from "#src/eval/reporting/services/report-assembler/report-assembler.js";
 import {
   DuplicateShardRunError,
   ShardConfigurationMismatchError,
 } from "#src/eval/reporting/services/shard-report-merger/shard-report-merger-errors.js";
+import { lensPromptsKey } from "#src/eval/services/lens-prompts-key/lens-prompts-key.js";
 
 const ShardMergeRequestSchema = z.object({
   reports: z.array(z.custom<EvalReport>((value) => typeof value === "object" && value !== null)).min(1).describe("One report per shard that uploaded one."),
@@ -69,8 +70,8 @@ export class ConcatenatingShardReportMerger implements ShardReportMerger {
     const turns = [...new Set(reports.map((report) => report.meta.lensMaxTurns))];
     if (turns.length > 1) throw new ShardConfigurationMismatchError({ field: "lensMaxTurns", values: turns.map((value) => String(value ?? "not used")) });
 
-    const digests = [...new Set(reports.map((report) => lensPromptsKey(report.meta)))];
-    if (digests.length > 1) throw new ShardConfigurationMismatchError({ field: "lens prompts", values: digests });
+    const digests = [...new Set(reports.map((report) => lensPromptsKey.key(report.meta)))];
+    if (digests.length > 1) throw new ShardConfigurationMismatchError({ field: "lens prompts", values: digests.map((key) => `[${key}]`) });
 
     const { lensTemplateSha256, lensPromptSha256 } = reports[0]?.meta ?? {};
     return {

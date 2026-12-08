@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { evalCaseFixtures } from "#src/eval/__tests__/fixtures/eval-case-fixtures.js";
 import type { ReviewerSession, ReviewerSessionRequest, ReviewerSessionRun } from "#src/eval/services/claude-session/claude-cli-session.js";
 import { ClaudeReviewSource } from "#src/eval/services/review-sources/claude-review-source.js";
@@ -154,6 +154,15 @@ describe("ClaudeReviewSource", () => {
 
       expect(attempt).toMatchObject({ valid: false, problems: ["lens-1 (correctness) stopped at a Claude usage limit"], usageLimit: { limitType: "five_hour" } });
     });
+  });
+
+  it("makes a run with no planned pass invalid without starting a session", async () => {
+    const run = vi.fn<ReviewerSession["run"]>();
+
+    const attempt = await new ClaudeReviewSource({ session: { run } }).obtain(evalCaseFixtures.request({ gathered: { ...gathered, passes: [] } }));
+
+    expect(attempt).toEqual({ valid: false, problems: ["the gather planned no review pass"] });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("returns a validated review with the cost, duration and turns the session reported", async () => {

@@ -7,20 +7,6 @@ export interface LensPromptDigests {
   lensPromptSha256?: Record<string, string>;
 }
 
-/**
- * One readable key for a set of lens prompt hashes, independent of key order: two runs used the same lens prompts exactly
- * when their keys are equal. Shard merging and baseline comparison both compare and report these keys.
- */
-export const lensPromptsKey = (digests: LensPromptDigests): string => {
-  const { lensTemplateSha256, lensPromptSha256 } = digests;
-  if (lensTemplateSha256 === undefined && lensPromptSha256 === undefined) return "not used";
-
-  const lenses = Object.entries(lensPromptSha256 ?? {})
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([lens, sha256]) => `${lens} (sha256 ${sha256})`);
-  return [`template (sha256 ${lensTemplateSha256 ?? "none"})`, ...lenses].join(", ");
-};
-
 /** The cost and duration summaries an aggregate carries when its runs reported them. */
 export interface Measurements {
   cost_usd?: MetricSummary;

@@ -28,6 +28,7 @@ export class ClaudeReviewSource implements ReviewSource {
     this.props = ClaudeReviewSourcePropsSchema.parse(props);
   }
 
+  /** The action runs its lens steps only when the primary step succeeded, so the lenses run only after a primary that finished with a readable result. */
   async obtain(request: ReviewSourceRequest): Promise<ReviewAttempt> {
     const { gathered } = request;
     const [primary, ...lenses] = gathered.passes;
@@ -62,7 +63,6 @@ export class ClaudeReviewSource implements ReviewSource {
     }
   }
 
-  /** One pass's session on the case. The action runs its lens steps only when the primary step succeeded, so `obtain` runs the lenses only after a primary that finished with a readable result. */
   private runPass(request: ReviewSourceRequest, pass: PlannedPass): Promise<ReviewerSessionRun> {
     const { plantedCase, built, gathered, run } = request;
     return this.props.session.run({

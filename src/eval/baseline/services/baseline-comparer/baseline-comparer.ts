@@ -8,7 +8,8 @@ import {
   LensSettingsMismatchError,
   NoComparableCasesError,
 } from "#src/eval/baseline/services/baseline-comparer/baseline-comparer-errors.js";
-import { type EvalReport, lensPromptsKey } from "#src/eval/models/eval-report/eval-report.js";
+import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
+import { lensPromptsKey } from "#src/eval/services/lens-prompts-key/lens-prompts-key.js";
 
 /** Sets a run's recall beside a recorded baseline's, on the cases both scored. */
 export interface BaselineComparer {
@@ -52,7 +53,7 @@ export class RecordedBaselineComparer implements BaselineComparer {
   private checkLensPrompts(report: EvalReport, baseline: Baseline): void {
     if (baseline.lensTemplateSha256 === undefined && baseline.lensPromptSha256 === undefined) return;
 
-    const [baselinePrompts, runPrompts] = [lensPromptsKey(baseline), lensPromptsKey(report.meta)];
+    const [baselinePrompts, runPrompts] = [lensPromptsKey.key(baseline), lensPromptsKey.key(report.meta)];
     if (runPrompts !== baselinePrompts) throw new LensSettingsMismatchError({ baselineSettings: baselinePrompts, runSettings: runPrompts });
   }
 

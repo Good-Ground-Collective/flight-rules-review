@@ -7,9 +7,9 @@ import {
   WorkspaceHeadMismatchError,
   checksFile,
   headPaths,
-  lensPromptFiles,
-  reviewPassPlanner
-} from "./chunks/chunk-YHSXX5QS.mjs";
+  reviewPassPlanner,
+  reviewerPrompt
+} from "./chunks/chunk-VC6FLMIC.mjs";
 import {
   ensembleReview,
   reviewValidator,
@@ -1201,13 +1201,16 @@ var NoComparableCasesError = class extends Error {
   }
 };
 
-// src/eval/models/eval-report/eval-report.ts
-var lensPromptsKey = (digests) => {
-  const { lensTemplateSha256, lensPromptSha256 } = digests;
-  if (lensTemplateSha256 === void 0 && lensPromptSha256 === void 0) return "not used";
-  const lenses = Object.entries(lensPromptSha256 ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([lens, sha256]) => `${lens} (sha256 ${sha256})`);
-  return [`template (sha256 ${lensTemplateSha256 ?? "none"})`, ...lenses].join(", ");
+// src/eval/services/lens-prompts-key/lens-prompts-key.ts
+var SortedLensPromptsKey = class {
+  key(digests) {
+    const { lensTemplateSha256, lensPromptSha256 } = digests;
+    if (lensTemplateSha256 === void 0 && lensPromptSha256 === void 0) return "not used";
+    const lenses = Object.entries(lensPromptSha256 ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([lens, sha256]) => `${lens} (sha256 ${sha256})`);
+    return [`template (sha256 ${lensTemplateSha256 ?? "none"})`, ...lenses].join(", ");
+  }
 };
+var lensPromptsKey = new SortedLensPromptsKey();
 
 // src/eval/baseline/services/baseline-comparer/baseline-comparer.ts
 var RecordedBaselineComparer = class {
@@ -1234,7 +1237,7 @@ var RecordedBaselineComparer = class {
   /** A baseline recorded before lens prompt hashes existed names none, so it can only be held to the settings it did record. */
   checkLensPrompts(report, baseline) {
     if (baseline.lensTemplateSha256 === void 0 && baseline.lensPromptSha256 === void 0) return;
-    const [baselinePrompts, runPrompts] = [lensPromptsKey(baseline), lensPromptsKey(report.meta)];
+    const [baselinePrompts, runPrompts] = [lensPromptsKey.key(baseline), lensPromptsKey.key(report.meta)];
     if (runPrompts !== baselinePrompts) throw new LensSettingsMismatchError({ baselineSettings: baselinePrompts, runSettings: runPrompts });
   }
   forDataset(dataset, report, baseline) {
@@ -2205,8 +2208,8 @@ var ConcatenatingShardReportMerger = class {
     if (models.length > 1) throw new ShardConfigurationMismatchError({ field: "lensModel", values: models.map((value) => value ?? "not used") });
     const turns = [...new Set(reports.map((report) => report.meta.lensMaxTurns))];
     if (turns.length > 1) throw new ShardConfigurationMismatchError({ field: "lensMaxTurns", values: turns.map((value) => String(value ?? "not used")) });
-    const digests = [...new Set(reports.map((report) => lensPromptsKey(report.meta)))];
-    if (digests.length > 1) throw new ShardConfigurationMismatchError({ field: "lens prompts", values: digests });
+    const digests = [...new Set(reports.map((report) => lensPromptsKey.key(report.meta)))];
+    if (digests.length > 1) throw new ShardConfigurationMismatchError({ field: "lens prompts", values: digests.map((key) => `[${key}]`) });
     const { lensTemplateSha256, lensPromptSha256 } = reports[0]?.meta ?? {};
     return {
       ...models[0] === void 0 ? {} : { lensModel: models[0] },
@@ -3232,6 +3235,7 @@ var ClaudeReviewSource = class {
   constructor(props) {
     this.props = ClaudeReviewSourcePropsSchema.parse(props);
   }
+  /** The action runs its lens steps only when the primary step succeeded, so the lenses run only after a primary that finished with a readable result. */
   async obtain(request) {
     const { gathered } = request;
     const [primary, ...lenses] = gathered.passes;
@@ -3261,7 +3265,6 @@ var ClaudeReviewSource = class {
       return { valid: false, problems: [`the review result was rejected: ${error.message}`], costUsd: read.totalCostUsd };
     }
   }
-  /** One pass's session on the case. The action runs its lens steps only when the primary step succeeded, so `obtain` runs the lenses only after a primary that finished with a readable result. */
   runPass(request, pass) {
     const { plantedCase, built, gathered, run } = request;
     return this.props.session.run({
@@ -3404,7 +3407,7 @@ var EnvironmentEvalCommand = class {
         ...input.EVAL_REVIEWER === "claude" ? { model: input.EVAL_MODEL } : {},
         judgeModel: input.EVAL_JUDGE_MODEL,
         judgePromptSha256: promptDigest.sha256(join11(kitHome, "prompts", "judge.md")),
-        reviewerPromptSha256: promptDigest.sha256(join11(kitHome, "prompts", "reviewer.md")),
+        reviewerPromptSha256: promptDigest.sha256(reviewerPrompt.promptFiles(kitHome).reviewer),
         claudeCodeVersion: claudeVersion,
         requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE,
         ...this.lensMeta(input, kitHome),
@@ -3418,13 +3421,13 @@ var EnvironmentEvalCommand = class {
   }
   lensMeta(input, kitHome) {
     if (input.EVAL_REVIEWER !== "claude" || input.EVAL_ENSEMBLE_LENSES.length === 0) return { ensembleLenses: [] };
-    const files = lensPromptFiles(kitHome);
+    const files = reviewerPrompt.promptFiles(kitHome);
     return {
       ensembleLenses: input.EVAL_ENSEMBLE_LENSES,
       lensModel: input.EVAL_LENS_MODEL ?? input.EVAL_MODEL,
       lensMaxTurns: input.EVAL_LENS_MAX_TURNS ?? input.EVAL_MAX_TURNS,
-      lensTemplateSha256: promptDigest.sha256(files.template),
-      lensPromptSha256: Object.fromEntries(input.EVAL_ENSEMBLE_LENSES.map((lens) => [lens, promptDigest.sha256(files.focus(lens))]))
+      lensTemplateSha256: promptDigest.sha256(files.lensTemplate),
+      lensPromptSha256: Object.fromEntries(input.EVAL_ENSEMBLE_LENSES.map((lens) => [lens, promptDigest.sha256(files.lensFocus(lens))]))
     };
   }
   source(input, outDir) {

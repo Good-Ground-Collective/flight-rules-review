@@ -15,16 +15,22 @@ const ReviewerPromptRequestSchema = z.object({
 });
 export type ReviewerPromptRequest = z.input<typeof ReviewerPromptRequestSchema>;
 
+/** The prompt files a kit's passes are rendered from. */
+export interface ReviewerPromptFiles {
+  /** The primary pass's template, `prompts/reviewer.md`. */
+  reviewer: string;
+  /** The template every lens pass shares, `prompts/lens.md`. */
+  lensTemplate: string;
+  /** A lens's focus addendum, `prompts/lenses/<lens>.md`. */
+  lensFocus(lens: string): string;
+}
+
 /** Fills the reviewer's instructions for one pass. */
 export interface ReviewerPrompt {
   render(request: ReviewerPromptRequest): string;
+  /** Where the kit's prompt templates live, so callers that fingerprint them read the files the renderer reads. */
+  promptFiles(kitHome: string): ReviewerPromptFiles;
 }
-
-/** Where lens prompts are built from: the shared lens template, and each lens's focus addendum. */
-export const lensPromptFiles = (kitHome: string): { template: string; focus: (lens: string) => string } => ({
-  template: join(kitHome, "prompts", "lens.md"),
-  focus: (lens) => join(kitHome, "prompts", "lenses", `${lens}.md`),
-});
 
 /** The reviewer or lens prompt template with its `{{PLACEHOLDER}}` markers replaced. */
 export class TemplateReviewerPrompt implements ReviewerPrompt {
@@ -45,12 +51,20 @@ export class TemplateReviewerPrompt implements ReviewerPrompt {
       .replaceAll("{{FILE_COVERAGE}}", requireFileCoverage ? TemplateReviewerPrompt.requiredFileCoverage : TemplateReviewerPrompt.optionalFileCoverage);
   }
 
-  private template(kitHome: string, lens: z.output<typeof ReviewLensSchema> | undefined): string {
-    if (lens === undefined) return readFileSync(join(kitHome, "prompts", "reviewer.md"), "utf8");
+  promptFiles(kitHome: string): ReviewerPromptFiles {
+    return {
+      reviewer: join(kitHome, "prompts", "reviewer.md"),
+      lensTemplate: join(kitHome, "prompts", "lens.md"),
+      lensFocus: (lens) => join(kitHome, "prompts", "lenses", `${lens}.md`),
+    };
+  }
 
-    const files = lensPromptFiles(kitHome);
-    const focus = readFileSync(files.focus(lens), "utf8").trim();
-    return readFileSync(files.template, "utf8").replaceAll("{{LENS_NAME}}", lens).replaceAll("{{LENS_FOCUS}}", focus);
+  private template(kitHome: string, lens: z.output<typeof ReviewLensSchema> | undefined): string {
+    const files = this.promptFiles(kitHome);
+    if (lens === undefined) return readFileSync(files.reviewer, "utf8");
+
+    const focus = readFileSync(files.lensFocus(lens), "utf8").trim();
+    return readFileSync(files.lensTemplate, "utf8").replaceAll("{{LENS_NAME}}", lens).replaceAll("{{LENS_FOCUS}}", focus);
   }
 }
 

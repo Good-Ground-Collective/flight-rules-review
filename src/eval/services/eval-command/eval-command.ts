@@ -1,9 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
+import { reviewerPrompt } from "#src/action-steps/services/prompt-rendering/reviewer-prompt.js";
 import type { EvalInput } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
-import { lensPromptFiles } from "#src/action-steps/services/prompt-rendering/reviewer-prompt.js";
 import type { EvalReport, EvalReportMeta } from "#src/eval/models/eval-report/eval-report.js";
 import { CachedClonePlantedCaseBuilder } from "#src/eval/services/case-builder/planted-case-builder.js";
 import { GitCaseContextGatherer } from "#src/eval/services/case-gathering/case-context-gatherer.js";
@@ -90,7 +90,7 @@ export class EnvironmentEvalCommand implements EvalCommand {
         ...(input.EVAL_REVIEWER === "claude" ? { model: input.EVAL_MODEL } : {}),
         judgeModel: input.EVAL_JUDGE_MODEL,
         judgePromptSha256: promptDigest.sha256(join(kitHome, "prompts", "judge.md")),
-        reviewerPromptSha256: promptDigest.sha256(join(kitHome, "prompts", "reviewer.md")),
+        reviewerPromptSha256: promptDigest.sha256(reviewerPrompt.promptFiles(kitHome).reviewer),
         claudeCodeVersion: claudeVersion,
         requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE,
         ...this.lensMeta(input, kitHome),
@@ -108,13 +108,13 @@ export class EnvironmentEvalCommand implements EvalCommand {
   private lensMeta(input: EvalInput, kitHome: string): Pick<EvalReportMeta, "ensembleLenses" | "lensModel" | "lensMaxTurns" | "lensTemplateSha256" | "lensPromptSha256"> {
     if (input.EVAL_REVIEWER !== "claude" || input.EVAL_ENSEMBLE_LENSES.length === 0) return { ensembleLenses: [] };
 
-    const files = lensPromptFiles(kitHome);
+    const files = reviewerPrompt.promptFiles(kitHome);
     return {
       ensembleLenses: input.EVAL_ENSEMBLE_LENSES,
       lensModel: input.EVAL_LENS_MODEL ?? input.EVAL_MODEL,
       lensMaxTurns: input.EVAL_LENS_MAX_TURNS ?? input.EVAL_MAX_TURNS,
-      lensTemplateSha256: promptDigest.sha256(files.template),
-      lensPromptSha256: Object.fromEntries(input.EVAL_ENSEMBLE_LENSES.map((lens) => [lens, promptDigest.sha256(files.focus(lens))])),
+      lensTemplateSha256: promptDigest.sha256(files.lensTemplate),
+      lensPromptSha256: Object.fromEntries(input.EVAL_ENSEMBLE_LENSES.map((lens) => [lens, promptDigest.sha256(files.lensFocus(lens))])),
     };
   }
 

@@ -122,7 +122,7 @@ describe("ConcatenatingShardReportMerger", () => {
       });
 
     expect(() => merger.merge({ reports: [lensed(0, { lensTemplateSha256: "t", design: "b" }), lensed(1, { lensTemplateSha256: "t", design: "c" })] })).toThrow(
-      new ShardConfigurationMismatchError({ field: "lens prompts", values: ["template (sha256 t), design (sha256 b)", "template (sha256 t), design (sha256 c)"] }),
+      new ShardConfigurationMismatchError({ field: "lens prompts", values: ["[template (sha256 t), design (sha256 b)]", "[template (sha256 t), design (sha256 c)]"] }),
     );
     expect(() => merger.merge({ reports: [lensed(0, { lensTemplateSha256: "t", design: "b" }), lensed(1, { lensTemplateSha256: "u", design: "b" })] })).toThrow(ShardConfigurationMismatchError);
   });
