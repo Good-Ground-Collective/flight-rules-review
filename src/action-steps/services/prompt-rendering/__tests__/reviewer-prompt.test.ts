@@ -12,6 +12,13 @@ describe("TemplateReviewerPrompt", () => {
     return kitHome;
   };
 
+  it("names the prompt files it renders from", () => {
+    const files = reviewerPrompt.promptFiles("/kit");
+
+    expect(files).toMatchObject({ reviewer: join("/kit", "prompts", "reviewer.md"), lensTemplate: join("/kit", "prompts", "lens.md") });
+    expect(files.lensFocus("design")).toBe(join("/kit", "prompts", "lenses", "design.md"));
+  });
+
   it("replaces every occurrence of each placeholder", () => {
     const kitHome = kitWith("#{{PR_NUMBER}} in {{REPOSITORY}}; read {{CONTEXT_DIR}} at {{TRUSTED_REF}}; head {{HEAD_SHA}}; again {{HEAD_SHA}} #{{PR_NUMBER}}");
 

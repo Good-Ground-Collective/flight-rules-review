@@ -96,30 +96,42 @@ describe("EnvironmentEvalCommand", () => {
     expect(report().meta.requireFileCoverage).toBe(true);
   });
 
-  it("records the lens settings and a sha256 of each lens prompt file in the report meta", async () => {
-    vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+  describe("lens meta", () => {
     const lensEnv = { EVAL_REPEAT_INDEX: "0", EVAL_CASE_IDS: "case-a", EVAL_MODEL: "primary-model", EVAL_MAX_TURNS: "50" };
 
-    await command(sameVerdict, { ...lensEnv, EVAL_REVIEWER: "claude", EVAL_ENSEMBLE_LENSES: "design,testing", EVAL_LENS_MODEL: "lens-model", EVAL_LENS_MAX_TURNS: "30" }).run();
-    expect(report().meta).toMatchObject({
-      ensembleLenses: ["design", "testing"],
-      lensModel: "lens-model",
-      lensMaxTurns: 30,
-      lensPromptSha256: {
-        _template: promptDigest.sha256(join(kitHome, "prompts", "lens.md")),
-        design: promptDigest.sha256(join(kitHome, "prompts", "lenses", "design.md")),
-        testing: promptDigest.sha256(join(kitHome, "prompts", "lenses", "testing.md")),
-      },
+    it("records the lens settings, the template's sha256 and each lens addendum's sha256", async () => {
+      vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+      await command(sameVerdict, { ...lensEnv, EVAL_REVIEWER: "claude", EVAL_ENSEMBLE_LENSES: "design,testing", EVAL_LENS_MODEL: "lens-model", EVAL_LENS_MAX_TURNS: "30" }).run();
+
+      expect(report().meta).toMatchObject({
+        ensembleLenses: ["design", "testing"],
+        lensModel: "lens-model",
+        lensMaxTurns: 30,
+        lensTemplateSha256: promptDigest.sha256(join(kitHome, "prompts", "lens.md")),
+        lensPromptSha256: {
+          design: promptDigest.sha256(join(kitHome, "prompts", "lenses", "design.md")),
+          testing: promptDigest.sha256(join(kitHome, "prompts", "lenses", "testing.md")),
+        },
+      });
     });
 
-    await command(sameVerdict, { ...lensEnv, EVAL_REVIEWER: "claude", EVAL_ENSEMBLE_LENSES: "design" }).run();
-    expect(report().meta).toMatchObject({ lensModel: "primary-model", lensMaxTurns: 50 });
+    it("falls back to the reviewer's model and turn budget for the lens passes", async () => {
+      vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 
-    await command(sameVerdict, lensEnv).run();
-    expect(report().meta).toMatchObject({ ensembleLenses: [] });
-    expect(report().meta.lensModel).toBeUndefined();
-    expect(report().meta.lensMaxTurns).toBeUndefined();
-    expect(report().meta.lensPromptSha256).toBeUndefined();
+      await command(sameVerdict, { ...lensEnv, EVAL_REVIEWER: "claude", EVAL_ENSEMBLE_LENSES: "design" }).run();
+
+      expect(report().meta).toMatchObject({ lensModel: "primary-model", lensMaxTurns: 50 });
+    });
+
+    it("records no lens meta when no lenses are configured", async () => {
+      vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+      await command(sameVerdict, lensEnv).run();
+
+      expect(report().meta).toMatchObject({ ensembleLenses: [] });
+      for (const field of ["lensModel", "lensMaxTurns", "lensTemplateSha256", "lensPromptSha256"]) expect(Object.keys(report().meta)).not.toContain(field);
+    });
   });
 
   it("runs only the repeat that EVAL_REPEAT_INDEX selects, and only the named cases", async () => {

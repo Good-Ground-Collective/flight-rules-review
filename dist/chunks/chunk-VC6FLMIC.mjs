@@ -233,19 +233,6 @@ var MissingCommitError = class extends Error {
   }
 };
 
-// src/action-steps/services/pass-planning/review-pass-planner.ts
-import { mkdirSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join3 } from "node:path";
-
-// src/action-steps/schemas/pass-settings/pass-settings-schema.ts
-var PassSettingsSchema = external_exports.object({
-  model: external_exports.string().min(1).describe("The primary pass's model."),
-  maxTurns: external_exports.number().int().positive().describe("The primary pass's turn budget."),
-  lenses: external_exports.array(ReviewLensSchema).describe("The lens passes that follow the primary pass, in slot order. None means a single pass."),
-  lensModel: external_exports.string().min(1).optional().describe("The model of every lens pass; the primary model when unset."),
-  lensMaxTurns: external_exports.number().int().positive().optional().describe("The turn budget of every lens pass; the primary turn budget when unset.")
-});
-
 // src/action-steps/services/prompt-rendering/reviewer-prompt.ts
 import { readFileSync } from "node:fs";
 import { join as join2 } from "node:path";
@@ -266,13 +253,34 @@ var TemplateReviewerPrompt = class _TemplateReviewerPrompt {
     const { kitHome, prNumber, repository, contextDir, trustedRef, headSha, requireFileCoverage, lens } = ReviewerPromptRequestSchema.parse(request);
     return this.template(kitHome, lens).replaceAll("{{PR_NUMBER}}", String(prNumber)).replaceAll("{{REPOSITORY}}", repository).replaceAll("{{CONTEXT_DIR}}", contextDir).replaceAll("{{TRUSTED_REF}}", trustedRef).replaceAll("{{HEAD_SHA}}", headSha).replaceAll("{{FILE_COVERAGE}}", requireFileCoverage ? _TemplateReviewerPrompt.requiredFileCoverage : _TemplateReviewerPrompt.optionalFileCoverage);
   }
+  promptFiles(kitHome) {
+    return {
+      reviewer: join2(kitHome, "prompts", "reviewer.md"),
+      lensTemplate: join2(kitHome, "prompts", "lens.md"),
+      lensFocus: (lens) => join2(kitHome, "prompts", "lenses", `${lens}.md`)
+    };
+  }
   template(kitHome, lens) {
-    if (lens === void 0) return readFileSync(join2(kitHome, "prompts", "reviewer.md"), "utf8");
-    const focus = readFileSync(join2(kitHome, "prompts", "lenses", `${lens}.md`), "utf8").trim();
-    return readFileSync(join2(kitHome, "prompts", "lens.md"), "utf8").replaceAll("{{LENS_NAME}}", lens).replaceAll("{{LENS_FOCUS}}", focus);
+    const files = this.promptFiles(kitHome);
+    if (lens === void 0) return readFileSync(files.reviewer, "utf8");
+    const focus = readFileSync(files.lensFocus(lens), "utf8").trim();
+    return readFileSync(files.lensTemplate, "utf8").replaceAll("{{LENS_NAME}}", lens).replaceAll("{{LENS_FOCUS}}", focus);
   }
 };
 var reviewerPrompt = new TemplateReviewerPrompt();
+
+// src/action-steps/services/pass-planning/review-pass-planner.ts
+import { mkdirSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join3 } from "node:path";
+
+// src/action-steps/schemas/pass-settings/pass-settings-schema.ts
+var PassSettingsSchema = external_exports.object({
+  model: external_exports.string().min(1).describe("The primary pass's model."),
+  maxTurns: external_exports.number().int().positive().describe("The primary pass's turn budget."),
+  lenses: external_exports.array(ReviewLensSchema).describe("The lens passes that follow the primary pass, in slot order. None means a single pass."),
+  lensModel: external_exports.string().min(1).optional().describe("The model of every lens pass; the primary model when unset."),
+  lensMaxTurns: external_exports.number().int().positive().optional().describe("The turn budget of every lens pass; the primary turn budget when unset.")
+});
 
 // src/action-steps/services/pass-planning/review-pass-planner.ts
 var ReviewPassPlanRequestSchema = external_exports.object({
@@ -453,6 +461,7 @@ export {
   WorkspaceHeadMismatchError,
   MissingCommitError,
   PassSettingsSchema,
+  reviewerPrompt,
   reviewPassPlanner,
   checksFile,
   headPaths,

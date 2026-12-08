@@ -117,17 +117,22 @@ describe("RecordedBaselineComparer", () => {
   });
 
   it("refuses a run whose lens prompt hashes differ from the baseline's, in any key order", () => {
-    const run = (lensPromptSha256: Record<string, string>) => report({ a: 1 }, { meta: { ensembleLenses: ["design"], lensPromptSha256 } });
-    const recorded = baseline({ ensembleLenses: ["design"], lensPromptSha256: { _template: "a", design: "b" } });
+    const run = (lensTemplateSha256: string, lensPromptSha256: Record<string, string>) =>
+      report({ a: 1 }, { meta: { ensembleLenses: ["design", "testing"], lensTemplateSha256, lensPromptSha256 } });
+    const recorded = baseline({ ensembleLenses: ["design", "testing"], lensTemplateSha256: "t", lensPromptSha256: { design: "b", testing: "c" } });
 
-    expect(() => comparer.compare({ report: run({ _template: "a", design: "c" }), baseline: recorded })).toThrow(
-      new LensSettingsMismatchError({ baselineSettings: "_template (sha256 a), design (sha256 b)", runSettings: "_template (sha256 a), design (sha256 c)" }),
+    expect(() => comparer.compare({ report: run("t", { design: "x", testing: "c" }), baseline: recorded })).toThrow(
+      new LensSettingsMismatchError({
+        baselineSettings: "template (sha256 t), design (sha256 b), testing (sha256 c)",
+        runSettings: "template (sha256 t), design (sha256 x), testing (sha256 c)",
+      }),
     );
-    expect(comparer.compare({ report: run({ design: "b", _template: "a" }), baseline: recorded }).datasets).toHaveLength(1);
+    expect(() => comparer.compare({ report: run("u", { design: "b", testing: "c" }), baseline: recorded })).toThrow(LensSettingsMismatchError);
+    expect(comparer.compare({ report: run("t", { testing: "c", design: "b" }), baseline: recorded }).datasets).toHaveLength(1);
   });
 
   it("holds a baseline recorded before lens prompt hashes existed only to its lens model and turns", () => {
-    const run = report({ a: 1 }, { meta: { ensembleLenses: ["design"], lensPromptSha256: { _template: "a", design: "b" } } });
+    const run = report({ a: 1 }, { meta: { ensembleLenses: ["design"], lensTemplateSha256: "t", lensPromptSha256: { design: "b" } } });
 
     expect(comparer.compare({ report: run, baseline: baseline({ ensembleLenses: ["design"] }) }).datasets).toHaveLength(1);
   });

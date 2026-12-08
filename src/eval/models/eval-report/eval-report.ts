@@ -1,6 +1,12 @@
 import type { AggregateReport, CaseAggregate, CaseScore, MetricSummary } from "@good-ground-collective/flight-rules/review/eval";
 import type { UsageLimit } from "#src/review/result/models/usage-limit/usage-limit.js";
 
+/** The lens prompt hashes a run or baseline recorded. */
+export interface LensPromptDigests {
+  lensTemplateSha256?: string;
+  lensPromptSha256?: Record<string, string>;
+}
+
 /** The cost and duration summaries an aggregate carries when its runs reported them. */
 export interface Measurements {
   cost_usd?: MetricSummary;
@@ -66,7 +72,9 @@ export interface EvalReportMeta {
   lensModel?: string;
   /** The turn budget the lens passes ran with, resolved against the reviewer's; absent when there are no lens passes. */
   lensMaxTurns?: number;
-  /** The sha256 of each lens prompt file the lens passes used, by lens name, and the shared lens template `prompts/lens.md` under the reserved key `_template`; absent when there are no lens passes. The reviewer prompt hash covers neither. */
+  /** The sha256 of the shared lens template `prompts/lens.md`; absent when there are no lens passes. The reviewer prompt hash does not cover it. */
+  lensTemplateSha256?: string;
+  /** The sha256 of each lens's addendum `prompts/lenses/<lens>.md`, by lens name; absent when there are no lens passes. The reviewer prompt hash covers none of them. */
   lensPromptSha256?: Record<string, string>;
   /** The commit of this repository the run used. */
   commit: string;

@@ -20,7 +20,9 @@ export interface Baseline {
   lensModel?: string;
   /** The turn budget the recorded run's lens passes ran with; absent when it had none. */
   lensMaxTurns?: number;
-  /** The sha256 of each lens prompt file the recorded run's lens passes used, by lens name; absent when it had none or was recorded before the hashes were. */
+  /** The sha256 of the recorded run's shared lens template; absent when it had no lens passes or was recorded before the hashes were. */
+  lensTemplateSha256?: string;
+  /** The sha256 of each lens addendum the recorded run's lens passes used, by lens name; absent when it had none or was recorded before the hashes were. */
   lensPromptSha256?: Record<string, string>;
   datasets: Record<string, BaselineDataset>;
 }

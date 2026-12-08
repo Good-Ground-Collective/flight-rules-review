@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
+import { reviewerPrompt } from "#src/action-steps/services/prompt-rendering/reviewer-prompt.js";
 import type { EvalInput } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import type { EvalEnvironment } from "#src/config/services/eval-environment/eval-environment.js";
 import type { EvalReport, EvalReportMeta } from "#src/eval/models/eval-report/eval-report.js";
@@ -89,10 +90,10 @@ export class EnvironmentEvalCommand implements EvalCommand {
         ...(input.EVAL_REVIEWER === "claude" ? { model: input.EVAL_MODEL } : {}),
         judgeModel: input.EVAL_JUDGE_MODEL,
         judgePromptSha256: promptDigest.sha256(join(kitHome, "prompts", "judge.md")),
-        reviewerPromptSha256: promptDigest.sha256(join(kitHome, "prompts", "reviewer.md")),
+        reviewerPromptSha256: promptDigest.sha256(reviewerPrompt.promptFiles(kitHome).reviewer),
         claudeCodeVersion: claudeVersion,
         requireFileCoverage: input.EVAL_REQUIRE_FILE_COVERAGE,
-        ...this.lensMeta(input),
+        ...this.lensMeta(input, kitHome),
         commit: new LocalWorkspaceGit({ cwd: process.cwd() }).run(["rev-parse", "HEAD"]),
       },
     });
@@ -104,17 +105,16 @@ export class EnvironmentEvalCommand implements EvalCommand {
     return report.meta.stopReason === "usage-limit" || everyRunInvalid ? 1 : 0;
   }
 
-  private lensMeta(input: EvalInput): Pick<EvalReportMeta, "ensembleLenses" | "lensModel" | "lensMaxTurns" | "lensPromptSha256"> {
+  private lensMeta(input: EvalInput, kitHome: string): Pick<EvalReportMeta, "ensembleLenses" | "lensModel" | "lensMaxTurns" | "lensTemplateSha256" | "lensPromptSha256"> {
     if (input.EVAL_REVIEWER !== "claude" || input.EVAL_ENSEMBLE_LENSES.length === 0) return { ensembleLenses: [] };
 
+    const files = reviewerPrompt.promptFiles(kitHome);
     return {
       ensembleLenses: input.EVAL_ENSEMBLE_LENSES,
       lensModel: input.EVAL_LENS_MODEL ?? input.EVAL_MODEL,
       lensMaxTurns: input.EVAL_LENS_MAX_TURNS ?? input.EVAL_MAX_TURNS,
-      lensPromptSha256: {
-        _template: promptDigest.sha256(join(resolve(input.KIT_HOME), "prompts", "lens.md")),
-        ...Object.fromEntries(input.EVAL_ENSEMBLE_LENSES.map((lens) => [lens, promptDigest.sha256(join(resolve(input.KIT_HOME), "prompts", "lenses", `${lens}.md`))])),
-      },
+      lensTemplateSha256: promptDigest.sha256(files.lensTemplate),
+      lensPromptSha256: Object.fromEntries(input.EVAL_ENSEMBLE_LENSES.map((lens) => [lens, promptDigest.sha256(files.lensFocus(lens))])),
     };
   }
 
