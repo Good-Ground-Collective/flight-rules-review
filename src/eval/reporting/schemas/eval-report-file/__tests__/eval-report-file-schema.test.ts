@@ -41,6 +41,7 @@ describe("EvalReportJsonSchema", () => {
       ensembleLenses: ["correctness", "design"],
       lensModel: "lens-m",
       lensMaxTurns: 40,
+      lensPromptSha256: { _template: "t", design: "d", correctness: "c" },
       commit: "c",
       truncated: true,
       stopReason: "usage-limit",

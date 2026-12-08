@@ -115,6 +115,23 @@ describe("ConcatenatingShardReportMerger", () => {
     expect(merger.merge({ reports: [lensed(0), lensed(1)] }).meta).toMatchObject({ lensModel: "m1", lensMaxTurns: 40 });
   });
 
+  it("refuses shards that ran with different lens prompts", () => {
+    const lensed = (run: number, design: string) =>
+      fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { ensembleLenses: ["design"], lensPromptSha256: { _template: "t", design } } });
+
+    expect(() => merger.merge({ reports: [lensed(0, "b"), lensed(1, "c")] })).toThrow(
+      new ShardConfigurationMismatchError({ field: "lensPromptSha256", values: ["_template:t,design:b", "_template:t,design:c"] }),
+    );
+  });
+
+  it("carries the agreed lens prompt hashes into the merged report, and none for shards without lenses", () => {
+    const hashes = { _template: "t", design: "b" };
+    const lensed = (run: number) => fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { ensembleLenses: ["design"], lensPromptSha256: hashes } });
+
+    expect(merger.merge({ reports: [lensed(0), lensed(1)] }).meta.lensPromptSha256).toEqual(hashes);
+    expect(Object.keys(merger.merge({ reports: [repeat0, repeat1] }).meta)).not.toContain("lensPromptSha256");
+  });
+
   it("carries the agreed lens passes into the merged report", () => {
     const withLenses = (run: number) => fixtures.report([fixtures.scoredRun({ caseId: "a", run, recall: 1 })], { meta: { ensembleLenses: ["correctness", "design"] } });
 
