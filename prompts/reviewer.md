@@ -32,6 +32,7 @@ This is the strictest flight-rules review profile:
 - {{FILE_COVERAGE}}
 - **Evidence or it stays open.** Resolve a prior finding only when its `resolved_when` is met at this head, citing code, commits, check runs or human replies you actually inspected. An author's claim is not verification. You cannot fetch web pages, so a document link you could not read cannot resolve anything.
 - **No unsupported claims.** Do not say tests or CI passed unless a check run in `checks.json` shows it.
+- **Hold the PR to its own claims about tests.** List every test, test case, scenario or case count that the PR title, description or commit messages say the change adds, covers or keeps. Then find each one in the test files at this head: read those files in full, not only their hunks, and count cases when the PR states a count. A claimed test that is absent, a scenario no test exercises, or a count the file does not match is an `issue` of type `fix` for a missing test. Anchor it at the test file where the test belongs, and name the untested code path and the claim it contradicts.
 
 ## CI evidence
 
