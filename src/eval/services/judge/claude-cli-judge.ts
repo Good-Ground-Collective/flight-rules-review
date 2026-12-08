@@ -5,8 +5,8 @@ import type { EvalIssue, JudgeVerdict } from "@good-ground-collective/flight-rul
 import type { NewFinding } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
 import type { JudgedFinding } from "#src/eval/models/judged-finding/judged-finding.js";
+import { jsonTextSchema } from "#src/eval/schemas/json-text/json-text-schema.js";
 import { ExecFileClaudeProcess, type ClaudeRunOutput } from "#src/eval/services/claude-process/claude-process.js";
-import { JsonTextSchema } from "#src/eval/schemas/json-text/json-text-schema.js";
 import type { CostedJudge } from "#src/eval/services/judge/costed-judge.js";
 import { JudgeFailedError, JudgeUsageLimitError } from "#src/eval/services/judge/judge-errors.js";
 import { REVIEWER_ALLOWED_TOOLS, REVIEWER_DISALLOWED_TOOLS } from "#src/review/result/models/reviewer-session/reviewer-session.js";
@@ -19,7 +19,7 @@ const JudgeVerdictSchema = z.object({ same: z.boolean(), reason: z.string() });
  * reports and the verdict it carries. A cost that is not a non-negative number and an output that is not a verdict decode
  * as absent.
  */
-const JudgeResultSchema = JsonTextSchema
+const JudgeResultSchema = jsonTextSchema("judge result")
   .pipe(
     z.looseObject({
       total_cost_usd: z.number().nonnegative().optional().catch(undefined),

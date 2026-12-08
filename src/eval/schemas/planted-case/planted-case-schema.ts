@@ -1,6 +1,6 @@
 import { EvalCaseSchema } from "@good-ground-collective/flight-rules/review/eval";
 import { z } from "zod";
-import { JsonTextSchema } from "#src/eval/schemas/json-text/json-text-schema.js";
+import { jsonTextSchema } from "#src/eval/schemas/json-text/json-text-schema.js";
 
 export const PLANTED_BUGS_DATASET = "planted-bugs-v1";
 
@@ -36,4 +36,4 @@ export const PlantedCaseSchema = z.strictObject({
 export type PlantedCase = z.output<typeof PlantedCaseSchema>;
 
 /** The text of a `case.json` file, parsed as JSON and then as a planted case. */
-export const PlantedCaseJsonSchema = JsonTextSchema.pipe(PlantedCaseSchema);
+export const PlantedCaseJsonSchema = jsonTextSchema("planted case manifest").pipe(PlantedCaseSchema);

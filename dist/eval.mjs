@@ -632,6 +632,16 @@ import { mkdtempSync, readFileSync as readFileSync2, rmSync } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
 import { join as join2 } from "node:path";
 
+// src/eval/schemas/json-text/json-text-schema.ts
+var jsonTextSchema = (kind) => external_exports.string().transform((text, context) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    context.issues.push({ code: "custom", message: `the ${kind} is not valid JSON`, input: text });
+    return external_exports.NEVER;
+  }
+});
+
 // src/eval/services/claude-process/claude-process.ts
 import { execFile } from "node:child_process";
 
@@ -690,16 +700,6 @@ var ExecFileClaudeProcess = class _ExecFileClaudeProcess {
   }
 };
 
-// src/eval/schemas/json-text/json-text-schema.ts
-var JsonTextSchema = external_exports.string().transform((text, context) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    context.issues.push({ code: "custom", message: "the text is not valid JSON", input: text });
-    return external_exports.NEVER;
-  }
-});
-
 // src/review/result/models/usage-limit/usage-limit.ts
 var UsageLimitSchema = external_exports.object({
   resetsAt: external_exports.date().optional().describe("When the limit resets, when Claude Code reported a timestamp."),
@@ -741,7 +741,7 @@ var REVIEWER_DISALLOWED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit", "WebFe
 
 // src/eval/services/judge/claude-cli-judge.ts
 var JudgeVerdictSchema = external_exports.object({ same: external_exports.boolean(), reason: external_exports.string() });
-var JudgeResultSchema = JsonTextSchema.pipe(
+var JudgeResultSchema = jsonTextSchema("judge result").pipe(
   external_exports.looseObject({
     total_cost_usd: external_exports.number().nonnegative().optional().catch(void 0),
     structured_output: JudgeVerdictSchema.optional().catch(void 0)
@@ -1330,7 +1330,7 @@ var BaselineFileSchema = BaselineFileObjectSchema.transform(
     )
   })
 );
-var BaselineJsonSchema = JsonTextSchema.pipe(BaselineFileSchema);
+var BaselineJsonSchema = jsonTextSchema("baseline file").pipe(BaselineFileSchema);
 
 // src/eval/baseline/services/baseline-source/baseline-source.ts
 var FileBaselineSource = class {
@@ -1514,7 +1514,7 @@ var EvalReportFileSchema = external_exports.object({
     meta: file.meta
   })
 );
-var EvalReportJsonSchema = JsonTextSchema.pipe(EvalReportFileSchema);
+var EvalReportJsonSchema = jsonTextSchema("eval report").pipe(EvalReportFileSchema);
 
 // src/eval/schemas/eval-report/eval-report-schema.ts
 var EvalReportWireSchema = external_exports.custom((value) => typeof value === "object" && value !== null).transform((report) => ({
@@ -2876,7 +2876,7 @@ var PlantedCaseSchema = external_exports.strictObject({
   plant: PlantSchema,
   pull: PullSchema
 });
-var PlantedCaseJsonSchema = JsonTextSchema.pipe(PlantedCaseSchema);
+var PlantedCaseJsonSchema = jsonTextSchema("planted case manifest").pipe(PlantedCaseSchema);
 
 // src/eval/services/case-store/case-store-errors.ts
 var UnknownCaseErrorPropsSchema = external_exports.object({ caseId: external_exports.string(), directory: external_exports.string() });
