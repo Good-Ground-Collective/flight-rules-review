@@ -19,7 +19,7 @@ import type { MergedRun } from "#src/eval/reporting/models/merged-run/merged-run
 import { EvalReportJsonSchema } from "#src/eval/reporting/schemas/eval-report-file/eval-report-file-schema.js";
 import { MetricsWireSchema } from "#src/eval/reporting/schemas/metrics-file/metrics-file-schema.js";
 import { shardReportMerger } from "#src/eval/reporting/services/shard-report-merger/shard-report-merger.js";
-import { NoShardReportsError } from "#src/eval/reporting/services/shard-report-merger/shard-report-merger-errors.js";
+import { NoShardReportsError, ShardReportInvalidError } from "#src/eval/reporting/services/shard-report-merger/shard-report-merger-errors.js";
 import { summaryRenderer } from "#src/eval/reporting/services/summary-renderer/summary-renderer.js";
 import type { EvalCommand } from "#src/eval/services/eval-command/eval-command.js";
 
@@ -102,7 +102,13 @@ export class DirectoryAggregateEvalCommand implements EvalCommand {
       .sort();
     if (files.length === 0) throw new NoShardReportsError({ directory: shardsDir });
 
-    return files.map((file) => EvalReportJsonSchema.parse(readFileSync(join(shardsDir, file), "utf8")));
+    return files.map((file) => {
+      const path = join(shardsDir, file);
+      const parsed = EvalReportJsonSchema.safeParse(readFileSync(path, "utf8"));
+      if (!parsed.success) throw new ShardReportInvalidError({ path, detail: z.prettifyError(parsed.error) });
+
+      return parsed.data;
+    });
   }
 
   private report(merged: MergedRun, outDir: string): number {

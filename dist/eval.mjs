@@ -2133,6 +2133,14 @@ var NoShardReportsError = class extends Error {
     this.name = "NoShardReportsError";
   }
 };
+var ShardReportInvalidErrorPropsSchema = external_exports.object({ path: external_exports.string(), detail: external_exports.string() });
+var ShardReportInvalidError = class extends Error {
+  constructor(props) {
+    const { path, detail } = ShardReportInvalidErrorPropsSchema.parse(props);
+    super(`the shard report ${path} is not a valid eval report: ${detail}`);
+    this.name = "ShardReportInvalidError";
+  }
+};
 var ShardConfigurationMismatchErrorPropsSchema = external_exports.object({ field: external_exports.string(), values: external_exports.array(external_exports.string()) });
 var ShardConfigurationMismatchError = class extends Error {
   constructor(props) {
@@ -2356,7 +2364,12 @@ ${comparisonRenderer.refusalSummary(error.message)}`, failed: unusable };
     if (!existsSync4(shardsDir)) throw new NoShardReportsError({ directory: shardsDir });
     const files = readdirSync(shardsDir, { recursive: true, encoding: "utf8" }).filter((entry) => basename(entry) === "eval-report.json").sort();
     if (files.length === 0) throw new NoShardReportsError({ directory: shardsDir });
-    return files.map((file) => EvalReportJsonSchema.parse(readFileSync5(join4(shardsDir, file), "utf8")));
+    return files.map((file) => {
+      const path = join4(shardsDir, file);
+      const parsed = EvalReportJsonSchema.safeParse(readFileSync5(path, "utf8"));
+      if (!parsed.success) throw new ShardReportInvalidError({ path, detail: external_exports.prettifyError(parsed.error) });
+      return parsed.data;
+    });
   }
   report(merged, outDir) {
     const { truncated, stopReason } = merged.report.meta;

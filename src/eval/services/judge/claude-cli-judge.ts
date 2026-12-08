@@ -19,14 +19,12 @@ const JudgeVerdictSchema = z.object({ same: z.boolean(), reason: z.string() });
  * reports and the verdict it carries. A cost that is not a non-negative number and an output that is not a verdict decode
  * as absent.
  */
-const JudgeResultSchema = jsonTextSchema("judge result")
-  .pipe(
-    z.looseObject({
-      total_cost_usd: z.number().nonnegative().optional().catch(undefined),
-      structured_output: JudgeVerdictSchema.optional().catch(undefined),
-    }),
-  )
-  .transform((message) => ({ message, costUsd: message.total_cost_usd, verdict: message.structured_output }));
+const JudgeResultSchema = jsonTextSchema("judge result").pipe(
+  z.looseObject({
+    total_cost_usd: z.number().nonnegative().optional().catch(undefined),
+    structured_output: JudgeVerdictSchema.optional().catch(undefined),
+  }),
+).transform((message) => ({ message, costUsd: message.total_cost_usd, verdict: message.structured_output }));
 
 const ClaudeCliJudgePropsSchema = z.object({
   claudeBin: z.string().min(1),
