@@ -9,7 +9,9 @@ const DATASETS = [
   { folder: "planted-bugs-hard", dataset: "planted-bugs-hard-v1", minimumCases: 10 },
 ];
 
-const isTestFile = (path: string): boolean => /(^|\/)(__tests__|tests)\//.test(path) || path.endsWith(".test.ts");
+/** Test-file conventions of the languages the datasets may draw from: JS/TS test folders and suffixes, Go `_test.go`, Apex `*Test.cls`. */
+const isTestFile = (path: string): boolean =>
+  /(^|\/)(__tests__|tests?)\//.test(path) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(path) || path.endsWith("_test.go") || /Test\.cls$/.test(path);
 
 describe.each(DATASETS)("$dataset manifests", ({ folder, dataset, minimumCases }) => {
   const casesDir = fileURLToPath(new URL(`../../../eval/datasets/${folder}/cases`, import.meta.url));
