@@ -1,13 +1,13 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EvalInputSchema } from "#src/config/schemas/eval-inputs/eval-input-schemas.js";
 import { BaselineMissingError } from "#src/eval/baseline/services/baseline-source/baseline-source-errors.js";
 import type { EvalReport } from "#src/eval/models/eval-report/eval-report.js";
 import { evalReportFixtures as fixtures } from "#src/eval/reporting/__tests__/fixtures/eval-report-fixtures.js";
 import { DirectoryAggregateEvalCommand } from "#src/eval/reporting/services/aggregate-eval-command/aggregate-eval-command.js";
-import { NoShardReportsError } from "#src/eval/reporting/services/shard-report-merger/shard-report-merger-errors.js";
+import { NoShardReportsError, ShardReportInvalidError } from "#src/eval/reporting/services/shard-report-merger/shard-report-merger-errors.js";
 import { EvalReportWireSchema } from "#src/eval/schemas/eval-report/eval-report-schema.js";
 
 describe("DirectoryAggregateEvalCommand", () => {
@@ -178,6 +178,7 @@ describe("DirectoryAggregateEvalCommand", () => {
       const exitCode = await command({ EVAL_BASELINE_PATH: path }).run();
 
       expect(exitCode).toBe(1);
+      expect(metrics()).toMatchObject({ shards: { received: 1, missing: 0 } });
       expect(readFileSync(join(root, "step-summary.md"), "utf8")).toContain(`the baseline file ${path} cannot be read`);
       expect(stdout.join("")).toContain("::warning title=Baseline comparison refused::");
     });
@@ -189,6 +190,21 @@ describe("DirectoryAggregateEvalCommand", () => {
 
       expect(readFileSync(join(root, "step-summary.md"), "utf8")).not.toContain("Recall against the baseline");
     });
+  });
+
+  it("names the shard whose report is not JSON", async () => {
+    writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })]));
+    const broken = join(root, "shards", "eval-shard-1", "eval-report.json");
+    mkdirSync(dirname(broken), { recursive: true });
+    writeFileSync(broken, "{nope");
+
+    const error = await command()
+      .run()
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ShardReportInvalidError);
+    expect((error as Error).message).toContain(`the shard report ${broken} is not a valid eval report:`);
+    expect((error as Error).message).toContain("the eval report is not valid JSON");
   });
 
   it("fails with a named error when the shards folder holds no report", async () => {

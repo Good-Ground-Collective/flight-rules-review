@@ -12,6 +12,18 @@ export class NoShardReportsError extends Error {
   }
 }
 
+const ShardReportInvalidErrorPropsSchema = z.object({ path: z.string(), detail: z.string() });
+export type ShardReportInvalidErrorProps = z.input<typeof ShardReportInvalidErrorPropsSchema>;
+
+/** A shard's eval-report.json is not JSON or not an eval report, so the run cannot be merged. */
+export class ShardReportInvalidError extends Error {
+  constructor(props: ShardReportInvalidErrorProps) {
+    const { path, detail } = ShardReportInvalidErrorPropsSchema.parse(props);
+    super(`the shard report ${path} is not a valid eval report: ${detail}`);
+    this.name = "ShardReportInvalidError";
+  }
+}
+
 const ShardConfigurationMismatchErrorPropsSchema = z.object({ field: z.string(), values: z.array(z.string()) });
 export type ShardConfigurationMismatchErrorProps = z.input<typeof ShardConfigurationMismatchErrorPropsSchema>;
 
