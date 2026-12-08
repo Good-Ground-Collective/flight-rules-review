@@ -33,7 +33,7 @@ describe("FileBaselineSource", () => {
     writeFileSync(path, "{");
 
     expect(() => source.load(path)).toThrow(BaselineInvalidError);
-    expect(() => source.load(path)).toThrow(/the text is not valid JSON/);
+    expect(() => source.load(path)).toThrow(/the baseline file is not valid JSON/);
   });
 
   it("throws BaselineUnreadableError for a path that exists but cannot be read, rather than calling it invalid JSON", () => {

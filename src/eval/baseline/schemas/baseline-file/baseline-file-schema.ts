@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Baseline } from "#src/eval/baseline/models/baseline/baseline.js";
-import { JsonTextSchema } from "#src/eval/schemas/json-text/json-text-schema.js";
+import { jsonTextSchema } from "#src/eval/schemas/json-text/json-text-schema.js";
 
 const BaselineFileObjectSchema = z.object({
   meta: z.object({
@@ -52,4 +52,4 @@ export const BaselineFileSchema = BaselineFileObjectSchema.transform(
 );
 
 /** The text of a recorded `metrics.json` file, parsed as JSON and then as a baseline. */
-export const BaselineJsonSchema = JsonTextSchema.pipe(BaselineFileSchema);
+export const BaselineJsonSchema = jsonTextSchema("baseline file").pipe(BaselineFileSchema);

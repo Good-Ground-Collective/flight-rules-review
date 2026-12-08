@@ -170,6 +170,18 @@ describe("DirectoryAggregateEvalCommand", () => {
       expect(readFileSync(join(root, "out", "summary.md"), "utf8")).toContain(`the baseline file ${path} is not a metrics file`);
     });
 
+    it("keeps the run's metrics and exits 1 when the baseline path cannot be read", async () => {
+      writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })]));
+      const path = join(root, "a-directory");
+      mkdirSync(path);
+
+      const exitCode = await command({ EVAL_BASELINE_PATH: path }).run();
+
+      expect(exitCode).toBe(1);
+      expect(readFileSync(join(root, "step-summary.md"), "utf8")).toContain(`the baseline file ${path} cannot be read`);
+      expect(stdout.join("")).toContain("::warning title=Baseline comparison refused::");
+    });
+
     it("adds no comparison when no baseline is given", async () => {
       writeShard("eval-shard-0", fixtures.report([fixtures.scoredRun({ caseId: "a", run: 0, recall: 1 })]));
 

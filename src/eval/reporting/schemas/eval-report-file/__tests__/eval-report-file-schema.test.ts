@@ -82,7 +82,7 @@ describe("EvalReportJsonSchema", () => {
   });
 
   it("rejects text that is not JSON", () => {
-    expect(() => EvalReportJsonSchema.parse("{nope")).toThrow(/not valid JSON/);
+    expect(() => EvalReportJsonSchema.parse("{nope")).toThrow(/the eval report is not valid JSON/);
   });
 
   it("rejects a report with a missing section", () => {
