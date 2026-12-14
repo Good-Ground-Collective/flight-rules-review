@@ -28876,9 +28876,6 @@ var OptionalNitpicks = class {
     return { version: 1, entries: [...entries.values()] };
   }
 };
-var FollowUpBundleSchema = OptionalNitpickBundleSchema;
-var FollowUpBundles = class extends OptionalNitpicks {
-};
 
 // src/authority/services/decision-authority/decision-authority.ts
 var PolicyDecisionAuthority = class {
@@ -29015,8 +29012,8 @@ export {
   FlightRulesExtensionSchema,
   ReviewEnsemble,
   LateFindingGate,
-  FollowUpBundleSchema,
-  FollowUpBundles,
+  OptionalNitpickBundleSchema,
+  OptionalNitpicks,
   ReviewLensSchema,
   PlannedPassSchema,
   PassPlanSchema,

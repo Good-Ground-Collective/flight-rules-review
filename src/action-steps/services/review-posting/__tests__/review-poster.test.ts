@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FollowUpBundles, type NewFinding, type Review } from "@good-ground-collective/flight-rules/review";
+import { OptionalNitpicks, type NewFinding, type Review } from "@good-ground-collective/flight-rules/review";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeGitHubApi } from "#src/action-steps/__tests__/fixtures/fake-github-api.js";
 import { PosterHarness } from "#src/action-steps/__tests__/fixtures/poster-harness.js";
@@ -8,6 +8,7 @@ import { gatherStates } from "#src/action-steps/__tests__/fixtures/gather-state-
 import { JsonGatherStateFile } from "#src/action-steps/services/gather-state/gather-state-file.js";
 import { FakeClient } from "#src/github/__tests__/fixtures/fake-client.js";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
+import { SUMMARY_MARKER } from "#src/review/state/models/recovered-state/recovered-state.js";
 import { GitHubFollowUpComment } from "#src/review/publishing/services/follow-up-comment/follow-up-comment.js";
 
 describe("ActionReviewPoster", () => {
@@ -73,7 +74,7 @@ describe("ActionReviewPoster", () => {
   describe("late findings", () => {
     const CHANGED_LINE_40 = "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -40 +40 @@\n-old\n+new\n";
     const followUpPath = "/repos/o/r/issues/7/comments";
-    const bundles = new FollowUpBundles();
+    const bundles = new OptionalNitpicks();
     const minorOldCode = reviewFixtures.newFinding({ severity: "minor", blocking: false, line: 3, subject: "Extract the retry policy" });
     const majorOldCode = reviewFixtures.newFinding({ severity: "major", blocking: true, line: 3, subject: "Validate the input before use" });
 
@@ -195,7 +196,8 @@ describe("ActionReviewPoster", () => {
       return poster().run();
     };
 
-    const savedSummary = (): string => JSON.stringify(api.writes.filter((write) => write.request !== "POST /graphql"));
+    const savedSummary = (): string =>
+      api.writes.map((write) => write.body as { body?: string }).find((body) => body.body?.startsWith(SUMMARY_MARKER))?.body ?? "";
 
     it("closes a finding on its fix commit and notes the PR author's own thread resolution instead of ending INCOMPLETE", async () => {
       const code = await run([{ status: "resolved", id: record.finding.id, reason: "Fixed at the head.", evidence: [fixCommit, authorsOwnResolution] }]);
@@ -214,6 +216,8 @@ describe("ActionReviewPoster", () => {
       expect(code).toBe(1);
       expect(logs).toContain("Outcome: CHANGES_NEEDED");
       expect(savedSummary()).toContain("Validate the input before use");
+      expect(savedSummary()).toContain("Reconciliation notes");
+      expect(savedSummary()).toContain(`evidence for ${record.finding.id} could not be validated; kept open`);
     });
 
     it("still ends INCOMPLETE when an updated finding rests on evidence that cannot be verified", async () => {

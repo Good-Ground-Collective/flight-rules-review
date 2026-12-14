@@ -1,4 +1,4 @@
-import { FollowUpBundleSchema } from "@good-ground-collective/flight-rules/review";
+import { OptionalNitpickBundleSchema } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
 
 /** Reads the bundle out of a follow-up comment body: the first fenced `json` block, parsed as a follow-up bundle. */
@@ -17,4 +17,4 @@ export const FollowUpBodySchema = z
       return z.NEVER;
     }
   })
-  .pipe(FollowUpBundleSchema);
+  .pipe(OptionalNitpickBundleSchema);

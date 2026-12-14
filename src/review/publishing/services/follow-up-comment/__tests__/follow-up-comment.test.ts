@@ -1,4 +1,4 @@
-import { FollowUpBundleSchema } from "@good-ground-collective/flight-rules/review";
+import { OptionalNitpickBundleSchema } from "@good-ground-collective/flight-rules/review";
 import { describe, expect, it } from "vitest";
 import { FakeClient } from "#src/github/__tests__/fixtures/fake-client.js";
 import { GitHubFollowUpComment } from "#src/review/publishing/services/follow-up-comment/follow-up-comment.js";
@@ -16,7 +16,7 @@ describe("GitHubFollowUpComment.render", () => {
     expect(body.startsWith("<!-- flight-rules-review:potential-follow-up-issue -->\n")).toBe(true);
     expect(body).toContain("- `src/a.ts:2-5` minor: Extract the retry policy");
     expect(body).toContain("> Move the retry loop out of src/a.ts into its own class.");
-    expect(FollowUpBundleSchema.parse(JSON.parse(reviewFixtures.followUpJson(body)))).toEqual(reviewFixtures.followUpBundle(entry));
+    expect(OptionalNitpickBundleSchema.parse(JSON.parse(reviewFixtures.followUpJson(body)))).toEqual(reviewFixtures.followUpBundle(entry));
   });
 
   it("round-trips through read", () => {
@@ -51,7 +51,7 @@ describe("GitHubFollowUpComment.render", () => {
 
     expect(body.length).toBeLessThan(60_000);
     expect(body).toMatch(/_The list is cut here: \d+ more entries are in the JSON block\._/);
-    expect(FollowUpBundleSchema.parse(JSON.parse(reviewFixtures.followUpJson(body))).entries).toHaveLength(120);
+    expect(OptionalNitpickBundleSchema.parse(JSON.parse(reviewFixtures.followUpJson(body))).entries).toHaveLength(120);
   });
 
   it("leaves a short list whole", () => {
@@ -86,7 +86,7 @@ describe("GitHubFollowUpComment at the size limit", () => {
     expect(body.length).toBe(fixed);
     expect(body).not.toContain("The list is cut here");
     expect(body).not.toContain("- `src/a.ts:3`");
-    expect(FollowUpBundleSchema.parse(JSON.parse(reviewFixtures.followUpJson(body)))).toEqual(bundle);
+    expect(OptionalNitpickBundleSchema.parse(JSON.parse(reviewFixtures.followUpJson(body)))).toEqual(bundle);
     expect(await writer.save(7, null, bundle)).toEqual({ saved: true, commentId: 5000 });
     expect(client.writes).toEqual([{ method: "POST", path: "/repos/o/r/issues/7/comments", body: { body } }]);
   });
@@ -101,7 +101,7 @@ describe("GitHubFollowUpComment at the size limit", () => {
     expect(body.length).toBe(59_999);
     expect(body).toContain(`\n\n${oneEntryNote}\n\n`);
     expect(body).not.toContain("- `src/a.ts:3`");
-    expect(FollowUpBundleSchema.parse(JSON.parse(reviewFixtures.followUpJson(body)))).toEqual(bundle);
+    expect(OptionalNitpickBundleSchema.parse(JSON.parse(reviewFixtures.followUpJson(body)))).toEqual(bundle);
     expect(await writer.save(7, null, bundle)).toEqual({ saved: true, commentId: 5000 });
     expect(client.writes).toEqual([{ method: "POST", path: "/repos/o/r/issues/7/comments", body: { body } }]);
   });
@@ -112,7 +112,7 @@ describe("GitHubFollowUpComment at the size limit", () => {
       const body = comment.render(bundle);
 
       expect(body.length).toBeLessThan(60_000);
-      expect(FollowUpBundleSchema.parse(JSON.parse(reviewFixtures.followUpJson(body)))).toEqual(bundle);
+      expect(OptionalNitpickBundleSchema.parse(JSON.parse(reviewFixtures.followUpJson(body)))).toEqual(bundle);
     }
   });
 
