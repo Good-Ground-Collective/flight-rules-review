@@ -8,8 +8,8 @@ import { gatherStates } from "#src/action-steps/__tests__/fixtures/gather-state-
 import { JsonGatherStateFile } from "#src/action-steps/services/gather-state/gather-state-file.js";
 import { FakeClient } from "#src/github/__tests__/fixtures/fake-client.js";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
-import { SUMMARY_MARKER } from "#src/review/state/models/recovered-state/recovered-state.js";
 import { GitHubFollowUpComment } from "#src/review/publishing/services/follow-up-comment/follow-up-comment.js";
+import { SUMMARY_MARKER } from "#src/review/state/models/recovered-state/recovered-state.js";
 
 describe("ActionReviewPoster", () => {
   const harness = new PosterHarness();
