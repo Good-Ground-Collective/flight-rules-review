@@ -53,6 +53,7 @@ export class TranscriptReviewEvaluator implements ReviewEvaluator {
       usageLimit: undefined,
       ensemble: undefined,
       problems: [],
+      notes: [],
     };
     if (gathered.incompleteReason !== "") return evaluated;
 
@@ -105,5 +106,6 @@ export class TranscriptReviewEvaluator implements ReviewEvaluator {
     evaluated.added = plan.informational;
     evaluated.outcome = plan.outcome;
     evaluated.problems.push(...plan.problems);
+    evaluated.notes.push(...plan.notes);
   }
 }

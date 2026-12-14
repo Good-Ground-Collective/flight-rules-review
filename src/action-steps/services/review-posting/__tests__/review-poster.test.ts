@@ -176,4 +176,52 @@ describe("ActionReviewPoster", () => {
       expect(api.writes.filter((write) => write.request !== "POST /graphql")).toEqual([]);
     });
   });
+
+  describe("prior findings whose evidence cannot be verified", () => {
+    const record = reviewFixtures.record();
+    const fixCommit = { kind: "commit" as const, sha: reviewFixtures.HEAD };
+    const authorsOwnResolution = { kind: "thread_resolution" as const, thread_id: "PRRT_kwDOexample", author_id: reviewFixtures.AUTHOR.id };
+
+    const run = async (priorFindings: Review["prior_findings"]): Promise<number> => {
+      const gathered = gatherStates.state();
+      new JsonGatherStateFile({ directory: outDir }).write({
+        ...gathered,
+        recovered: { ...gathered.recovered, records: [{ record, location: { kind: "review_comment", comment_id: 301 }, url: "https://github.com/o/r/pull/7#discussion_r301" }] },
+      });
+      writeTranscript("primary", finished({ ...reviewFixtures.review([], "APPROVED"), prior_findings: priorFindings }));
+      serveReviewApi();
+      api.routes.set("/repos/o/r/pulls/comments/301", {});
+      api.routes.set("/repos/o/r/pulls/7/comments/301/replies", {});
+      return poster().run();
+    };
+
+    const savedSummary = (): string => JSON.stringify(api.writes.filter((write) => write.request !== "POST /graphql"));
+
+    it("closes a finding on its fix commit and notes the PR author's own thread resolution instead of ending INCOMPLETE", async () => {
+      const code = await run([{ status: "resolved", id: record.finding.id, reason: "Fixed at the head.", evidence: [fixCommit, authorsOwnResolution] }]);
+
+      expect(logs).not.toContain("Outcome: INCOMPLETE");
+      expect(logs.filter((line) => line.startsWith("::warning::"))).toEqual([]);
+      expect(savedSummary()).toContain("Reconciliation notes");
+      expect(savedSummary()).toContain("thread_resolution");
+    });
+
+    it("keeps a finding open and blocks when the only evidence is the PR author's own thread resolution", async () => {
+      const code = await run([{ status: "resolved", id: record.finding.id, reason: "The thread was resolved.", evidence: [authorsOwnResolution] }]);
+
+      expect(code).toBe(1);
+      expect(logs).toContain("Outcome: CHANGES_NEEDED");
+      expect(savedSummary()).toContain("Validate the input before use");
+    });
+
+    it("still ends INCOMPLETE when an updated finding rests on evidence that cannot be verified", async () => {
+      const { finding } = record;
+      const updatedFinding = { ...finding, severity: "minor" as const };
+
+      const code = await run([{ status: "still_open", id: finding.id, reason: "Narrowed.", evidence: [authorsOwnResolution], updated_finding: updatedFinding }]);
+
+      expect(code).toBe(1);
+      expect(logs).toContain("Outcome: INCOMPLETE");
+    });
+  });
 });

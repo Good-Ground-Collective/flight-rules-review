@@ -10,11 +10,11 @@ import {
   ProcessActionEnvironment,
   SUMMARY_MARKER,
   checksVerdict
-} from "./chunks/chunk-WMQWEX2J.mjs";
+} from "./chunks/chunk-WYRCMNW5.mjs";
 import {
   ensembleReview,
   reviewValidator
-} from "./chunks/chunk-I55WNLQM.mjs";
+} from "./chunks/chunk-Y7X7WANO.mjs";
 import {
   EvidenceReviewPlanner,
   FlightRulesExtensionSchema,
@@ -27,7 +27,7 @@ import {
   UnifiedDiffChanges,
   decisionAuthority,
   external_exports
-} from "./chunks/chunk-4MJVQU6B.mjs";
+} from "./chunks/chunk-JDXVRUNF.mjs";
 
 // src/action-steps/services/review-posting/review-poster.ts
 import { appendFileSync } from "node:fs";
@@ -196,7 +196,8 @@ var TranscriptReviewEvaluator = class {
       outcome: "INCOMPLETE",
       usageLimit: void 0,
       ensemble: void 0,
-      problems: []
+      problems: [],
+      notes: []
     };
     if (gathered.incompleteReason !== "") return evaluated;
     const read = ensembleReview.read({
@@ -244,6 +245,7 @@ var TranscriptReviewEvaluator = class {
     evaluated.added = plan.informational;
     evaluated.outcome = plan.outcome;
     evaluated.problems.push(...plan.problems);
+    evaluated.notes.push(...plan.notes);
   }
 };
 
@@ -1259,7 +1261,7 @@ var ActionReviewPoster = class {
       outcomeReason: review?.outcome_reason,
       remainingRisk: review?.remaining_risk,
       problems: run.problems,
-      notes: gathered.recovered.notes,
+      notes: [...gathered.recovered.notes, ...evaluated.notes],
       records: published.records,
       informational: summaryRenderer.informationalEntries(gathered.recovered.informational, evaluated.added),
       unrecovered: gathered.recovered.unrecovered,
