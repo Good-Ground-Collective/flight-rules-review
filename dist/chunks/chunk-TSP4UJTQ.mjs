@@ -27418,6 +27418,7 @@ var EvidenceReviewPlanner = class {
         throw new InvalidReviewError(`unknown or closed prior finding: ${entry.id}`);
     }
     const problems = [];
+    const notes = [];
     const updates = new Map(review.prior_findings.map((entry) => [entry.id, entry]));
     const retained = [];
     for (const record2 of records) {
@@ -27431,20 +27432,35 @@ var EvidenceReviewPlanner = class {
         retained.push(record2);
         continue;
       }
-      const evidence = entry.evidence ?? [];
-      let valid = true;
-      for (const reference of evidence) {
-        try {
-          if (!await this.verifier.verify(reference, headSha)) valid = false;
-        } catch {
-          valid = false;
-        }
-      }
+      const declared = entry.evidence ?? [];
+      const { verified: verifiedEvidence, errored } = await this.verifiedReferences(
+        declared,
+        headSha
+      );
       const changed = entry.status !== "still_open" || entry.updated_finding !== void 0 || entry.decision !== void 0;
-      if (!valid && changed) {
-        problems.push(`evidence could not be validated for ${entry.id}`);
-        retained.push(record2);
-        continue;
+      let evidence = declared;
+      if (verifiedEvidence.length < declared.length && changed) {
+        const lenient = (entry.status === "resolved" || entry.status === "withdrawn" && entry.withdrawal_basis !== "dismissed") && entry.decision === void 0;
+        if (!lenient) {
+          problems.push(`evidence could not be validated for ${entry.id}`);
+          retained.push(record2);
+          continue;
+        }
+        if (errored) {
+          problems.push(`evidence verification failed for ${entry.id}`);
+          retained.push(record2);
+          continue;
+        }
+        if (verifiedEvidence.length === 0) {
+          notes.push(`evidence for ${entry.id} could not be validated; kept open`);
+          retained.push(record2);
+          continue;
+        }
+        const dropped = declared.filter((reference) => !verifiedEvidence.includes(reference));
+        notes.push(
+          `dropped unverifiable evidence for ${entry.id}: ${dropped.map((reference) => JSON.stringify(reference)).join(", ")}`
+        );
+        evidence = verifiedEvidence;
       }
       let authorized = false;
       if (entry.decision !== void 0) {
@@ -27511,7 +27527,20 @@ var EvidenceReviewPlanner = class {
       );
     }
     const outcome = this.outcome(review, retained, problems);
-    return { review, records: retained, informational, outcome, problems };
+    return { review, records: retained, informational, outcome, problems, notes };
+  }
+  /** Verifies each reference on its own; a thrown verifier error is reported as `errored`, distinct from a reference that did not verify. */
+  async verifiedReferences(declared, headSha) {
+    const verified = [];
+    let errored = false;
+    for (const reference of declared) {
+      try {
+        if (await this.verifier.verify(reference, headSha)) verified.push(reference);
+      } catch {
+        errored = true;
+      }
+    }
+    return { verified, errored };
   }
   newId(ids) {
     let id = `f-${randomBytes(5).toString("hex")}`;
@@ -27870,7 +27899,11 @@ var GitHubReviewVerifierPropsSchema = external_exports.strictObject({
   owners: external_exports.record(external_exports.string(), external_exports.array(external_exports.string().min(1))).default({}),
   requireMapping: external_exports.boolean().default(false)
 });
-var UserSchema = external_exports.looseObject({ id: external_exports.number(), login: external_exports.string(), type: external_exports.string() });
+var UserSchema = external_exports.looseObject({
+  id: external_exports.number(),
+  login: external_exports.string(),
+  type: external_exports.string()
+});
 var CommentSchema = external_exports.looseObject({
   id: external_exports.number(),
   user: UserSchema,
@@ -27878,6 +27911,14 @@ var CommentSchema = external_exports.looseObject({
   pull_request_url: external_exports.string().optional(),
   body: external_exports.string()
 });
+var NotFoundErrorSchema = external_exports.looseObject({
+  status: external_exports.number().optional(),
+  message: external_exports.string().optional(),
+  stderr: external_exports.string().optional()
+}).transform(
+  (error62) => error62.status === 404 || /\bHTTP 404\b/.test(`${error62.stderr ?? ""}
+${error62.message ?? ""}`)
+);
 var GitHubReviewVerifier = class {
   props;
   api;
@@ -27897,15 +27938,23 @@ var GitHubReviewVerifier = class {
     if (evidence.kind === "commit") return this.reaches(evidence.sha, headSha);
     if (evidence.kind === "check_run") {
       if (evidence.commit_sha !== headSha) return false;
+      const raw = await this.getIfExists(
+        `/repos/${this.props.repo}/check-runs/${evidence.check_run_id}`
+      );
+      if (raw === void 0) return false;
       const check2 = external_exports.looseObject({
         head_sha: external_exports.string(),
         status: external_exports.string(),
         conclusion: external_exports.string().nullable()
-      }).parse(await this.api.get(`/repos/${this.props.repo}/check-runs/${evidence.check_run_id}`));
+      }).parse(raw);
       return check2.head_sha === headSha && check2.status === "completed" && check2.conclusion === "success";
     }
     if (!await this.reaches(evidence.commit_sha, headSha)) return false;
-    return (evidence.commit_sha === headSha || await this.hasLine(evidence.path, evidence.line, evidence.commit_sha)) && await this.hasLine(evidence.path, evidence.line, headSha);
+    return (evidence.commit_sha === headSha || await this.hasLine(
+      evidence.path,
+      evidence.line,
+      evidence.commit_sha
+    )) && await this.hasLine(evidence.path, evidence.line, headSha);
   }
   async authorize(answer, finding) {
     if (finding.type !== "decide" || !finding.decision_options.some((option) => option.id === answer.option_id))
@@ -27915,8 +27964,11 @@ var GitHubReviewVerifier = class {
       return false;
     const owners = this.props.owners[finding.decision_owner];
     if (owners !== void 0)
-      return owners.some((login) => login.toLowerCase() === comment.user.login.toLowerCase());
-    if (this.props.requireMapping || comment.user.id === this.props.prAuthorId) return false;
+      return owners.some(
+        (login) => login.toLowerCase() === comment.user.login.toLowerCase()
+      );
+    if (this.props.requireMapping || comment.user.id === this.props.prAuthorId)
+      return false;
     const permission = external_exports.looseObject({ permission: external_exports.string() }).parse(
       await this.api.get(
         `/repos/${this.props.repo}/collaborators/${encodeURIComponent(comment.user.login)}/permission`
@@ -27950,20 +28002,37 @@ var GitHubReviewVerifier = class {
   /** True when `sha` is the head or an ancestor of it, so the head contains that commit. */
   async reaches(sha, headSha) {
     if (sha === headSha) return true;
-    const comparison = external_exports.looseObject({ status: external_exports.string() }).parse(await this.api.get(`/repos/${this.props.repo}/compare/${sha}...${headSha}`));
+    const raw = await this.getIfExists(
+      `/repos/${this.props.repo}/compare/${sha}...${headSha}`
+    );
+    if (raw === void 0) return false;
+    const comparison = external_exports.looseObject({ status: external_exports.string() }).parse(raw);
     return ["ahead", "identical"].includes(comparison.status);
   }
   /** True when `ref` has `path` as a file with at least `line` lines. */
   async hasLine(path, line, ref) {
-    const file2 = external_exports.looseObject({ type: external_exports.string(), encoding: external_exports.string(), content: external_exports.string() }).parse(
-      await this.api.get(
-        `/repos/${this.props.repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${ref}`
-      )
+    const raw = await this.getIfExists(
+      `/repos/${this.props.repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${ref}`
     );
+    if (raw === void 0) return false;
+    const file2 = external_exports.looseObject({
+      type: external_exports.string(),
+      encoding: external_exports.string(),
+      content: external_exports.string()
+    }).parse(raw);
     if (file2.type !== "file" || file2.encoding !== "base64") return false;
     const text = Buffer.from(file2.content, "base64").toString("utf8");
     const lines = text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
     return line <= lines;
+  }
+  /** GETs `path`, returning undefined when GitHub reports it does not exist; any other failure still throws. */
+  async getIfExists(path) {
+    try {
+      return await this.api.get(path);
+    } catch (error62) {
+      if (NotFoundErrorSchema.safeParse(error62).data === true) return void 0;
+      throw error62;
+    }
   }
   async comment(id, url2) {
     if (url2 !== void 0 && !url2.toLowerCase().startsWith(
@@ -27972,16 +28041,16 @@ var GitHubReviewVerifier = class {
       return void 0;
     const endpoints = url2?.includes("#discussion_r") ? ["pulls/comments"] : url2?.includes("#issuecomment-") ? ["issues/comments"] : ["issues/comments", "pulls/comments"];
     for (const endpoint of endpoints) {
-      try {
-        const comment = CommentSchema.parse(
-          await this.api.get(`/repos/${this.props.repo}/${endpoint}/${id}`)
-        );
-        const expected = `https://api.github.com/repos/${this.props.repo.toLowerCase()}`;
-        if (comment.id === id && (comment.issue_url?.toLowerCase() === `${expected}/issues/${this.props.prNumber}` || comment.pull_request_url?.toLowerCase() === `${expected}/pulls/${this.props.prNumber}`))
-          return comment;
-      } catch {
-        continue;
-      }
+      const raw = await this.getIfExists(
+        `/repos/${this.props.repo}/${endpoint}/${id}`
+      );
+      if (raw === void 0) continue;
+      const parsed = CommentSchema.safeParse(raw);
+      if (!parsed.success) continue;
+      const comment = parsed.data;
+      const expected = `https://api.github.com/repos/${this.props.repo.toLowerCase()}`;
+      if (comment.id === id && (comment.issue_url?.toLowerCase() === `${expected}/issues/${this.props.prNumber}` || comment.pull_request_url?.toLowerCase() === `${expected}/pulls/${this.props.prNumber}`))
+        return comment;
     }
     return void 0;
   }
@@ -28744,23 +28813,28 @@ var LateFindingGate = class _LateFindingGate {
     trivial: 0
   };
 };
-var FollowUpEntrySchema = external_exports.strictObject({
+var NitFixRoundStateSchema = external_exports.strictObject({
+  version: external_exports.literal(1),
+  rounds: external_exports.number().int().nonnegative().describe("Nit-fix rounds already reviewed on this PR."),
+  nitpicks_head_sha: HeadShaSchema.optional().describe(
+    "Absent until an APPROVED review leaves optional nitpicks."
+  )
+});
+var OptionalNitpickEntrySchema = external_exports.strictObject({
   fingerprint: external_exports.string().regex(/^[a-f0-9]{16}$/).describe("Stable across passes for the same path, category and subject."),
   path: ReviewPathSchema,
   start_line: external_exports.number().int().positive().optional(),
   line: external_exports.number().int().nonnegative(),
-  severity: SeveritySchema.optional().describe(
-    "Absent for informational findings."
-  ),
+  severity: SeveritySchema.optional().describe("Absent for informational findings."),
   category: CategorySchema.optional(),
   subject: external_exports.string(),
   details: external_exports.string().optional().describe("The finding's details, or its discussion when it has none.")
 });
-var FollowUpBundleSchema = external_exports.strictObject({
+var OptionalNitpickBundleSchema = external_exports.strictObject({
   version: external_exports.literal(1),
-  entries: external_exports.array(FollowUpEntrySchema)
+  entries: external_exports.array(OptionalNitpickEntrySchema)
 });
-var FollowUpBundles = class {
+var OptionalNitpicks = class {
   fingerprint(finding) {
     const parsed = NewFindingSchema.parse(finding);
     const subject = parsed.subject.trim().toLowerCase().replace(/\s+/g, " ");
@@ -28768,7 +28842,7 @@ var FollowUpBundles = class {
   }
   entry(finding) {
     const parsed = NewFindingSchema.parse(finding);
-    return FollowUpEntrySchema.parse({
+    return OptionalNitpickEntrySchema.parse({
       fingerprint: this.fingerprint(parsed),
       path: parsed.path,
       ...parsed.start_line === void 0 ? {} : { start_line: parsed.start_line },
@@ -28780,11 +28854,9 @@ var FollowUpBundles = class {
     });
   }
   merge(existing, incoming) {
-    const bundle = FollowUpBundleSchema.parse(existing);
-    const entries = new Map(
-      bundle.entries.map((entry) => [entry.fingerprint, entry])
-    );
-    for (const fresh of external_exports.array(FollowUpEntrySchema).parse(incoming)) {
+    const bundle = OptionalNitpickBundleSchema.parse(existing);
+    const entries = new Map(bundle.entries.map((entry) => [entry.fingerprint, entry]));
+    for (const fresh of external_exports.array(OptionalNitpickEntrySchema).parse(incoming)) {
       const seen = entries.get(fresh.fingerprint);
       if (seen === void 0) {
         entries.set(fresh.fingerprint, fresh);
@@ -28940,8 +29012,8 @@ export {
   FlightRulesExtensionSchema,
   ReviewEnsemble,
   LateFindingGate,
-  FollowUpBundleSchema,
-  FollowUpBundles,
+  OptionalNitpickBundleSchema,
+  OptionalNitpicks,
   ReviewLensSchema,
   PlannedPassSchema,
   PassPlanSchema,

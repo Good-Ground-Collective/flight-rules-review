@@ -1,5 +1,5 @@
-import { FollowUpBundles } from "@good-ground-collective/flight-rules/review";
-import type { FollowUpBundle, FollowUpEntry } from "@good-ground-collective/flight-rules/review";
+import { OptionalNitpicks } from "@good-ground-collective/flight-rules/review";
+import type { OptionalNitpickBundle, OptionalNitpickEntry } from "@good-ground-collective/flight-rules/review";
 import { z } from "zod";
 import type { GitHubClient } from "#src/github/services/client/client.js";
 import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
@@ -10,7 +10,7 @@ import { MarkdownFollowUpRenderer } from "#src/review/publishing/services/follow
 
 /** Keeps the pull request's one potential-follow-up-issue comment up to date. */
 export interface FollowUpComment {
-  render(bundle: FollowUpBundle): string;
+  render(bundle: OptionalNitpickBundle): string;
   /** Reads the bundle from the App's own comment in the snapshot; any other author's comment is ignored. */
   read(snapshot: PullSnapshot): FollowUpRead;
   /**
@@ -18,9 +18,9 @@ export interface FollowUpComment {
    * A body of 60,000 characters or more (only possible when the JSON bundle alone is that large) is refused
    * without a write, because GitHub rejects comments over 65,536 characters and the JSON is never cut.
    */
-  save(prNumber: number, commentId: number | null, bundle: FollowUpBundle): Promise<FollowUpSaveResult>;
+  save(prNumber: number, commentId: number | null, bundle: OptionalNitpickBundle): Promise<FollowUpSaveResult>;
   /** Merges new entries into what the comment holds and saves it, leaving an unreadable comment untouched. */
-  upsert(snapshot: PullSnapshot, incoming: FollowUpEntry[]): Promise<FollowUpSaveResult>;
+  upsert(snapshot: PullSnapshot, incoming: OptionalNitpickEntry[]): Promise<FollowUpSaveResult>;
 }
 
 const GitHubFollowUpCommentPropsSchema = z.object({
@@ -35,13 +35,13 @@ export class GitHubFollowUpComment implements FollowUpComment {
 
   private readonly props: z.output<typeof GitHubFollowUpCommentPropsSchema>;
   private readonly renderer = new MarkdownFollowUpRenderer();
-  private readonly bundles = new FollowUpBundles();
+  private readonly bundles = new OptionalNitpicks();
 
   constructor(props: GitHubFollowUpCommentProps) {
     this.props = GitHubFollowUpCommentPropsSchema.parse(props);
   }
 
-  render(bundle: FollowUpBundle): string {
+  render(bundle: OptionalNitpickBundle): string {
     return this.renderer.render(bundle);
   }
 
@@ -67,7 +67,7 @@ export class GitHubFollowUpComment implements FollowUpComment {
     return { commentId: latest.id, bundle: parsed.data, unreadable: false, problems: [], notes };
   }
 
-  async save(prNumber: number, commentId: number | null, bundle: FollowUpBundle): Promise<FollowUpSaveResult> {
+  async save(prNumber: number, commentId: number | null, bundle: OptionalNitpickBundle): Promise<FollowUpSaveResult> {
     const { client, repo } = this.props;
     const body = this.render(bundle);
     if (body.length >= MarkdownFollowUpRenderer.maxBodyLength)
@@ -88,7 +88,7 @@ export class GitHubFollowUpComment implements FollowUpComment {
     }
   }
 
-  async upsert(snapshot: PullSnapshot, incoming: FollowUpEntry[]): Promise<FollowUpSaveResult> {
+  async upsert(snapshot: PullSnapshot, incoming: OptionalNitpickEntry[]): Promise<FollowUpSaveResult> {
     const existing = this.read(snapshot);
     if (existing.unreadable) return { saved: false, problem: existing.problems.join("; ") };
 

@@ -1,11 +1,11 @@
-import { FollowUpBundles, UnifiedDiffChanges } from "@good-ground-collective/flight-rules/review";
+import { OptionalNitpicks, UnifiedDiffChanges } from "@good-ground-collective/flight-rules/review";
 import { describe, expect, it } from "vitest";
 import { reviewFixtures } from "#src/review/__tests__/fixtures/review-fixtures.js";
 import { lateFindings } from "#src/review/result/services/late-findings/late-findings.js";
 
 describe("GateLateFindings.split", () => {
   const changes = new UnifiedDiffChanges({ entries: new Map([["src/a.ts", new Set([40])]]) });
-  const bundles = new FollowUpBundles();
+  const bundles = new OptionalNitpicks();
 
   it("defers a finding below the threshold on lines the PR already had", () => {
     const minor = reviewFixtures.newFinding({ severity: "minor", blocking: false, line: 3 });

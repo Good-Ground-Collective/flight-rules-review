@@ -213,7 +213,7 @@ export class ActionReviewPoster implements ReviewPoster {
       outcomeReason: review?.outcome_reason,
       remainingRisk: review?.remaining_risk,
       problems: run.problems,
-      notes: gathered.recovered.notes,
+      notes: [...gathered.recovered.notes, ...evaluated.notes],
       records: published.records,
       informational: summaryRenderer.informationalEntries(gathered.recovered.informational, evaluated.added),
       unrecovered: gathered.recovered.unrecovered,

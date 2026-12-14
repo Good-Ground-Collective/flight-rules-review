@@ -162,7 +162,7 @@ The reviewer returns one `prior_findings` entry per open finding:
 | `still_open` | Not met.                                                                              | `reason`. A `reply` only when something new needs saying; never repeat a point already made in the thread.                        |
 | `withdrawn`  | The finding was wrong or is no longer applicable.                                     | `reason`, structured `evidence` and `withdrawal_basis` (`incorrect`, `no_longer_applicable` or `dismissed`), posted as the reply. |
 
-- **Evidence references.** `evidence` is an array of typed references: `{ kind: "github_comment", comment_id, url }`; `{ kind: "code", commit_sha, path, line }`; `{ kind: "commit", sha }`; `{ kind: "check_run", check_run_id, commit_sha }`; or `{ kind: "document", url }`. A manual optional dismissal uses `{ kind: "thread_resolution", thread_id, author_id }` and the GitHub thread's human `resolvedBy` identity. A consumer with a trusted executor may accept local verification using `{ kind: "verification", commit_sha, command, result, report_url }`, pointing to a report from a trusted executor. The poster validates referenced identities, artifacts and commit/check associations where applicable; the reviewer evaluates their relevance and whether they satisfy `resolved_when`. An author's claim that tests passed is not a verified test result. The GitHub adapter rejects local `verification` unless a trusted executor adapter is explicitly supplied. For `document`, the poster validates HTTPS URL syntax; the reviewer must actually read and judge the cited content. An unread or unavailable link cannot resolve a finding. If required evidence cannot be validated, retain the open finding and report the limitation.
+- **Evidence references.** `evidence` is an array of typed references: `{ kind: "github_comment", comment_id, url }`; `{ kind: "code", commit_sha, path, line }`; `{ kind: "commit", sha }`; `{ kind: "check_run", check_run_id, commit_sha }`; or `{ kind: "document", url }`. A manual optional dismissal uses `{ kind: "thread_resolution", thread_id, author_id }` and the GitHub thread's human `resolvedBy` identity. A consumer with a trusted executor may accept local verification using `{ kind: "verification", commit_sha, command, result, report_url }`, pointing to a report from a trusted executor. The poster validates referenced identities, artifacts and commit/check associations where applicable; the reviewer evaluates their relevance and whether they satisfy `resolved_when`. An author's claim that tests passed is not a verified test result. The GitHub adapter rejects local `verification` unless a trusted executor adapter is explicitly supplied. For `document`, the poster validates HTTPS URL syntax; the reviewer must actually read and judge the cited content. An unread or unavailable link cannot resolve a finding. The planner verifies each reference on its own. A `resolved` or non-dismissed `withdrawn` transition closes the finding when at least one reference verifies, keeps only the verified references and adds one note listing the dropped references. When none verifies, the finding stays open and the planner adds a note; a note never makes the review INCOMPLETE. A verifier error, such as a GitHub outage, is not a failed verification: it is a problem, and the finding stays open. A reference that GitHub reports as not found simply does not verify. A transition that carries `updated_finding` or `decision`, or a dismissed `withdrawn`, needs every reference to verify, and a failure is a problem. Problems, which make the review INCOMPLETE, also cover an omitted open finding, an unauthorized decision and a manual dismissal of a blocking finding. A thread resolution by the PR author never closes a finding.
 - **Missing entries stay open.** The poster rejects unknown or repeated IDs in `prior_findings`. An omitted prior finding remains open. Omissions prevent claiming a complete review of the prior findings; they never clear a blocker.
 - **Replacement updates.** A `still_open` entry may carry `updated_finding`: the full replacement actionable finding with the same ID. A `clarify` whose answer shows a change is needed becomes a `fix` with new `details` and `resolved_when`, not just a new headline. The poster validates the replacement, edits the rendered comment and marker in place, and posts `reason` explaining the transition. It records the preceding version and evidence in a transition reply/marker so history remains recoverable. The same mechanism updates scope or resolution criteria without changing identity. Authority checks apply to the stored finding before any replacement is accepted (§5.3).
 - **No duplicates.** The reviewer never posts a new finding that an open finding already covers. When several lens passes feed one review, the ensemble merge (§1.1) removes duplicates among new findings from different lenses by rule before the poster sees them.
@@ -190,7 +190,18 @@ If the answer requires implementation (for example, "keep support read-only, rem
 
 ### 5.4 Late findings
 
-A later pass should not post a finding on lines that were already in the PR at the last reviewed head. The rule: defer a new finding only when the last reviewed head is known, every line of its range is unchanged since then, its line is not 0, and its severity is below the consumer's threshold (default `critical`); informational findings defer when the location test passes. Otherwise it posts. Deferred findings go into a follow-up bundle keyed by a fingerprint of path, category and subject. Bundles live outside the review state marker, so `schema_revision` is unchanged; the consumer persists them in its own marker.
+A later pass should not post a finding on lines that were already in the PR at the last reviewed head. The rule: defer a new finding only when the last reviewed head is known, every line of its range is unchanged since then, its line is not 0, and its severity is below the consumer's threshold (default `critical`); informational findings defer when the location test passes. Otherwise it posts. Deferred findings become **optional nitpicks**: findings the author may fix in this PR, not follow-up tickets. They are bundled under a fingerprint of path, category and subject. Bundles live outside the review state marker, so `schema_revision` is unchanged; the consumer persists them in its own marker. (Earlier versions called them potential follow-up issues.)
+
+### 5.5 Nit-fix round
+
+When a review is `APPROVED` and leaves optional nitpicks, the author may push fixes for them. The next review is a **nit-fix round**, and there is only one:
+
+- **Entering.** The previous outcome was `APPROVED`, it left optional nitpicks, no nit-fix round has been reviewed yet, and commits have arrived since that reviewed head.
+- **Scope.** The round reviews only the fixes. A finding whose range is not wholly on lines changed since the last reviewed head is dropped, not deferred. A PR-wide finding (line 0) cannot be scoped, so it is dropped too. A `critical` finding is kept wherever it is, matching the late-finding rule.
+- **High bar.** A kept finding requests changes only when it is blocking and its severity is at or above the consumer's threshold (default `major`). Everything else posts as non-blocking, and the round bundles no new optional nitpicks. Informational findings never block.
+- **One round.** The consumer counts reviewed rounds in its own state, beside the head SHA the nitpicks were issued at. Once one round has been reviewed, every later push is past its round: nothing below `critical` blocks, so the outcome stays `APPROVED` unless a critical blocking finding appears.
+
+The reviewer reports findings as usual. In a nit-fix round, or once past it, the poster applies these rules in place of the late-finding rule.
 
 ## 6. Review outcome
 
@@ -243,7 +254,9 @@ The index and full finding markers together are the portable state. They must be
   "outcome_reason": "One or two sentences.",
   "remaining_risk": "One or two sentences.",
   "findings": [
-    { "...": "§3 finding object; id is omitted on new findings and the poster assigns it" }
+    {
+      "...": "§3 finding object; id is omitted on new findings and the poster assigns it"
+    }
   ],
   "prior_findings": [
     {
@@ -256,7 +269,11 @@ The index and full finding markers together are the portable state. They must be
       "updated_finding": {
         "...": "Full replacement actionable finding with the same id; still_open only, when changing the finding"
       },
-      "decision": { "comment_id": 12345, "author_id": 67890, "option_id": "keep-read-only" }
+      "decision": {
+        "comment_id": 12345,
+        "author_id": 67890,
+        "option_id": "keep-read-only"
+      }
     }
   ],
   "extensions": {}
@@ -373,7 +390,12 @@ A coding agent can implement the decision; it cannot supply the authorization.
     "id": "f-81d0c4aa2e",
     "status": "still_open",
     "reason": "The provider documents at-least-once delivery and no deduplication exists, so the idempotency check is needed.",
-    "evidence": [{ "kind": "document", "url": "https://example.com/provider/webhooks#delivery" }],
+    "evidence": [
+      {
+        "kind": "document",
+        "url": "https://example.com/provider/webhooks#delivery"
+      }
+    ],
     "updated_finding": {
       "id": "f-81d0c4aa2e",
       "path": "src/webhooks/incidents.ts",
@@ -413,7 +435,11 @@ The IDs, URLs and commit SHA in this example are illustrative. Real transitions 
       "url": "https://github.com/owner/repo/pull/123#issuecomment-34567"
     }
   ],
-  "decision": { "comment_id": 34567, "author_id": 67890, "option_id": "keep-read-only" },
+  "decision": {
+    "comment_id": 34567,
+    "author_id": 67890,
+    "option_id": "keep-read-only"
+  },
   "updated_finding": {
     "id": "f-0b77e3c9f1",
     "path": "src/routes/feature-flags-routes.ts",

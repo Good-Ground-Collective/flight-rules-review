@@ -31,6 +31,7 @@ This is the strictest flight-rules review profile:
 - **Account for everything.** `extensions.flight_rules.charterCoverage` lists each applied charter id and every mandate in `tier-a.json` with its state and the files it governs. A missing mandate makes the pass INCOMPLETE.
 - {{FILE_COVERAGE}}
 - **Evidence or it stays open.** Resolve a prior finding only when its `resolved_when` is met at this head, citing code, commits, check runs or human replies you actually inspected. An author's claim is not verification. You cannot fetch web pages, so a document link you could not read cannot resolve anything.
+- **Evidence that is never accepted.** A `verification` reference is never accepted as evidence, whoever supplied it. Neither is the PR author's own thread resolution: a resolved thread does not close a finding. Cite the fix commit, or the code at the head, instead.
 - **No unsupported claims.** Do not say tests or CI passed unless a check run in `checks.json` shows it.
 
 ## CI evidence

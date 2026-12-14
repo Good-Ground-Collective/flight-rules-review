@@ -1,9 +1,9 @@
-import type { FollowUpBundle, FollowUpEntry } from "@good-ground-collective/flight-rules/review";
+import type { OptionalNitpickBundle, OptionalNitpickEntry } from "@good-ground-collective/flight-rules/review";
 import { FOLLOW_UP_MARKER } from "#src/review/publishing/models/follow-up-marker/follow-up-marker.js";
 
 /** Writes the follow-up comment: a readable list for people and a complete JSON bundle for agents. */
 export interface FollowUpRenderer {
-  render(bundle: FollowUpBundle): string;
+  render(bundle: OptionalNitpickBundle): string;
 }
 
 /**
@@ -19,7 +19,7 @@ export class MarkdownFollowUpRenderer implements FollowUpRenderer {
   private static readonly intro =
     "Potential follow-up issues: findings deferred from this pull request. The JSON block below is the machine-readable list.";
 
-  render(bundle: FollowUpBundle): string {
+  render(bundle: OptionalNitpickBundle): string {
     const separator = MarkdownFollowUpRenderer.separator;
     const head = [FOLLOW_UP_MARKER, MarkdownFollowUpRenderer.intro];
     const json = this.jsonBlock(bundle);
@@ -31,7 +31,7 @@ export class MarkdownFollowUpRenderer implements FollowUpRenderer {
   }
 
   /** Returns the list at most `room` characters long, cut with a note when needed, or empty when not even the note fits. */
-  private list(entries: FollowUpEntry[], room: number): string {
+  private list(entries: OptionalNitpickEntry[], room: number): string {
     const items = entries.map((entry) => this.item(entry));
     const whole = items.join("\n");
     if (whole.length <= room) return whole;
@@ -52,7 +52,7 @@ export class MarkdownFollowUpRenderer implements FollowUpRenderer {
     return `_The list is cut here: ${omitted} more entr${omitted === 1 ? "y is" : "ies are"} in the JSON block._`;
   }
 
-  private item(entry: FollowUpEntry): string {
+  private item(entry: OptionalNitpickEntry): string {
     const range = entry.start_line === undefined || entry.start_line === entry.line ? `${entry.line}` : `${entry.start_line}-${entry.line}`;
     const head = `- \`${this.prose(entry.path).replaceAll("`", "'")}:${range}\` ${entry.severity ?? "unrated"}: ${this.prose(entry.subject)}`;
     if (entry.details === undefined || entry.details.trim() === "") return head;
@@ -64,7 +64,7 @@ export class MarkdownFollowUpRenderer implements FollowUpRenderer {
     return `${head}\n${details}`;
   }
 
-  private jsonBlock(bundle: FollowUpBundle): string {
+  private jsonBlock(bundle: OptionalNitpickBundle): string {
     const json = JSON.stringify(bundle, null, 2).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
     const longestRun = Math.max(0, ...(json.match(/`+/g) ?? []).map((run) => run.length));
     const fence = "`".repeat(Math.max(3, longestRun + 1));

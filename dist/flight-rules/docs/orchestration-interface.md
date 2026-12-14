@@ -8,15 +8,15 @@ The package root exports Zod schemas, `RegistryOrchestrationPolicy`, `ValidatedR
 
 Use the named agent tools exposed by the running harness. Carry task identity and context into the brief, associate each result with its original request, and validate the role report before consuming it. Preserve the implementation retry rules and verifier independence below.
 
-The harness enforces permissions, concurrency and nesting. Honor restrictions it exposes and handle actual dispatch failures. A missing numeric limit or permission snapshot is not itself a failure. When capacity is not exposed, run separate briefs sequentially. Native callers do not create `RuntimeSnapshot` or `WorkflowEvidence` JSON files and do not call `policy.prepare` as a prerequisite. See [native bindings](./native-orchestration.md).
+The harness enforces permissions, concurrency and nesting. Honor restrictions it exposes and handle actual dispatch failures. A missing numeric limit or permission snapshot is not itself a failure. When capacity is not exposed, run separate briefs sequentially; ticket subagents are instead bounded by `maxTicketsInFlight`. Native callers do not create `RuntimeSnapshot` or `WorkflowEvidence` JSON files and do not call `policy.prepare` as a prerequisite. See [native bindings](./native-orchestration.md).
 
 The snapshot, policy and queue APIs below describe programmatic adapters that own scheduling. Their existing explicit evidence checks remain available to those consumers.
 
 ## Caller context and optional SDK runtime evidence
 
-`RunContext` carries `runId`, `taskId`, `cwd`, `repositoryRoot`, `baseRef` and the originating `skill`. `CallerContext` adds the implementation `attempt`, starting at one. Use a unique run ID per execution. `repositoryRoot` identifies the active checkout, including a linked worktree; `cwd` must be an absolute path lexically inside it. `baseRef` is the caller's fixed comparison base (prefer a resolved commit). These fields identify a run; path validation does not resolve symlinks or establish filesystem access.
+`RunContext` carries `runId`, `taskId`, `cwd`, `repositoryRoot`, `baseRef` and the originating `skill`. `CallerContext` adds the implementation `attempt`, starting at one. Use a unique run ID per execution. `repositoryRoot` identifies the active checkout, including a linked worktree; `cwd` must be an absolute path lexically inside it. `baseRef` is the caller's fixed comparison base (prefer a resolved commit). A mission can span repositories, so each ticket's run carries its own repository's worktree as `repositoryRoot` and that repository's base as `baseRef`; the ticket subagent brief also names the ticket's `owner/repo` and the clone root it was cut from. These fields identify a run; path validation does not resolve symlinks or establish filesystem access.
 
-Carry the exact context through dispatch and outcome. Do not reset the attempt on sibling-skill invocation, substitute the main checkout, change the base, or reuse a report from another task. Host-native identifiers may be recorded separately by the adapter; they do not replace the shared dispatch identity.
+Carry the exact context through dispatch and outcome. Do not reset the attempt on sibling-skill invocation, substitute the main checkout (of any repository), change the base, or reuse a report from another task. Host-native identifiers may be recorded separately by the adapter; they do not replace the shared dispatch identity.
 
 When using `RegistryOrchestrationPolicy`, a programmatic adapter supplies a `RuntimeSnapshot` scoped to the exact context and selected agent:
 
@@ -70,7 +70,7 @@ Before each launch, refresh usage and check that request with `prepare`. Reserve
 
 At one available slot, run separate requests sequentially. At zero capacity, wait only when a known in-flight worker can finish; otherwise return `CAPACITY_EXHAUSTED` with an actionable remedy. Unknown bounds produce `LIMITS_UNKNOWN`. A depth or permission failure stops that request before dispatch. A worker failure remains attached to its original request; return one terminal envelope per request, preserving input order even when completion order differs. Caller cancellation must also produce terminal outcomes for queued work and reconcile running workers before freeing their slots. Do not turn failed dispatches into fabricated reports, merge separate briefs or silently fall back to inline execution.
 
-The wave workflow remains sequential: bounded fan-out inside an eligible step does not parallelize dependent tickets or waves. Skill integration supplies the scheduling implementation and host tool bindings.
+Dependent tickets and waves stay ordered: a ticket starts only after the tickets it depends on have merged, and a wave starts only after the previous wave has. Independent tickets inside a wave run in separate ticket subagents, at most `maxTicketsInFlight` at once. That setting is the explicit caller bound the host's capacity needs when it does not expose any. Skill integration supplies the scheduling implementation and host tool bindings.
 
 `BoundedDispatchQueue({ agents, requests, maxConcurrent })` supplies deterministic admission for this contract. `pending()` identifies the next request whose runtime must be observed. `admit(snapshot, observedDispatchIds)` synchronously reserves a slot before returning `ready`; pass the IDs of this queue's active reservations already included in the snapshot's worker count. Omitted IDs count conservatively as additional reservations. Duplicate, unknown or impossible observation IDs are invalid input. A `waiting` decision seals the batch; any completion also seals it until every remaining reservation is reconciled. Refresh the snapshot before admitting another request.
 
@@ -78,9 +78,9 @@ After the native worker finishes **and releases its occupied host slot**, call `
 
 ## Sibling skills and human questions
 
-`policy.sibling({ context, skill, input })` validates a sibling-skill invocation. `skill` selects the target; `context.skill` continues to identify the originating caller. Run the sibling's instructions in the same caller context. This does not consume worker nesting depth or grant new capabilities. Workers dispatched by that sibling remain subject to the host's limits. Do not launch an extra agent merely to invoke a skill.
+`policy.sibling({ context, skill, input })` validates a sibling-skill invocation. `skill` selects the target; `context.skill` continues to identify the originating caller. Run the sibling's instructions in the same caller context. This does not consume worker nesting depth or grant new capabilities. Workers dispatched by that sibling remain subject to the host's limits. Do not launch an extra agent merely to invoke a skill. The ticket subagent is the exception: it exists to isolate a ticket's worktree and context and to let tickets run concurrently, and it loads `execute-work` there. It is a general subagent, not a registered agent, and it sits two levels below the orchestrator, so the host's depth limit must allow the ticket subagent and its implementer and verifier. Its own implementer and verifier dispatches run in the foreground and are awaited.
 
-`policy.ask({ context, question, allowHumanQuestions }, snapshot)` requires explicit invocation opt-in and available caller question support. Its successful decision is `awaiting-answer`, never a fabricated answer. The adapter asks through the actual host mechanism and waits for a real reply before dependent work. A timeout, default option, elapsed time or capability observation is not an answer or approval. Return cancellation/failure when the host cannot wait; do not resume dependent work.
+`policy.ask({ context, question, allowHumanQuestions }, snapshot)` requires explicit invocation opt-in and available caller question support. Its successful decision is `awaiting-answer`, never a fabricated answer. The adapter asks through the route order in [human-interaction](./human-interaction.md), ending at the actual host mechanism, and waits for a real reply before dependent work. A timeout, default option, elapsed time or capability observation is not an answer or approval. Return cancellation/failure when the host cannot wait; do not resume dependent work.
 
 Unattended invocations set `allowHumanQuestions: false`. They receive `QUESTIONS_DISABLED` and return the unresolved question to their caller. Unsupported host questions produce `QUESTIONS_UNAVAILABLE`. Questions in worker reports remain `openQuestions`; the parent owns any allowed human interaction. An answer does not itself widen tool permissions: refresh the applicable evidence and preserve separate authorization requirements.
 
@@ -100,7 +100,13 @@ Unattended invocations set `allowHumanQuestions: false`. They receive `QUESTIONS
 
 The loop uses the existing implementation and verifier report shapes. Verifier receipts must quote every original criterion exactly once, in its original order; instruct the verifier to quote instead of paraphrasing. The `verified` flag must agree with itemized verdicts. A run's criteria and original implementation brief remain fixed; resolving ambiguity or changing requirements starts a distinct run with a new ID and an explicit caller decision, never an automatic retry reset.
 
-The verifier always uses `code-verifier`. Its input contains only the original criteria and the union of changed paths from this and prior attempts (`filesChanged: [{ path }]`). It never receives the implementer's summary, rationale, claimed test results or change descriptions. The verifier discovers evidence itself. On retry, only the previous verifier's FAIL items are added to the full implementation brief as `verifierFailures`, preserving text and evidence verbatim. That input key is reserved for validated history.
+The verifier always uses `code-verifier`. Its input contains only the original criteria,
+any `[gate:<name>]` criteria after them, and the union of changed paths from this and
+prior attempts (`filesChanged: [{ path }]`). It never receives the implementer's summary,
+rationale, claimed test results or change descriptions. The verifier discovers evidence
+itself. On retry, only the previous verifier's FAIL items are added to the full
+implementation brief as `verifierFailures`, preserving text and evidence verbatim. That
+input key is reserved for validated history.
 
 These receipts bind decisions to supplied history; they do not cryptographically prove execution or prevent a caller from inventing a new run. The adapter must retain authentic receipts and enforce stopped-run decisions. Schema validity alone is not completion evidence.
 
@@ -110,9 +116,24 @@ After the initial verified PR is opened, `execute-work` invokes autonomous revie
 
 Triage returns `fix` with a verification criterion, `ignore` with evidence, or `needs_input` with a question also in `openQuestions`. Any question stops remediation under the normal invocation question policy. Triage is read-only, does not count as a verifier FAIL, and cannot close another reviewer's findings. Before remediation starts, caller-supplied answers go to a fresh triage dispatch at the same head with the same complete finding set; retain both receipts and validate the new result instead of overriding the old disposition. A changed head needs a fresh review; answering a question does not reset any spent implementation attempts.
 
-For accepted fixes, the caller creates one linked follow-up run with a new run ID and empty history. Its immutable criteria are the original ordered ticket criteria followed by `[review:<id>] <criterion>` for every accepted fix in triage order. The implementation brief carries the full ticket and accepted findings, source references, resolution conditions and triage evidence. `VerifiedImplementationLoop` then runs unchanged: criteria/path-only independent verification, standard attempts 1/2, escalated attempt 3 after two FAILs, and all criteria PASS before publication. Its `verifierFailures` remain derived solely from paired receipts, not from triage. The original completed run stays immutable; no fourth attempt or further automatic remediation run is allowed.
+For accepted fixes, the caller creates one linked follow-up run with a new run ID and
+empty history. Its immutable criteria are the original ordered ticket criteria, then the
+`[gate:<name>]` criteria, followed by `[review:<id>] <criterion>` for every accepted fix
+in triage order. The implementation brief carries the full ticket and accepted findings,
+source references, resolution conditions and triage evidence. `VerifiedImplementationLoop`
+then runs unchanged: criteria/path-only independent verification, standard attempts 1/2,
+escalated attempt 3 after two FAILs, and all criteria PASS before publication. Its
+`verifierFailures` remain derived solely from paired receipts, not from triage. The
+original completed run stays immutable; no fourth attempt or further automatic remediation
+run is allowed.
 
-Native parents follow the same protocol. Remediation verification receives the original and accepted review criteria, never the implementation claims or triage verdicts. Keep the original acceptance criteria distinct in the caller's mapping; do not edit the ticket's contract. Only verified changes are pushed to the existing PR. Replies to external reviewers may cite those changes and verification evidence, but private findings, summaries, state markers and outcomes are never posted. Unresolved work returns to the caller with the PR unchanged by unverified edits.
+Native parents follow the same protocol. Remediation verification receives the original,
+gate and accepted review criteria, never the implementation claims or triage verdicts.
+Keep the original acceptance criteria distinct in the caller's mapping; do not edit the
+ticket's contract. Only verified changes are pushed to the existing PR. Replies to
+external reviewers may cite those changes and verification evidence, but private findings,
+summaries, state markers and outcomes are never posted. Unresolved work returns to the
+caller with the PR unchanged by unverified edits.
 
 ## Failure handling
 

@@ -1,5 +1,5 @@
-import { FollowUpBundles, LateFindingGate } from "@good-ground-collective/flight-rules/review";
-import type { FollowUpBundle, NewFinding, Review } from "@good-ground-collective/flight-rules/review";
+import { OptionalNitpicks, LateFindingGate } from "@good-ground-collective/flight-rules/review";
+import type { OptionalNitpickBundle, NewFinding, Review } from "@good-ground-collective/flight-rules/review";
 import { isDeepStrictEqual } from "node:util";
 import type { FollowUpMerge } from "#src/review/result/models/follow-up-merge/follow-up-merge.js";
 import type { LateFindingRequest } from "#src/review/result/models/late-finding-request/late-finding-request.js";
@@ -15,13 +15,13 @@ export interface LateFindings {
    */
   split(request: LateFindingRequest): LateFindingSplit;
   /** Merges deferred findings into the bundle the follow-up comment holds and reports whether that changed it. */
-  merge(existing: FollowUpBundle, deferred: NewFinding[]): FollowUpMerge;
+  merge(existing: OptionalNitpickBundle, deferred: NewFinding[]): FollowUpMerge;
 }
 
 /** Defers findings with the flight-rules late-finding gate and merges them with the follow-up bundle codec. */
 export class GateLateFindings implements LateFindings {
   private readonly gate = new LateFindingGate();
-  private readonly bundles = new FollowUpBundles();
+  private readonly bundles = new OptionalNitpicks();
 
   split(request: LateFindingRequest): LateFindingSplit {
     const { review, changes, threshold } = request;
@@ -36,7 +36,7 @@ export class GateLateFindings implements LateFindings {
     return { review: { ...review, findings: kept, outcome: this.claimAfterDeferral(review, kept, deferred) }, deferred };
   }
 
-  merge(existing: FollowUpBundle, deferred: NewFinding[]): FollowUpMerge {
+  merge(existing: OptionalNitpickBundle, deferred: NewFinding[]): FollowUpMerge {
     const bundle = this.bundles.merge(existing, deferred.map((finding) => this.bundles.entry(finding)));
     return {
       bundle,

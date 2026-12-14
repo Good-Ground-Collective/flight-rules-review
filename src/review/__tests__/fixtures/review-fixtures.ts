@@ -1,5 +1,5 @@
 import { JsonReviewCodec } from "@good-ground-collective/flight-rules/review";
-import type { FindingRecord, FollowUpBundle, FollowUpEntry, NewFinding, Review, ReviewOutcome } from "@good-ground-collective/flight-rules/review";
+import type { FindingRecord, OptionalNitpickBundle, OptionalNitpickEntry, NewFinding, Review, ReviewOutcome } from "@good-ground-collective/flight-rules/review";
 import { FAKE_BOT } from "#src/github/__tests__/fixtures/fake-client.js";
 import type { PullSnapshot } from "#src/pull-request/models/snapshot/pull-snapshot.js";
 import type { PublishState } from "#src/review/publishing/models/publish-state/publish-state.js";
@@ -137,7 +137,7 @@ export class ReviewFixtures {
     };
   }
 
-  followUpEntry(overrides: Partial<FollowUpEntry> = {}): FollowUpEntry {
+  followUpEntry(overrides: Partial<OptionalNitpickEntry> = {}): OptionalNitpickEntry {
     return {
       fingerprint: "0123456789abcdef",
       path: "src/a.ts",
@@ -149,7 +149,7 @@ export class ReviewFixtures {
     };
   }
 
-  followUpBundle(...entries: FollowUpEntry[]): FollowUpBundle {
+  followUpBundle(...entries: OptionalNitpickEntry[]): OptionalNitpickBundle {
     return { version: 1, entries };
   }
 

@@ -17,4 +17,6 @@ export interface EvaluatedReview {
   /** Set when lens passes were merged into the review. */
   ensemble: EnsembleSummary | undefined;
   problems: string[];
+  /** What the plan set aside without failing the pass, such as references it could not verify on a finding it still closed. */
+  notes: string[];
 }

@@ -9,7 +9,8 @@ It serves two readers at once:
    built what was asked.
 
 The skeleton is rendered deterministically by
-`src/git/pr-template/pr-template.ts` — headings, the `<details>` wrapper, the
+`src/git/pr-template/pr-template.ts`, through the pull request body builder and
+renderer of `@good-ground-collective/agentic-communication-standards` — headings, the `<details>` wrapper, the
 bullet formatting, and the length budget are guaranteed by the schema. The
 **content** of the prose sections is authored by the `tech-writer` agent
 (author mode), so every PR body reads like a human wrote it and passes the same
@@ -75,6 +76,12 @@ verify the work, not a data dump.>
 - **`ticketId` / `ticketUrl`** — when both are present the section renders a
   markdown link; with only an id it renders the bare id; with neither the whole
   section is omitted.
+- **`closes`** — `pr create --closes <issue>`, repeatable: `432`, `#432` or
+  `owner/repo#432`. Each renders as its own `Closes #432` line at the end of the
+  Ticket Link section, which is then present even without a ticket link, so
+  GitHub closes the issue when the PR merges. Never put the keyword in `--why`.
+  To change an existing PR's body, render the new one to a file and run
+  `flight-rules pr edit <number> --body-file <path>`.
 
 ## Rules
 

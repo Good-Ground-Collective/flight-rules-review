@@ -10,24 +10,24 @@ import {
   ProcessActionEnvironment,
   SUMMARY_MARKER,
   checksVerdict
-} from "./chunks/chunk-WMQWEX2J.mjs";
+} from "./chunks/chunk-FK3NCXPV.mjs";
 import {
   ensembleReview,
   reviewValidator
-} from "./chunks/chunk-I55WNLQM.mjs";
+} from "./chunks/chunk-IDI7WIDY.mjs";
 import {
   EvidenceReviewPlanner,
   FlightRulesExtensionSchema,
-  FollowUpBundleSchema,
-  FollowUpBundles,
   GitHubReviewVerifier,
   JsonReviewCodec,
   LateFindingGate,
+  OptionalNitpickBundleSchema,
+  OptionalNitpicks,
   SeveritySchema,
   UnifiedDiffChanges,
   decisionAuthority,
   external_exports
-} from "./chunks/chunk-4MJVQU6B.mjs";
+} from "./chunks/chunk-TSP4UJTQ.mjs";
 
 // src/action-steps/services/review-posting/review-poster.ts
 import { appendFileSync } from "node:fs";
@@ -196,7 +196,8 @@ var TranscriptReviewEvaluator = class {
       outcome: "INCOMPLETE",
       usageLimit: void 0,
       ensemble: void 0,
-      problems: []
+      problems: [],
+      notes: []
     };
     if (gathered.incompleteReason !== "") return evaluated;
     const read = ensembleReview.read({
@@ -244,6 +245,7 @@ var TranscriptReviewEvaluator = class {
     evaluated.added = plan.informational;
     evaluated.outcome = plan.outcome;
     evaluated.problems.push(...plan.problems);
+    evaluated.notes.push(...plan.notes);
   }
 };
 
@@ -286,7 +288,7 @@ var FollowUpBodySchema = external_exports.string().transform((body, ctx) => {
     ctx.issues.push({ code: "custom", message: `its json block is not valid json (${error.message})`, input: body });
     return external_exports.NEVER;
   }
-}).pipe(FollowUpBundleSchema);
+}).pipe(OptionalNitpickBundleSchema);
 
 // src/review/publishing/services/follow-up-comment/follow-up-renderer.ts
 var MarkdownFollowUpRenderer = class _MarkdownFollowUpRenderer {
@@ -355,7 +357,7 @@ var GitHubFollowUpComment = class _GitHubFollowUpComment {
   static marker = FOLLOW_UP_MARKER;
   props;
   renderer = new MarkdownFollowUpRenderer();
-  bundles = new FollowUpBundles();
+  bundles = new OptionalNitpicks();
   constructor(props) {
     this.props = GitHubFollowUpCommentPropsSchema.parse(props);
   }
@@ -1088,7 +1090,7 @@ var reviewGate = new OutcomeReviewGate();
 import { isDeepStrictEqual } from "node:util";
 var GateLateFindings = class {
   gate = new LateFindingGate();
-  bundles = new FollowUpBundles();
+  bundles = new OptionalNitpicks();
   split(request) {
     const { review, changes, threshold } = request;
     const kept = [];
@@ -1259,7 +1261,7 @@ var ActionReviewPoster = class {
       outcomeReason: review?.outcome_reason,
       remainingRisk: review?.remaining_risk,
       problems: run.problems,
-      notes: gathered.recovered.notes,
+      notes: [...gathered.recovered.notes, ...evaluated.notes],
       records: published.records,
       informational: summaryRenderer.informationalEntries(gathered.recovered.informational, evaluated.added),
       unrecovered: gathered.recovered.unrecovered,
