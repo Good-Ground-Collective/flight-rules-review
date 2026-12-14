@@ -200,6 +200,8 @@ describe("ActionReviewPoster", () => {
     it("closes a finding on its fix commit and notes the PR author's own thread resolution instead of ending INCOMPLETE", async () => {
       const code = await run([{ status: "resolved", id: record.finding.id, reason: "Fixed at the head.", evidence: [fixCommit, authorsOwnResolution] }]);
 
+      expect(code).toBe(0);
+      expect(logs).toContain("Outcome: APPROVED");
       expect(logs).not.toContain("Outcome: INCOMPLETE");
       expect(logs.filter((line) => line.startsWith("::warning::"))).toEqual([]);
       expect(savedSummary()).toContain("Reconciliation notes");
