@@ -75,6 +75,7 @@ The review runs alongside CI rather than after it, so CI is often still pending 
 | `lens-max-turns` | empty | Turn budget for every lens pass. Empty uses `max-turns`. |
 | `skip-label` | `skip-review` | PRs with this label are skipped. |
 | `max-changed-lines` | `20000` | Larger PRs end INCOMPLETE without a model run. |
+| `allowed-bots` | empty | Comma-separated bot logins allowed to trigger a review (the event's actor, such as the app that opens or pushes to the PR), passed to claude-code-action's `allowed_bots`. Empty refuses every bot, so a run a GitHub App triggers ends INCOMPLETE. |
 | `dry-run` | `false` | Log GitHub writes instead of making them. |
 
 Output: `outcome` is `APPROVED`, `CHANGES_NEEDED`, `ESCALATE` or `INCOMPLETE`, or empty when the PR was skipped.

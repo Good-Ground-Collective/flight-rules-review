@@ -25,6 +25,11 @@ describe("reviewer session tool lists", () => {
     for (const step of claudeSteps) expect(argument(step, "--disallowed-tools")).toEqual([...REVIEWER_DISALLOWED_TOOLS]);
   });
 
+  it("passes the allowed-bots input to every Claude step, defaulting to no bots", () => {
+    expect(action).toMatch(/^ {2}allowed-bots:\n(?: {4}.*\n)*? {4}default: ''$/m);
+    for (const step of claudeSteps) expect(step).toMatch(/^ {8}allowed_bots: \$\{\{ inputs\.allowed-bots \}\}$/m);
+  });
+
   it("keeps a failed Claude step from stopping the job, in every Claude step", () => {
     for (const step of claudeSteps) expect(step).toMatch(/^ {6}continue-on-error: true$/m);
   });
