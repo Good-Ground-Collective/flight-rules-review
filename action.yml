@@ -87,6 +87,12 @@ inputs:
     description: Larger PRs end INCOMPLETE without running the reviewer.
     required: false
     default: '20000'
+  allowed-bots:
+    description: >-
+      Comma-separated bot logins allowed to trigger a review, passed to claude-code-action's `allowed_bots`.
+      Empty refuses every bot.
+    required: false
+    default: ''
   dry-run:
     description: Log every GitHub write instead of performing it.
     required: false
@@ -179,6 +185,7 @@ runs:
       with:
         claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
         github_token: ${{ steps.app_token.outputs.token }}
+        allowed_bots: ${{ inputs.allowed-bots }}
         prompt: ${{ steps.gather.outputs.prompt }}
         display_report: 'false'
         claude_args: >-
@@ -205,6 +212,7 @@ runs:
       with:
         claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
         github_token: ${{ steps.app_token.outputs.token }}
+        allowed_bots: ${{ inputs.allowed-bots }}
         prompt: ${{ steps.gather.outputs.lens_1_prompt }}
         display_report: 'false'
         claude_args: >-
@@ -231,6 +239,7 @@ runs:
       with:
         claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
         github_token: ${{ steps.app_token.outputs.token }}
+        allowed_bots: ${{ inputs.allowed-bots }}
         prompt: ${{ steps.gather.outputs.lens_2_prompt }}
         display_report: 'false'
         claude_args: >-
@@ -257,6 +266,7 @@ runs:
       with:
         claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
         github_token: ${{ steps.app_token.outputs.token }}
+        allowed_bots: ${{ inputs.allowed-bots }}
         prompt: ${{ steps.gather.outputs.lens_3_prompt }}
         display_report: 'false'
         claude_args: >-
