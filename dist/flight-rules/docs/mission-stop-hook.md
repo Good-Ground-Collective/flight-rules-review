@@ -11,6 +11,9 @@ flight-rules mission start <epic|initiative> <id> [--trust <login>]... [--base <
 flight-rules mission start <epic|initiative> <id> --resume [--session <id>]
 flight-rules mission settle <epic|initiative> <id> <ticket> --reason <text> [--action <action>] [--head <sha|none>]
 flight-rules mission stop [<epic|initiative> <id>] [--session <id>]
+flight-rules mission question add <epic|initiative> <id> <question-id> --route <tools|commands> --asks <text> [--ticket <ticket>] [--session <id>]
+flight-rules mission question list <epic|initiative> <id>
+flight-rules mission question close <epic|initiative> <id> <question-id>
 ```
 
 Each prints one line of JSON. A mission is identified by the tracker it reads, its scope and its id, so every command runs from the launch directory, or any directory whose config resolves the same tracker, inside a git checkout or not. No command writes a marker; the hook below does that. A bare `mission stop` reads the session's marker to find its run. `mission stop` removes the stored run itself, so the run is cleared even where the hook does not fire, such as in a sub-agent.
@@ -22,6 +25,9 @@ Each prints one line of JSON. A mission is identified by the tracker it reads, i
 | `mission settle <scope> <id> <ticket> --reason <text>` | Reads mission status and records the ticket's current action and pull request head with the reason. `--action` and `--head` (`none` for no pull request) name what was attempted; when the ticket now reports something else the settle fails and records nothing, so an item that moved on, such as a queued merge that landed, is never settled under its new action. It also fails when no run is stored or the ticket is not in the mission. Prints `{"mission":"settled",…,"settled":{…}}`. |
 | `mission stop <scope> <id> [--session <id>]` | Removes the run stored for this scope on this tracker and releases the scope lease held by this session. `--session` names the session that started the mission, so a stop from a terminal releases a lease taken with `mission start --session`; without it the holder comes from the environment. Prints `{"mission":"stopped","cleared":[{"scope":…,"id":…}]}`, with an empty `cleared` when none was stored. The hook clears the session's marker. |
 | `mission stop [--session <id>]` | Removes only the run this session started, found through the session's marker; the session id comes from `--session`, then `CLAUDE_CODE_SESSION_ID`, then `CODEX_SESSION_ID`. It never removes another session's run. With no session id it removes nothing and prints `{"mission":"stopped","cleared":[],"reason":"no session id; …"}`; pass the scope and id to stop a specific mission. Same output otherwise. |
+| `mission question add <scope> <id> <question-id> --route <tools\|commands> --asks <text>` | Records a question that was just asked a person, under the id the route gave it. `--ticket` names the ticket it is about and is left out for a question about the whole mission. `--asks` is what was asked, 1 to 500 characters. Adding an id that is already recorded replaces its entry. It needs no stored run, and fails when the mission already has 200 open questions. Prints `{"question":"recorded",…,"entry":{…}}`. |
+| `mission question list <scope> <id>` | Prints `{"questions":[…],"scope":…,"id":…}`, oldest first, with an empty list when none is recorded. A file that cannot be read fails and names the file; it never reads as an empty list. |
+| `mission question close <scope> <id> <question-id>` | Removes a question that was answered or dropped. Fails when the id is not recorded. Prints `{"question":"closed",…,"entry":{…}}`. |
 
 `--base` takes a bare branch, which every repository branches from, or `owner/repo=branch` for one repository's own base; repeat it for more. At most one bare branch is allowed. A repository with no base of its own uses the bare branch, or its default branch when there is none. The stored run holds both, as `goAhead.baseBranch` and `goAhead.bases`.
 
@@ -76,6 +82,23 @@ A run or marker that exists only in the old location (`$XDG_STATE_HOME/flight-ru
 
 Before missions were keyed by tracker, a run (`"v": 1`, with a `repositoryRoot` instead of `trackerIdentity`) was keyed by the main checkout's root. Such a run is still found. When no run exists under the new key, the lookup tries the old key for the main checkout the command runs in, and otherwise scans the runs folders, this one and the old XDG one, for a v1 run with the same scope and id. A v1 run counts only when its `repositoryRoot` reads the same tracker as the key, resolved from that checkout's own config like a launch directory; a run from a checkout that reads another tracker is left alone. A checkout whose tracker cannot be resolved, such as a deleted one, still counts, so its run stays recoverable. One match is rewritten as a v2 run under the new key, keeping its go-ahead, its bare `baseBranch` and its settled items, with `bases` empty, and the old file is removed. Several matches, the same scope started in two checkouts, fail with an error naming each repository root, because merging them could lose a go-ahead; run `mission stop <scope> <id>` from the checkout whose run is not wanted.
 
+## Open questions
+
+`missions/questions/` in the flight-rules home directory, one file per mission, named by a hash of the tracker identity, the scope and the id like the stored run. It holds the questions the mission has asked a person and not yet closed, so a session that resumes or runs again after compaction can find them and collect their answers instead of asking twice. None of the three `mission question` commands reads the tracker.
+
+Each entry has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `questionId` | The id the route gave the question. |
+| `route` | `tools` or `commands`, the names `human-interaction` uses. |
+| `ticket` | The ticket the question is about, or `null` for the whole mission. |
+| `asks` | What was asked, 1 to 500 characters. |
+| `sessionId` | The host session that asked, or `null`. The commands route reads an answer only from that session. |
+| `askedAt` | When it was asked, in UTC. |
+
+`mission start` and `mission stop` leave the file alone, so the next run on the same scope collects an open question instead of asking it again. A file that cannot be read or parsed is an error that names it, because an empty list would make the agent ask twice.
+
 ## Where the marker lives
 
 `missions/markers/` in the flight-rules home directory, one file per session named `<harness>-<session_id>.json`, with every character outside `[A-Za-z0-9._-]` replaced by `_`. Each write goes to a temp file in the same folder and is renamed into place, so a reader never sees a partial marker.
@@ -108,6 +131,19 @@ Before missions were keyed by tracker, a run (`"v": 1`, with a `repositoryRoot` 
 | `repositories` | Every repository the mission has created a worktree in, `{ repository, mainCheckout }` each, added by `worktree add --mission`. Absent until the first one. |
 | `consecutiveBlocks`, `lastFingerprint` | The Stop hook's loop guard. They start at `0` and `null`. |
 
+## For other tools
+
+Other tools may read a session's marker to learn whether it is running a mission.
+
+- **Where:** `missions/markers/<harness>-<session_id>.json` in the flight-rules home (`FLIGHT_RULES_HOME`, default `~/.flight-rules`), the name built as described above. A marker written before the move may still be in `$XDG_STATE_HOME/flight-rules/missions/` (default `~/.local/state/flight-rules/missions/`), under the same file name, until the next write moves it.
+- **Missing file means no mission.** A session with no marker is not running one. The hook removes the marker when the session's own shell call runs a stop it recognises (any argument form, including `--session`), and when the mission completes. It is kept when the session ends, so a resumed session is recognised; a leftover marker affects only the session it names.
+- **A marker can outlive its mission.** A stop run in a plain terminal, in a subagent, in a pipeline or another command line the hook ignores (see below), or with `--session` given as an unexpanded shell variable leaves the marker in place. Treat a marker as a strong hint, not proof; `flight-rules mission status` is the check.
+- **Stable fields:** `v`, `harness`, `sessionId`, `scope`, `id` and `startedAt`. A reader may rely on their names and meaning while `v` is `1`.
+- **Ignore unknown fields.** Fields can be added without a new `v`. The other fields in the example above (`repositoryRoot`, `launchDir`, `trackerIdentity`, `repositories`) are not part of this contract.
+- **Internal fields:** `consecutiveBlocks` and `lastFingerprint` are the Stop hook's loop guard. Do not read or write them; they can change at any time.
+- **Subagents:** a subagent carries its parent's session ID, so it finds the parent's marker. The marker says the session is running a mission, not that the caller is the session itself; a reader that must tell them apart uses the payload's `agent_id`. A mission's ticket agents are subagents, so a reader may treat a subagent of a session with a marker as part of that mission.
+- **Read only:** tools must never write or remove a marker. Only the hook does.
+
 ## What writes and removes it
 
 `flight-rules hook mission-marker --harness <claude-code|codex>` runs after every shell tool call (PostToolUse). It reads the command from the payload and acts only when a successful call ran one of the mission commands, alone or as one segment of a compound command. Text inside quotes or a heredoc doesn't count.
@@ -117,7 +153,7 @@ The hook sees only the overall exit status, so in a compound command a mission c
 | Shell command | Effect |
 | --- | --- |
 | `flight-rules mission start <scope> <id> [options]` | Writes the session's marker, replacing any earlier one. A `--resume` that fails writes nothing. |
-| `flight-rules mission stop [<scope> <id>]` | Removes the run stored for the marker's tracker, scope and id, then the session's marker. A stop that names another scope, or runs against another tracker, changes neither. |
+| `flight-rules mission stop [<scope> <id>] [--session <id>]` | Removes the run stored for the marker's tracker, scope and id, then the marker, and releases the scope lease. `--session` (or `--session=<id>`, before, between or after the scope and id) names the session whose marker goes; without it, the session the hook runs in. A stop that names another scope, or runs against another tracker, changes neither, and a stop that names another session leaves this session's marker alone. |
 
 The hook changes nothing, prints nothing and never blocks when:
 

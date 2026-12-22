@@ -125,8 +125,9 @@ is a problem that names its section.
   meant to follow the format.
 
 A ticket is validated as a bug report when `PrecedenceBodyFormatDetector` picks
-this format: `metadata.kind`, then an issue type of `Bug`, then the leading
-`## Symptom` heading. On `ticket edit`, only a stored `Bug` type counts as a
+this format: the `format` of the ticket's [shape mapping](ticket-shape-mappings.md)
+when the project has one, then `metadata.kind`, then an issue type of `Bug`, then
+the leading `## Symptom` heading. On `ticket edit`, only a stored `Bug` type counts as a
 type signal; any other stored type falls through to the heading, so a ticket
 created as a Story can still be edited into a bug report. On `ticket create`
 the kind is `--kind`, else `metadata.kind`, else the body's LLM Context kind,
@@ -135,18 +136,22 @@ else `bug` when the body opens with `## Symptom`; the chosen kind is stored as
 
 `ticket create --kind bug` chooses this format explicitly: the body is validated
 as a bug report, `metadata.kind: bug` is stored, and the tracker creates a
-Bug-typed ticket (Jira fails with a clear error when the project has no Bug
-type). GitHub is sent the `Bug` issue type; if the create is rejected with a
-422, it is retried once without the type, so the ticket is still created and
-`metadata.kind` is the durable signal. Any other error, or a failure of the
-retry, is raised. When the bug kind is only inferred (the `## Symptom` heading,
-the body's LLM Context kind, or `metadata.kind`, with no `--kind`), Jira creates
-a Story when the project has no Bug type, and `metadata.kind: bug` is still
-stored. `--kind story` creates a layered-body ticket. A `--kind` or
-`metadata.kind` that conflicts with another source of kind is rejected. `ticket
-edit` reads the ticket's stored `metadata.kind` and issue type with one extra
-tracker read, so a Bug ticket is checked against the bug report sections even
-when the new body lacks `## Symptom`.
+Bug-typed ticket. A Jira project with no Bug type uses the one available issue
+type its [shape mappings](ticket-shape-mappings.md) list with `format:
+bug-report`; with several such types the create fails, naming them, and with
+none Jira fails with a clear error. GitHub is sent the `Bug` issue type; if the
+create is rejected with a 422, it is retried once without the type, so the
+ticket is still created and `metadata.kind` is the durable signal. Any other
+error, or a failure of the retry, is raised. When the bug kind is only inferred
+(the `## Symptom` heading, the body's LLM Context kind, or `metadata.kind`, with
+no `--kind`), a project with no Bug type still uses its one mapped bug-report
+type, the create fails and names them when there are several, and Jira creates
+a Story when there are none; `metadata.kind: bug` is still stored. `--kind
+story` creates a layered-body ticket. A `--kind` or `metadata.kind` that
+conflicts with another source of kind is rejected. `ticket edit` reads the
+ticket's stored `metadata.kind` and issue type with one extra tracker read, so a
+Bug ticket is checked against the bug report sections even when the new body
+lacks `## Symptom`.
 
 ## Rules
 
@@ -160,8 +165,11 @@ when the new body lacks `## Symptom`.
   Steps To Reproduce maps to an Atlassian Document Format (ADF) panel, so the
 warning survives the trip from
   markdown to Jira instead of flattening to a quote.
-- **The format is identified by `metadata.kind`, then issue type, then the
-  heading.** An explicit `metadata.kind` in the LLM Context YAML wins. Without
+- **The format is identified by the shape mapping's `format`, then
+  `metadata.kind`, then issue type, then the heading.** A mapping that sets
+  `format` is the project's own statement of its shape, so a `Bug Report` type
+  mapped to `bug-report` is a bug report with no metadata; `ticket get` returns
+  that format as `bodyFormat`. Without a mapping, an explicit `metadata.kind` in the LLM Context YAML wins. Without
   one, an issue type of `Bug` selects this format and any other real type
   selects the layered body. A leading `## Symptom` heading is the last
   fallback.
